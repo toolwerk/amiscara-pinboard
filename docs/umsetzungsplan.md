@@ -13,7 +13,7 @@
 - [x] Docker-Image
 - [x] Icon und Titelbild pro Zettel
 - [x] Anmeldung über Keycloak, wahlweise
-- [ ] Logo auswählen
+- [x] Logo
 - [ ] Im Alltag ausprobieren und die gemischte Anordnung verfeinern
 - [ ] Fertiges Image veröffentlichen
 

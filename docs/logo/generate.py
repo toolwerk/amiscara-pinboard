@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draws the logo drafts as SVG: python3 docs/logo/generate.py"""
+"""Draws the logo as SVG: python3 docs/logo/generate.py"""
 from pathlib import Path
 
 HERE = Path(__file__).parent
@@ -22,16 +22,6 @@ def pin(t, x, y, r=54):
     return f'  <circle cx="{x}" cy="{y}" r="{r}" fill="{t["pin"]}"/>\n  <circle cx="{x - r * .3:.0f}" cy="{y - r * .3:.0f}" r="{r * .28:.0f}" fill="#FFFFFF" fill-opacity="0.55"/>'
 
 
-def a(t):
-    """Notes in a stack, the front one pinned and done."""
-    s = t["soft"]
-    return tile(t, f"""  <rect x="296" y="236" width="500" height="500" rx="64" fill="{t['back']}" fill-opacity="{s[0]}" transform="rotate(14 546 486)"/>
-  <rect x="272" y="262" width="500" height="500" rx="64" fill="{t['mid']}" fill-opacity="{s[1]}" transform="rotate(5 522 512)"/>
-  <rect x="240" y="288" width="520" height="520" rx="64" fill="{t['front']}" fill-opacity="{s[2]}" transform="rotate(-4 500 548)"/>
-  <path d="M384 566 L470 652 L630 474" fill="none" stroke="{t['ink']}" stroke-width="58" stroke-linecap="round" stroke-linejoin="round"/>
-{pin(t, 482, 300)}""")
-
-
 def b(t):
     """Three columns, one loose note pinned across them."""
     s = t["soft"]
@@ -49,18 +39,16 @@ def b(t):
 {pin(t, 522, 424, 50)}""")
 
 
-def c(t):
-    """A note that is a board: columns inside, a folded corner."""
+def small(t):
+    """The same picture for 32 pixels and less: fewer, larger parts."""
     s = t["soft"]
-    return tile(t, f"""  <rect x="300" y="226" width="520" height="520" rx="64" fill="{t['back']}" fill-opacity="{s[1]}" transform="rotate(9 560 486)"/>
-  <path d="M288 264 H720 A64 64 0 0 1 784 328 V640 L632 792 H288 A64 64 0 0 1 224 728 V328 A64 64 0 0 1 288 264 Z" fill="{t['front']}"/>
-  <path d="M784 640 H696 A64 64 0 0 0 632 704 V792 Z" fill="{t['ink']}" fill-opacity="0.45"/>
-  <rect x="308" y="424" width="104" height="268" rx="34" fill="{t['ink']}"/>
-  <rect x="452" y="424" width="104" height="180" rx="34" fill="{t['ink']}"/>
-  <rect x="596" y="424" width="104" height="104" rx="34" fill="{t['ink']}"/>
-{pin(t, 504, 288)}""")
+    return tile(t, f"""  <rect x="130" y="196" width="220" height="632" rx="56" fill="{t['back']}" fill-opacity="{s[0] + .3:.2f}"/>
+  <rect x="402" y="196" width="220" height="632" rx="56" fill="{t['back']}" fill-opacity="{s[0] + .3:.2f}"/>
+  <rect x="674" y="196" width="220" height="632" rx="56" fill="{t['back']}" fill-opacity="{s[0] + .3:.2f}"/>
+  <rect x="294" y="366" width="436" height="436" rx="64" fill="{t['front']}" stroke="{t['ink']}" stroke-width="44" transform="rotate(-7 512 584)"/>
+{pin(t, 490, 380, 96)}""")
 
 
-for name, draw in (("a-angeheftet", a), ("b-spalten", b), ("c-zettel-ist-board", c)):
+for name, draw in (("logo", b), ("logo-klein", small)):
     for theme, t in THEMES.items():
         (HERE / f"{name}-{theme}.svg").write_text(draw(t))

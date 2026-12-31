@@ -1,5 +1,10 @@
 # Logo
 
-Entwürfe vom 2026-12-31. Vorläufig eingesetzt ist C, entschieden ist noch nichts. `generate.py` zeichnet alle Fassungen neu.
+Drei Spalten, davor ein frei angehefteter Zettel: beides zusammen auf einer Tafel. Ausgewählt am 2026-12-31.
 
-![Drei Entwürfe, hell und dunkel](uebersicht.png)
+![Logo hell und dunkel, groß und klein](uebersicht.png)
+
+- `logo-dunkel.svg`, `logo-hell.svg`: ab 48 Pixeln
+- `logo-klein-dunkel.svg`, `logo-klein-hell.svg`: vereinfacht für kleinere Größen, etwa im Browser-Tab
+
+`generate.py` zeichnet alle Fassungen neu.
