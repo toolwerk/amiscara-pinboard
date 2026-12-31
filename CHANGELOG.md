@@ -4,9 +4,19 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-31
+
+### Hinzugefügt
+
+- Zoom der Tafel von 25 bis 200 Prozent, mit „Alles zeigen“ und Strg oder Cmd plus Mausrad
+
 ### Geändert
 
 - Endgültiges Logo: drei Spalten mit einem angehefteten Zettel
+
+### Behoben
+
+- Schräge Zettel wanderten bei jedem Verschieben um einen Pixel
 
 ## [0.1.1] - 2026-12-31
 

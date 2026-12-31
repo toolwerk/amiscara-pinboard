@@ -36,7 +36,7 @@
 .pb-face[data-kind=service] { background: #5B4A9E; }
 .pb-face.is-single { margin: 0; }
 .pb-surface { position: relative; flex: 1; min-height: 0; overflow: auto; }
-.pb-canvas { position: relative; min-width: 100%; min-height: 100%; }
+.pb-canvas { position: relative; min-width: 100%; min-height: 100%; transform-origin: 0 0; }
 .pb-empty { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
 .pb-empty > div { pointer-events: auto; max-width: 26rem; padding: 1.5rem; text-align: center; background: var(--color-base-100); border: 1px solid var(--color-base-300); border-radius: var(--radius-box); }
 .pb-empty h2 { font-weight: 600; margin-bottom: .25rem; }
@@ -62,7 +62,7 @@
 .can-edit .pb-note { touch-action: none; }
 .is-narrow .pb-note, .pb-note.is-static { touch-action: auto; }
 .pb-note.is-loose { position: absolute; }
-.pb-note.is-drag { position: fixed; z-index: 100; cursor: grabbing; pointer-events: none; margin: 0; transform: none !important; }
+.pb-note.is-drag { position: absolute; z-index: 100; cursor: grabbing; pointer-events: none; margin: 0; transform: none !important; }
 [data-tilt=an] .pb-note.is-loose:nth-of-type(3n) { transform: rotate(-.8deg); }
 [data-tilt=an] .pb-note.is-loose:nth-of-type(3n+1) { transform: rotate(.7deg); }
 [data-tilt=an] .pb-note.is-loose:nth-of-type(3n+2) { transform: rotate(-.4deg); }
@@ -99,7 +99,8 @@
 
 /* ---- tool bar, menus, dialogs */
 .pb-tools { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 20; display: flex; gap: 2px; padding: 4px; border-radius: 14px; background: var(--color-base-100); border: 1px solid var(--color-base-300); box-shadow: var(--n-shadow); }
-.pb-tools .btn { height: 40px; white-space: nowrap; }
+.pb-tools .btn { height: 40px; white-space: nowrap; } .pb-tools .btn-square { width: 40px; }
+.pb-tools-line { width: 1px; margin: 6px 4px; background: var(--color-base-300); } .pb-zoom { min-width: 68px; font-variant-numeric: tabular-nums; }
 .pb-menu { position: fixed; z-index: 200; width: 250px; padding: 6px; border-radius: 14px; background: var(--color-base-100); color: var(--color-base-content); border: 1px solid var(--color-base-300); box-shadow: 0 10px 30px rgb(0 0 0 / .25); max-height: 80vh; overflow: auto; }
 .pb-menu button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 36px; padding: 6px 10px; border-radius: 8px; font-size: var(--text-sm); text-align: left; cursor: pointer; }
 .pb-menu button:hover, .pb-menu button:focus-visible { background: color-mix(in oklab, var(--color-base-content) 10%, transparent); }
