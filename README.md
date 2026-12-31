@@ -2,9 +2,9 @@
 
 Kanban-Board und Notizzettel auf einer großen Tafel. Zettel hängen frei oder stecken in Spalten, und jeder Zettel kann selbst wieder ein Board sein. Läuft als ein Docker-Container auf dem eigenen Server. Alles, was mit der Maus geht, geht auch per Command Line und MCP.
 
-![Board mit drei Spalten und freien Zetteln](docs/bilder/board-hell.png)
+![Board mit drei Spalten, freien Zetteln und einem Unterboard](docs/bilder/board-hell.png)
 
-**Stand:** Version 0.4.1. Was noch kommt, steht im [Umsetzungsplan](docs/umsetzungsplan.md).
+**Stand:** Version 0.4.2. Was noch kommt, steht im [Umsetzungsplan](docs/umsetzungsplan.md).
 
 ## Was es kann
 
@@ -19,9 +19,18 @@ Kanban-Board und Notizzettel auf einer großen Tafel. Zettel hängen frei oder s
 - [GitHub](docs/verbindungen.md#github): Zettel als Issue, oder ein ganzes Board mit einem Repo, in beide Richtungen
 - Anmeldung mit Passwort oder wahlweise über [Keycloak](docs/keycloak.md)
 - Eigene Zugänge für KI und Skripte, mit Token und eigenen Rechten
+- Zettel per Diktat: Taste `D` drücken, Titel sagen, fertig. `N` legt einen getippt an
 - Verlauf mit Rückgängig für jede Änderung, egal woher sie kam
 - Tafel in alle Richtungen verschieben, Zoom von 25 bis 200 Prozent, Vollbild
 - Hell und dunkel, Akzentfarbe, Untergrund und Muster wählbar
+
+| Dunkel | Ein Zettel mit Verknüpfungen |
+|---|---|
+| ![Dasselbe Board im Dunkelmodus](docs/bilder/board-dunkel.png) | ![Geöffneter Zettel mit Checkliste, Aufgabe und Termin](docs/bilder/zettel.png) |
+
+## Diktieren
+
+Das Diktat nutzt die Spracherkennung des Browsers und braucht `https://` oder `localhost`. Chrome und Edge können sie auf dem Gerät ausführen, wenn das deutsche Sprachpaket geladen ist, das Pinboard bietet das an. Sonst kann der Browser die Aufnahme an seinen Hersteller schicken. Der Server des Pinboards bekommt nur den fertigen Text. Browser ohne Spracherkennung, etwa Firefox, zeigen das Mikrofon nicht.
 
 ## Einrichten
 

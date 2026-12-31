@@ -31,10 +31,21 @@ export function boardPoint(x, y) {
   return { x: (x - o.left) / zoom(), y: (y - o.top) / zoom() };
 }
 
-/** A free place in view, a little different each time. */
+/** Room for a new note, with air around it. */
+const ROOM = { width: 232, height: 84, air: 16 };
+/** A place in view where nothing lies, row by row. If the view is full, one
+    a little different each time. */
 export function placeInView() {
   const r = surface.getBoundingClientRect(), some = () => 60 + Math.random() * 60;
-  return boardPoint(r.left + some(), r.top + some());
+  // The buttons at the bottom cover the board.
+  const from = boardPoint(r.left + 24, r.top + 24), to = boardPoint(r.right - 24, r.bottom - 90);
+  const taken = [...canvas.children].filter((e) => !e.classList.contains('pb-cursor')).map((e) => ({ left: e.offsetLeft - ROOM.air, top: e.offsetTop - ROOM.air, right: e.offsetLeft + e.offsetWidth + ROOM.air, bottom: e.offsetTop + e.offsetHeight + ROOM.air }));
+  for (let y = from.y; y + ROOM.height <= to.y; y += 24) {
+    for (let x = from.x; x + ROOM.width <= to.x; x += 24) {
+      if (!taken.some((t) => x < t.right && x + ROOM.width > t.left && y < t.bottom && y + ROOM.height > t.top)) return { x: Math.round(x), y: Math.round(y) };
+    }
+  }
+  return boardPoint(r.left + some() + Math.random() * Math.max(0, r.width - 400), r.top + some() + Math.random() * Math.max(0, r.height - 320));
 }
 
 /** The rectangle around all notes and columns, in lengths of the board. */

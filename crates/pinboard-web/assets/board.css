@@ -198,3 +198,12 @@ button.pb-twist { cursor: pointer; } button.pb-twist:hover { background: color-m
 .pb-conflict { display: flex; flex-direction: column; gap: 8px; }
 .pb-conflict pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 200px; overflow: auto; font: inherit; font-size: var(--text-sm); padding: 10px 12px; border-radius: 8px; background: var(--color-base-200); color: var(--color-base-content); }
 @media (prefers-reduced-motion: reduce) { .pb-cursor { transition: none; } }
+
+/* ---- new note by title */
+.pb-quick { display: flex; gap: 8px; } .pb-quick .input { flex: 1; min-width: 0; }
+.pb-mic[aria-pressed="true"] { background: var(--color-error); border-color: var(--color-error); color: var(--color-error-content); animation: pb-listen 1.4s ease-in-out infinite; }
+@keyframes pb-listen { 50% { box-shadow: 0 0 0 6px color-mix(in oklab, var(--color-error) 30%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .pb-mic[aria-pressed="true"] { animation: none; } }
+.pb-mobile-mic { position: absolute; right: 16px; bottom: 16px; z-index: 20; background: var(--color-base-100); } .pb-mobile-add:has(+ .pb-mobile-mic) { right: 72px; }
+/* Messages stand above the buttons at the bottom of a board. */
+.pb-toasts { bottom: 80px; }

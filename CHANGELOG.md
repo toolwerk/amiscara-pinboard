@@ -4,6 +4,19 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-31
+
+### Hinzugefügt
+
+- Taste `D` auf dem Board: Titel sagen, nach der Pause entsteht der Zettel. Auch als Mikrofon in der Werkzeugleiste und am Handy
+- Taste `N`: neuer Zettel nur mit Titel, ohne den großen Dialog
+- Beide Tasten lassen sich unter Einstellungen, Darstellung abschalten
+
+### Behoben
+
+- Neue Zettel landen auf einem freien Platz im Ausschnitt statt übereinander
+- Meldungen verdecken die Knöpfe am unteren Rand nicht mehr
+
 ## [0.4.1] - 2026-12-31
 
 ### Behoben

@@ -5,6 +5,7 @@ import { openNote } from './note.js';
 import { facePicker } from './face.js';
 import { boardPicker } from './tree.js';
 import { linkMarks, boardRepo } from './links.js';
+import { quickNote, keys, canDictate } from './quick.js';
 import { follow, unfollow, others, isHere, writers, drawMice } from './live.js';
 import { zoom, boardPoint, placeInView, viewTools, openView, closeView, isPanning } from './view.js';
 
@@ -139,9 +140,10 @@ function render() {
   }
   const tools = h('div', { class: 'pb-tools', role: 'toolbar', 'aria-label': 'Werkzeuge' });
   if (edit) {
-    if (narrow.matches) page.append(h('button', { type: 'button', class: 'btn btn-primary pb-mobile-add', onclick: () => addNote(typeof tab === 'string' ? tab : null) }, icon('plus'), 'Zettel anlegen'));
+    if (narrow.matches) page.append(h('button', { type: 'button', class: 'btn btn-primary pb-mobile-add', onclick: () => addNote(typeof tab === 'string' ? tab : null) }, icon('plus'), 'Zettel anlegen'),
+      canDictate ? h('button', { type: 'button', class: 'btn btn-square pb-mobile-mic', 'aria-label': 'Zettel diktieren', onclick: () => quick(true) }, noteIcon('mic', 'size-5')) : '');
     else {
-      tools.append(tool('sticky-note', 'Zettel', () => addNote()), ...(free() ? [] : [tool('table-2', 'Spalte', addColumn)]), tool('square-kanban', 'Board', addBoard), tool('undo-2', 'Rückgängig', () => undo()), tool('history', 'Verlauf', showHistory), h('span', { class: 'pb-tools-line', 'aria-hidden': 'true' }));
+      tools.append(tool('sticky-note', 'Zettel', () => addNote()), ...(canDictate ? [h('button', { type: 'button', class: 'btn btn-ghost btn-square btn-sm', 'aria-label': 'Zettel diktieren', title: 'Zettel diktieren (D)', onclick: () => quick(true) }, noteIcon('mic', 'size-4'))] : []), ...(free() ? [] : [tool('table-2', 'Spalte', addColumn)]), tool('square-kanban', 'Board', addBoard), tool('undo-2', 'Rückgängig', () => undo()), tool('history', 'Verlauf', showHistory), h('span', { class: 'pb-tools-line', 'aria-hidden': 'true' }));
       surface.addEventListener('dblclick', (e) => {
         if (e.target.closest('.pb-note, .pb-col') || board.arrangement === 'columns') return;
         addNote(null, boardPoint(e.clientX, e.clientY));
@@ -315,12 +317,23 @@ function dragColumn(e, c) {
 }
 
 // ---- actions
-async function addNote(column, spot) {
+async function makeNote(title, column, spot) {
   const at = column ? {} : spot || (narrow.matches ? {} : placeInView());
   const target = column || (board.arrangement === 'columns' ? board.columns[0]?.id : undefined);
-  const made = await act('note_create', { board: board.id, title: 'Neuer Zettel', ...(target ? { column: target } : at) });
-  openNote(made.id, { reload, fresh: true });
+  const made = await act('note_create', { board: board.id, title, ...(target ? { column: target } : at) });
+  return made.id;
 }
+async function addNote(column, spot) {
+  openNote(await makeNote('Neuer Zettel', column, spot), { reload, fresh: true });
+}
+/** Only the title, typed or said. False: not possible here. */
+function quick(speak) {
+  if (!board || !canEdit()) return false;
+  const column = narrow.matches && typeof tab === 'string' ? tab : null;
+  quickNote({ speak, make: (title) => makeNote(title, column), open: (id) => openNote(id, { reload }) });
+  return true;
+}
+keys({ n: () => quick(false), ...(canDictate ? { d: () => quick(true) } : {}) });
 const addColumn = () => ask('Spalte anlegen', 'Titel', '', 'Spalte anlegen', (title) => act('column_create', { board: board.id, title }));
 const addBoard = () => ask('Board anlegen', 'Titel des Boards, das hier als Zettel hängt', '', 'Board anlegen', (title) => act('board_create', { title, parent: board.id }));
 
