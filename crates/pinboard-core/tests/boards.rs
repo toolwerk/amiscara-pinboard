@@ -342,3 +342,12 @@ fn outside_sign_in_links_only_confirmed_addresses() {
     w.run("account_disable", json!({"account": new.id}));
     assert!(matches!(w.core.login_external(&person("2", "neu@example.org", true, None)), Err(CoreError::Forbidden)));
 }
+
+#[test]
+fn notes_may_lie_left_of_and_above_the_corner() {
+    let w = world();
+    w.run("board_create", json!({"title": "P"}));
+    let n = w.note("P", "a", None);
+    let moved = w.run("note_move", json!({"note": n, "x": -300, "y": -1e9}));
+    assert_eq!((&moved["x"], &moved["y"]), (&json!(-300.0), &json!(-20000.0)));
+}

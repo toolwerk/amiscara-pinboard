@@ -1,6 +1,6 @@
 services:
   pinboard:
-    image: amiscara-pinboard:0.1.2
+    image: amiscara-pinboard:0.1.3
     build: .
     restart: unless-stopped
     ports:

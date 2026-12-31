@@ -3,7 +3,7 @@ import { h, icon, noteIcon, api, toast, menu, closeMenu, dialog, confirmDialog, 
 import { app, crumbs, go, home, loadBoards } from './app.js';
 import { openNote } from './note.js';
 import { facePicker } from './face.js';
-import { zoom, zoomTools, bindZoom } from './zoom.js';
+import { zoom, boardPoint, placeInView, viewTools, openView, closeView, isPanning } from './view.js';
 
 let board = null, drag = null, tab = null;
 const narrow = matchMedia('(max-width: 767px)');
@@ -18,7 +18,7 @@ export async function boardPage(id, note) {
   render();
   if (note) openNote(note, { reload });
 }
-export function leaveBoard() { board = null; drag = null; }
+export function leaveBoard() { board = null; drag = null; closeView(); }
 
 export async function reload() {
   if (!board) return;
@@ -30,10 +30,10 @@ export async function reload() {
   loadBoards();
 }
 export async function refreshBoard() {
-  if (!board || drag) return;
+  if (!board || drag || isPanning()) return;
   const id = board.id;
   const fresh = await api('board_get', { board: id, known_version: board.version });
-  if (fresh.unchanged || board?.id !== id || drag) return;
+  if (fresh.unchanged || board?.id !== id || drag || isPanning()) return;
   board = fresh;
   render();
   loadBoards();
@@ -68,13 +68,13 @@ function parents() {
 
 function render() {
   const old = stage.querySelector('.pb-surface');
-  const place = old?.dataset.board === board.id ? [old.scrollLeft, old.scrollTop] : [0, 0];
+  const place = narrow.matches && old?.dataset.board === board.id ? old.scrollTop : 0;
   const focus = document.activeElement?.closest?.('.pb-note')?.dataset.id;
   document.title = `${board.title} · Pinboard`;
   stage.className = 'admin-stage is-board';
   const edit = canEdit();
   const canvas = h('div', { class: 'pb-canvas' });
-  const surface = h('div', { class: 'pb-surface', 'data-board': board.id }, canvas);
+  const surface = h('div', { class: 'pb-surface', 'data-board': board.id, 'data-view': `${board.id} ${board.arrangement}` }, narrow.matches ? canvas : h('div', { class: 'pb-world' }, canvas));
   const head = h('div', { class: 'pb-head' }, crumbs([...parents(), { text: board.title }]), h('h1', { class: 'sr-only' }, board.title),
     h('div', { class: 'pb-head-info' }, h('span', {}, `${board.done} von ${board.total} erledigt${edit ? '' : ', nur lesen'}`)),
     h('div', { class: 'pb-head-actions' },
@@ -88,7 +88,7 @@ function render() {
   else surfaceNotes(canvas);
   page.append(surface);
   if (!board.total && (free() || !board.columns.length)) {
-    surface.append(h('div', { class: 'pb-empty' }, h('div', {}, h('h2', {}, 'Noch keine Zettel'), h('p', {}, edit ? 'Doppelklick auf die Tafel legt einen Zettel genau dort an.' : 'Hier hängt noch nichts.'))));
+    page.append(h('div', { class: 'pb-empty' }, h('div', {}, h('h2', {}, 'Noch keine Zettel'), h('p', {}, edit ? 'Doppelklick auf die Tafel legt einen Zettel genau dort an.' : 'Hier hängt noch nichts.'))));
   }
   const tools = h('div', { class: 'pb-tools', role: 'toolbar', 'aria-label': 'Werkzeuge' });
   if (edit) {
@@ -96,19 +96,18 @@ function render() {
     else {
       tools.append(tool('sticky-note', 'Zettel', () => addNote()), ...(free() ? [] : [tool('table-2', 'Spalte', addColumn)]), tool('square-kanban', 'Board', addBoard), tool('undo-2', 'Rückgängig', () => undo()), tool('history', 'Verlauf', showHistory), h('span', { class: 'pb-tools-line', 'aria-hidden': 'true' }));
       surface.addEventListener('dblclick', (e) => {
-        if (e.target !== canvas || board.arrangement === 'columns') return;
-        const r = canvas.getBoundingClientRect();
-        addNote(null, { x: (e.clientX - r.left) / zoom(), y: (e.clientY - r.top) / zoom() });
+        if (e.target.closest('.pb-note, .pb-col') || board.arrangement === 'columns') return;
+        addNote(null, boardPoint(e.clientX, e.clientY));
       });
     }
   }
   if (!narrow.matches) {
-    tools.append(...zoomTools(surface));
+    tools.append(...viewTools());
     page.append(tools);
-    bindZoom(surface);
   }
   stage.replaceChildren(page);
-  surface.scrollTo(...place);
+  if (narrow.matches) surface.scrollTo(0, place);
+  else openView(surface);
   if (focus) stage.querySelector(`.pb-note[data-id="${focus}"]`)?.focus({ preventScroll: true });
 }
 const tool = (name, text, run) => h('button', { type: 'button', class: 'btn btn-ghost btn-sm', onclick: run }, icon(name), text);
@@ -133,13 +132,11 @@ function row(canvas) {
 }
 
 function surfaceNotes(canvas) {
-  let w = 0, bottom = 0;
   if (!free()) {
     for (const c of board.columns) {
       const el = columnEl(c, inColumn(c.id));
       el.style.left = `${c.x}px`; el.style.top = `${c.y}px`;
       canvas.append(el);
-      w = Math.max(w, c.x + 264);
     }
   }
   for (const n of loose()) {
@@ -147,14 +144,7 @@ function surfaceNotes(canvas) {
     el.classList.add('is-loose');
     el.style.left = `${n.x}px`; el.style.top = `${n.y}px`;
     canvas.append(el);
-    w = Math.max(w, n.x + 240); bottom = Math.max(bottom, n.y + 200);
   }
-  canvas.style.width = `${w + 200}px`;
-  canvas.style.height = `${bottom + 200}px`;
-  requestAnimationFrame(() => {
-    const deepest = Math.max(0, ...[...canvas.children].map((e) => e.offsetTop + e.offsetHeight));
-    canvas.style.height = `${deepest + 120}px`;
-  });
 }
 
 function list(page, canvas) {
@@ -233,7 +223,7 @@ function dragNote(e, n, el, show) {
       under.querySelector('.pb-list').insertBefore(slot, next || null);
     } else slot.remove();
     // Near the edge the surface follows.
-    const s = canvas.parentElement, r = s.getBoundingClientRect(), pull = (p, a, b) => (p < a + 40 ? -12 : p > b - 40 ? 12 : 0);
+    const s = canvas.closest('.pb-surface'), r = s.getBoundingClientRect(), pull = (p, a, b) => (p < a + 40 ? -12 : p > b - 40 ? 12 : 0);
     s.scrollBy(pull(ev.clientX, r.left, r.right), pull(ev.clientY, r.top, r.bottom));
   };
   const end = async (ev) => {
@@ -244,8 +234,7 @@ function dragNote(e, n, el, show) {
     if (!drag) { if (ev.type === 'pointerup') show(); return; }
     drag = null;
     if (ev.type === 'pointercancel') return render();
-    const r = canvas.getBoundingClientRect();
-    const spot = { x: Math.max(0, (box.left + last.clientX - start.x - r.left) / zoom()), y: Math.max(0, (box.top + last.clientY - start.y - r.top) / zoom()) };
+    const spot = boardPoint(box.left + last.clientX - start.x, box.top + last.clientY - start.y);
     if (target?.column) await act('note_move', { note: n.id, column: target.column, before: target.before ?? undefined });
     else if (board.arrangement === 'columns' && !target) render();
     else await act('note_move', { note: n.id, ...spot });
@@ -264,7 +253,7 @@ function dragColumn(e, c) {
   const move = (ev) => {
     if (!at && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < 5) return;
     drag = c;
-    at = { x: Math.max(0, c.x + (ev.clientX - start.x) / zoom()), y: Math.max(0, c.y + (ev.clientY - start.y) / zoom()) };
+    at = { x: c.x + (ev.clientX - start.x) / zoom(), y: c.y + (ev.clientY - start.y) / zoom() };
     el.style.left = `${at.x}px`; el.style.top = `${at.y}px`;
   };
   const end = () => {
@@ -279,8 +268,7 @@ function dragColumn(e, c) {
 
 // ---- actions
 async function addNote(column, spot) {
-  const s = stage.querySelector('.pb-surface');
-  const at = column ? {} : spot || (narrow.matches ? {} : { x: s.scrollLeft / zoom() + 60 + Math.random() * 60, y: s.scrollTop / zoom() + 60 + Math.random() * 60 });
+  const at = column ? {} : spot || (narrow.matches ? {} : placeInView());
   const target = column || (board.arrangement === 'columns' ? board.columns[0]?.id : undefined);
   const made = await act('note_create', { board: board.id, title: 'Neuer Zettel', ...(target ? { column: target } : at) });
   openNote(made.id, { reload, fresh: true });

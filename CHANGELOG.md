@@ -4,6 +4,17 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-31
+
+### Hinzugefügt
+
+- Tafel am Hintergrund anfassen und in alle Richtungen verschieben. Zettel und Spalten können auch links und oberhalb des bisherigen Randes liegen
+
+### Geändert
+
+- Das Muster des Untergrunds bewegt sich mit der Tafel
+- „Alles zeigen“ rückt die Zettel in die Mitte
+
 ## [0.1.2] - 2026-12-31
 
 ### Hinzugefügt

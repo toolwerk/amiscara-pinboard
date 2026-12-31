@@ -4,7 +4,7 @@ Kanban-Board und Notizzettel auf einer großen Tafel. Zettel hängen frei oder s
 
 ![Board mit drei Spalten und freien Zetteln](docs/bilder/board-hell.png)
 
-**Stand:** Version 0.1.2, erster lauffähiger Container. Was noch kommt, steht im [Umsetzungsplan](docs/umsetzungsplan.md).
+**Stand:** Version 0.1.3, erster lauffähiger Container. Was noch kommt, steht im [Umsetzungsplan](docs/umsetzungsplan.md).
 
 ## Was es kann
 
@@ -17,7 +17,7 @@ Kanban-Board und Notizzettel auf einer großen Tafel. Zettel hängen frei oder s
 - Anmeldung mit Passwort oder wahlweise über [Keycloak](docs/keycloak.md)
 - Eigene Zugänge für KI und Skripte, mit Token und eigenen Rechten
 - Verlauf mit Rückgängig für jede Änderung, egal woher sie kam
-- Zoom der Tafel von 25 bis 200 Prozent
+- Tafel in alle Richtungen verschieben, Zoom von 25 bis 200 Prozent
 - Hell und dunkel, Akzentfarbe, Untergrund und Muster wählbar
 
 ## Einrichten

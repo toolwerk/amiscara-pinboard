@@ -61,7 +61,7 @@ pub fn check_coord(value: f64) -> Result<f64> {
     if !value.is_finite() {
         return Err(CoreError::Invalid("Die Position ist keine Zahl.".into()));
     }
-    Ok(value.clamp(0.0, 20_000.0).round())
+    Ok(value.clamp(-20_000.0, 20_000.0).round())
 }
 
 /// Markdown as clean HTML: raw HTML in the text is not passed on, and
