@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 use super::boards::{self, Arrangement};
 use crate::ctx::{Ctx, Role};
 use crate::error::{CoreError, Result};
+use crate::icons::ICONS;
 use crate::util;
 
 const COLORS: [&str; 5] = ["yellow", "blue", "green", "pink", "white"];
@@ -102,7 +103,7 @@ pub(super) fn follow_done(ctx: &Ctx, note: i64, done: bool, done_column: &str) -
 /// A note as the surfaces show it.
 pub(super) fn view(ctx: &Ctx, id: i64) -> Result<Value> {
     let (mut note, body, child): (Value, String, Option<String>) = ctx.tx.query_row(
-        "SELECT id, title, body, color, x, y, column_id, pos, done, due, child_board_id, updated_at, board_id FROM notes WHERE id = ?1",
+        "SELECT id, title, body, color, x, y, column_id, pos, done, due, child_board_id, updated_at, board_id, icon, cover_image_id FROM notes WHERE id = ?1",
         [id],
         |r| {
             let body: String = r.get(2)?;
@@ -110,7 +111,8 @@ pub(super) fn view(ctx: &Ctx, id: i64) -> Result<Value> {
                 json!({"id": r.get::<_, i64>(0)?, "title": r.get::<_, String>(1)?, "body": body, "color": r.get::<_, String>(3)?,
                        "x": r.get::<_, f64>(4)?, "y": r.get::<_, f64>(5)?, "column_id": r.get::<_, Option<String>>(6)?,
                        "pos": r.get::<_, f64>(7)?, "done": r.get::<_, bool>(8)?, "due": r.get::<_, Option<String>>(9)?,
-                       "updated_at": r.get::<_, String>(11)?, "board_id": r.get::<_, String>(12)?}),
+                       "updated_at": r.get::<_, String>(11)?, "board_id": r.get::<_, String>(12)?,
+                       "icon": r.get::<_, Option<String>>(13)?, "cover": r.get::<_, Option<String>>(14)?}),
                 body,
                 r.get(10)?,
             ))
@@ -184,6 +186,17 @@ fn check_color(color: &str) -> Result<()> {
     }
 }
 
+fn check_icon(icon: Option<&str>) -> Result<()> {
+    match icon {
+        Some(i) if !ICONS.iter().any(|(name, _)| *name == i) => Err(CoreError::Invalid(format!("Das Icon „{i}“ gibt es nicht. Alle Namen zeigt icon_list."))),
+        _ => Ok(()),
+    }
+}
+
+pub fn icon_list(_: &Ctx, _: super::Nothing) -> Result<Value> {
+    Ok(json!({"icons": ICONS.iter().map(|(name, label)| json!({"name": name, "label": label})).collect::<Vec<_>>()}))
+}
+
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CreateArgs {
@@ -197,6 +210,8 @@ pub struct CreateArgs {
     pub y: Option<f64>,
     /// JJJJ-MM-TT
     pub due: Option<String>,
+    /// Name aus icon_list
+    pub icon: Option<String>,
 }
 
 pub fn create(ctx: &Ctx, a: CreateArgs) -> Result<Value> {
@@ -209,6 +224,10 @@ pub fn create(ctx: &Ctx, a: CreateArgs) -> Result<Value> {
     let id = insert(ctx, &board, &a.title, &body, &color)?;
     if let Some(due) = a.due.as_deref().filter(|d| !d.is_empty()) {
         ctx.tx.execute("UPDATE notes SET due = ?2 WHERE id = ?1", params![id, util::check_date(due)?])?;
+    }
+    if let Some(icon) = a.icon.as_deref().map(str::trim).filter(|i| !i.is_empty()) {
+        check_icon(Some(icon))?;
+        ctx.tx.execute("UPDATE notes SET icon = ?2 WHERE id = ?1", params![id, icon])?;
     }
     if let Some(column) = &a.column {
         to_column(ctx, &board, id, column, None)?;
@@ -230,6 +249,10 @@ pub struct UpdateArgs {
     pub color: Option<String>,
     /// JJJJ-MM-TT, leer nimmt das Datum weg
     pub due: Option<String>,
+    /// Name aus icon_list, leer nimmt das Icon weg
+    pub icon: Option<String>,
+    /// Id eines Bildes dieses Zettels, leer nimmt das Titelbild weg
+    pub cover: Option<String>,
 }
 
 pub fn update(ctx: &Ctx, a: UpdateArgs) -> Result<Value> {
@@ -254,6 +277,23 @@ pub fn update(ctx: &Ctx, a: UpdateArgs) -> Result<Value> {
         let due = if d.trim().is_empty() { None } else { Some(util::check_date(d)?) };
         ctx.tx.execute("UPDATE notes SET due = ?2 WHERE id = ?1", params![a.note, due])?;
         parts.push("Fälligkeit");
+    }
+    if let Some(i) = &a.icon {
+        let icon = Some(i.trim()).filter(|i| !i.is_empty());
+        check_icon(icon)?;
+        ctx.tx.execute("UPDATE notes SET icon = ?2 WHERE id = ?1", params![a.note, icon])?;
+        parts.push("Icon");
+    }
+    if let Some(c) = &a.cover {
+        let cover = Some(c.trim()).filter(|c| !c.is_empty());
+        if let Some(c) = cover {
+            let own: bool = ctx.tx.query_row("SELECT EXISTS (SELECT 1 FROM images WHERE id = ?1 AND note_id = ?2)", params![c, a.note], |r| r.get(0))?;
+            if !own {
+                return Err(CoreError::Invalid("Dieses Bild gehört nicht zu diesem Zettel.".into()));
+            }
+        }
+        ctx.tx.execute("UPDATE notes SET cover_image_id = ?2 WHERE id = ?1", params![a.note, cover])?;
+        parts.push("Titelbild");
     }
     if !parts.is_empty() {
         ctx.tx.execute("UPDATE notes SET updated_at = ?2 WHERE id = ?1", params![a.note, util::now()])?;
@@ -457,6 +497,9 @@ pub struct ImageArgs {
     /// Beschreibung oder Dateiname
     pub name: String,
     pub content_base64: String,
+    /// true: als Titelbild oben auf den Zettel statt in den Text
+    #[serde(default)]
+    pub cover: bool,
 }
 
 /// The type comes from the content, never from the caller.
@@ -490,11 +533,17 @@ pub fn image_add(ctx: &Ctx, a: ImageArgs) -> Result<Value> {
         "INSERT INTO images (id, note_id, name, mime, bytes, created_at) VALUES (?1,?2,?3,?4,?5,?6)",
         params![id, a.note, name, mime, bytes, util::now()],
     )?;
-    ctx.tx.execute(
-        "UPDATE notes SET body = TRIM(body || char(10,10) || ?2, char(10)), updated_at = ?3 WHERE id = ?1",
-        params![a.note, format!("![{name}](/bilder/{id})"), util::now()],
-    )?;
-    ctx.change(&board, Some(a.note), format!("Bild an „{}“ gehängt", title_of(ctx, a.note)?));
+    let title = title_of(ctx, a.note)?;
+    if a.cover {
+        ctx.tx.execute("UPDATE notes SET cover_image_id = ?2, updated_at = ?3 WHERE id = ?1", params![a.note, id, util::now()])?;
+        ctx.change(&board, Some(a.note), format!("„{title}“ hat ein neues Titelbild"));
+    } else {
+        ctx.tx.execute(
+            "UPDATE notes SET body = TRIM(body || char(10,10) || ?2, char(10)), updated_at = ?3 WHERE id = ?1",
+            params![a.note, format!("![{name}](/bilder/{id})"), util::now()],
+        )?;
+        ctx.change(&board, Some(a.note), format!("Bild an „{title}“ gehängt"));
+    }
     Ok(json!({"id": id, "url": format!("/bilder/{id}")}))
 }
 

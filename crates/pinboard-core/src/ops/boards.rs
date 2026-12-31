@@ -100,7 +100,9 @@ pub fn list(ctx: &Ctx, _: Nothing) -> Result<Value> {
            (SELECT COUNT(*) FROM notes n WHERE n.board_id = b.id AND n.deleted_at IS NULL),
            (SELECT n.board_id FROM notes n JOIN members pm ON pm.board_id = n.board_id AND pm.account_id = ?1
               JOIN boards p ON p.id = n.board_id AND p.deleted_at IS NULL
-              WHERE n.child_board_id = b.id AND n.deleted_at IS NULL ORDER BY n.id LIMIT 1)
+              WHERE n.child_board_id = b.id AND n.deleted_at IS NULL ORDER BY n.id LIMIT 1),
+           (SELECT n.icon FROM notes n JOIN members im ON im.board_id = n.board_id AND im.account_id = ?1
+              WHERE n.child_board_id = b.id AND n.deleted_at IS NULL AND n.icon IS NOT NULL ORDER BY n.id LIMIT 1)
          FROM boards b JOIN members m ON m.board_id = b.id AND m.account_id = ?1
          WHERE b.deleted_at IS NULL ORDER BY b.created_at, b.id",
     )?;
@@ -108,7 +110,7 @@ pub fn list(ctx: &Ctx, _: Nothing) -> Result<Value> {
         .query_map([&ctx.who.id], |r| {
             Ok(json!({"id": r.get::<_, String>(0)?, "title": r.get::<_, String>(1)?, "arrangement": r.get::<_, String>(2)?,
                       "role": r.get::<_, String>(3)?, "own": r.get::<_, bool>(4)?, "done": r.get::<_, i64>(5)?,
-                      "total": r.get::<_, i64>(6)?, "parent_id": r.get::<_, Option<String>>(7)?}))
+                      "total": r.get::<_, i64>(6)?, "parent_id": r.get::<_, Option<String>>(7)?, "icon": r.get::<_, Option<String>>(8)?}))
         })?
         .collect::<rusqlite::Result<_>>()?;
     Ok(json!({"boards": rows}))

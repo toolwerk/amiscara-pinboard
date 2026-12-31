@@ -26,7 +26,7 @@ async fn server() -> Server {
     let made = core.execute(&frank, "token_create", json!({"name": "Test"})).unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
-    let app = pinboard_app::router(core.clone(), false);
+    let app = pinboard_app::router(core.clone(), false, None);
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
     Server { core, url, token: made["token"].as_str().unwrap().into() }
 }
@@ -97,7 +97,7 @@ async fn mcp_offers_every_operation_without_secrets() {
 }
 
 async fn send(core: &Arc<Core>, request: Request<Body>) -> axum::response::Response {
-    pinboard_app::router(core.clone(), false).oneshot(request).await.unwrap()
+    pinboard_app::router(core.clone(), false, None).oneshot(request).await.unwrap()
 }
 
 fn post(path: &str, headers: &[(&str, &str)], body: Value) -> Request<Body> {

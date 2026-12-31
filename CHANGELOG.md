@@ -4,6 +4,20 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-31
+
+### Hinzugefügt
+
+- Icon und Titelbild für jeden Zettel. Das Icon erscheint bei Boards auch im Menü
+- Anmeldung über Keycloak oder einen anderen Dienst mit OpenID Connect, wahlweise
+- Logo, vorläufig
+
+### Behoben
+
+- Zettel blieben nach einer schnellen Bewegung an der Maus hängen und verloren ihre Position
+
+## [0.1.0] - 2026-12-31
+
 ### Hinzugefügt
 
 - Boards, Zettel, Spalten und Unterboards mit Fortschritt „n von y erledigt“
@@ -13,7 +27,3 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 - Verlauf und Rückgängig
 - Web-Oberfläche, Command Line, REST-API und MCP über dieselben Vorgänge
 - Docker-Image ohne Root, ein Volume, Einrichtung im Browser
-
-### Behoben
-
-- Zettel blieben nach einer schnellen Bewegung an der Maus hängen und verloren ihre Position

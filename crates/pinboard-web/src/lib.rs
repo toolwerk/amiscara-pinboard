@@ -5,11 +5,13 @@
 //! in with a cookie, everything else with `Authorization: Bearer pin_…`.
 
 pub mod assets;
+pub mod oidc;
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use axum::body::Bytes;
-use axum::extract::{DefaultBodyLimit, Path, Request, State};
+use axum::extract::{DefaultBodyLimit, Path, Query, Request, State};
 use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{Html, IntoResponse, Redirect, Response};
@@ -20,6 +22,7 @@ use pinboard_core::{Channel, Core, Principal, ops};
 use serde_json::{Value, json};
 
 const COOKIE: &str = "pinboard_session";
+const OIDC_COOKIE: &str = "pinboard_oidc";
 /// An image of 8 MB as Base64 and a little around it.
 const MAX_BODY: usize = 12 * 1024 * 1024;
 
@@ -28,6 +31,8 @@ pub struct Web {
     pub core: Arc<Core>,
     /// Behind HTTPS the cookie is only sent encrypted.
     pub secure_cookie: bool,
+    /// Sign-in with an outside service, if set up
+    pub oidc: Option<Arc<oidc::Oidc>>,
 }
 
 struct ApiError(CoreError);
@@ -63,13 +68,13 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, CoreError> + 
     tokio::task::spawn_blocking(f).await.map_err(|e| CoreError::Internal(e.to_string()))?.map_err(ApiError)
 }
 
-fn cookie(headers: &HeaderMap) -> Option<String> {
+fn cookie(headers: &HeaderMap, name: &str) -> Option<String> {
     headers
         .get_all(header::COOKIE)
         .iter()
         .filter_map(|v| v.to_str().ok())
         .flat_map(|v| v.split(';'))
-        .find_map(|p| p.trim().strip_prefix(COOKIE)?.strip_prefix('=').map(str::to_owned))
+        .find_map(|p| p.trim().strip_prefix(name)?.strip_prefix('=').map(str::to_owned))
 }
 
 /// A page on another site must not act with the cookie of this one.
@@ -90,7 +95,7 @@ fn authenticate(core: &Core, headers: &HeaderMap) -> Result<Principal, CoreError
         let cli = headers.get("x-pinboard-client").is_some_and(|v| v == "cli");
         return core.token(token.trim(), if cli { Channel::Cli } else { Channel::Api });
     }
-    core.session(&cookie(headers).ok_or(CoreError::Unauthenticated)?)
+    core.session(&cookie(headers, COOKIE).ok_or(CoreError::Unauthenticated)?)
 }
 
 async fn call(State(web): State<Web>, Path(op): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
@@ -146,15 +151,20 @@ async fn logout(State(web): State<Web>, headers: HeaderMap) -> ApiResult {
         return Err(CoreError::Forbidden.into());
     }
     let core = web.core.clone();
-    if let Some(secret) = cookie(&headers) {
+    if let Some(secret) = cookie(&headers, COOKIE) {
         blocking(move || core.logout(&secret)).await?;
     }
     Ok((session_cookie(&web, "", 0), Json(json!({"ok": true}))).into_response())
 }
 
 async fn me(State(web): State<Web>, headers: HeaderMap) -> ApiResult {
-    let who = blocking(move || authenticate(&web.core, &headers)).await?;
-    Ok(Json(json!({"id": who.id, "name": who.name, "kind": who.kind, "is_admin": who.is_admin})).into_response())
+    let (who, has_password) = blocking(move || {
+        let who = authenticate(&web.core, &headers)?;
+        let has = web.core.has_password(&who.id)?;
+        Ok((who, has))
+    })
+    .await?;
+    Ok(Json(json!({"id": who.id, "name": who.name, "kind": who.kind, "is_admin": who.is_admin, "has_password": has_password})).into_response())
 }
 
 async fn image(State(web): State<Web>, Path(id): Path<String>, headers: HeaderMap) -> ApiResult {
@@ -205,7 +215,75 @@ async fn access(State(web): State<Web>, request: Request) -> ApiResult {
         (true, false) => Redirect::to("/einrichten").into_response(),
         (false, true) => Redirect::to("/anmelden").into_response(),
         (true, true) => Html(assets::page(include_str!("../pages/einrichten.html"))).into_response(),
-        (false, false) => Html(assets::page(include_str!("../pages/anmelden.html"))).into_response(),
+        (false, false) => {
+            let button = web.oidc.as_ref().map_or(String::new(), |o| {
+                format!(r#"<div class="pb-form"><a class="btn w-full" href="/oidc/start">Mit {} anmelden</a></div>"#, escape(o.name()))
+            });
+            Html(assets::page(&include_str!("../pages/anmelden.html").replace("<!--oidc-->", &button))).into_response()
+        }
+    })
+}
+
+fn escape(text: &str) -> String {
+    text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace(['{', '}'], "")
+}
+
+/// Holds state, nonce and verifier while the person is at the service.
+fn oidc_cookie(web: &Web, value: &str, max_age: i64) -> String {
+    let secure = if web.secure_cookie { "; Secure" } else { "" };
+    format!("{OIDC_COOKIE}={value}; Path=/oidc; HttpOnly; SameSite=Lax; Max-Age={max_age}{secure}")
+}
+
+/// Back to the sign-in page, which knows the text for each reason.
+fn refused(web: &Web, failure: oidc::Failure) -> Response {
+    let reason = match failure {
+        oidc::Failure::Aborted => "abgebrochen",
+        oidc::Failure::NoRole => "rolle",
+        oidc::Failure::Service(detail) => {
+            tracing::warn!(detail, "sign-in service failed");
+            "dienst"
+        }
+        oidc::Failure::Core(CoreError::Conflict(_)) => "adresse",
+        oidc::Failure::Core(CoreError::Forbidden) => "gesperrt",
+        oidc::Failure::Core(e) => {
+            tracing::error!(detail = %e, "sign-in failed");
+            "dienst"
+        }
+    };
+    ([(header::SET_COOKIE, oidc_cookie(web, "", 0))], Redirect::to(&format!("/anmelden?fehler={reason}"))).into_response()
+}
+
+async fn oidc_start(State(web): State<Web>) -> ApiResult {
+    let Some(service) = web.oidc.clone() else { return Err(CoreError::NotFound("Diese Anmeldung ist nicht eingerichtet.".into()).into()) };
+    let core = web.core.clone();
+    // The first account belongs to the person who sets up the server.
+    if blocking(move || core.needs_setup()).await? {
+        return Ok(Redirect::to("/einrichten").into_response());
+    }
+    Ok(match blocking(move || Ok(service.start())).await? {
+        Ok(s) => ([(header::SET_COOKIE, oidc_cookie(&web, &s.cookie, 600))], Redirect::to(&s.location)).into_response(),
+        Err(e) => refused(&web, e),
+    })
+}
+
+async fn oidc_callback(State(web): State<Web>, Query(q): Query<HashMap<String, String>>, headers: HeaderMap) -> ApiResult {
+    let Some(service) = web.oidc.clone() else { return Err(CoreError::NotFound("Diese Anmeldung ist nicht eingerichtet.".into()).into()) };
+    let core = web.core.clone();
+    let kept = cookie(&headers, OIDC_COOKIE).unwrap_or_default();
+    let done = blocking(move || {
+        let part = |name: &str| q.get(name).cloned().unwrap_or_default();
+        Ok(service.finish(&kept, &part("state"), &part("code")).and_then(|person| core.login_external(&person).map_err(oidc::Failure::Core)))
+    })
+    .await?;
+    Ok(match done {
+        Ok(secret) => {
+            let mut response = (session_cookie(&web, &secret, pinboard_core::auth::EXTERNAL_SESSION_SECONDS), Redirect::to("/")).into_response();
+            if let Ok(clear) = HeaderValue::from_str(&oidc_cookie(&web, "", 0)) {
+                response.headers_mut().append(header::SET_COOKIE, clear);
+            }
+            response
+        }
+        Err(e) => refused(&web, e),
     })
 }
 
@@ -231,6 +309,8 @@ pub fn router(web: Web) -> Router {
         .route("/faellig", get(app))
         .route("/anmelden", get(access))
         .route("/einrichten", get(access))
+        .route("/oidc/start", get(oidc_start))
+        .route("/oidc/callback", get(oidc_callback))
         .route("/assets/{*path}", get(assets::serve))
         .route("/bilder/{id}", get(image))
         .route("/healthz", get(health))

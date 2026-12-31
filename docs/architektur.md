@@ -26,6 +26,7 @@ Der Server ist maßgeblich. Jede Änderung läuft in einer Transaktion und legt 
 ## Sicherheit
 
 - Passwörter mit Argon2id, Token und Sitzungen nur als Prüfsumme gespeichert
+- Keycloak über OpenID Connect mit Code, PKCE, `state` und `nonce`. Das ID-Token kommt direkt vom Dienst über HTTPS, unverschlüsselte Adressen werden abgelehnt
 - Cookie `HttpOnly` und `SameSite`, bei HTTPS `Secure`. Schreibende Anfragen aus dem Browser prüfen die Herkunft
 - Inhaltsrichtlinie ohne Skripte und Stile im Dokument, keine Dateien von fremden Servern
 - Markdown wird auf dem Server zu bereinigtem HTML

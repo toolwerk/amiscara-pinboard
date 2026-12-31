@@ -2,6 +2,7 @@
 
 #![allow(clippy::unwrap_used)]
 
+use pinboard_core::auth::External;
 use pinboard_core::error::CoreError;
 use pinboard_core::{Channel, Core, Principal};
 use serde_json::{Value, json};
@@ -299,4 +300,45 @@ fn a_note_moves_to_another_board_and_back() {
     w.run("undo", json!({"board": "Übersicht"}));
     assert_eq!(w.board("Übersicht")["total"], 1);
     assert_eq!(w.board("P")["total"], 0);
+}
+
+#[test]
+fn icon_and_cover_belong_to_the_note_and_can_be_taken_back() {
+    let w = world();
+    w.run("board_create", json!({"title": "P"}));
+    let (a, b) = (w.note("P", "a", None), w.note("P", "b", None));
+    let png = "iVBORw0KGgo=";
+    let image = w.run("image_add", json!({"note": a, "name": "x", "content_base64": png, "cover": true}))["id"].clone();
+    w.run("note_update", json!({"note": a, "icon": "film"}));
+    let note = w.run("note_get", json!({"note": a}));
+    assert_eq!((&note["icon"], &note["cover"], &note["body"]), (&json!("film"), &image, &json!("")));
+    // Neither unknown icons nor pictures of other notes.
+    for args in [json!({"note": a, "icon": "nope"}), json!({"note": b, "cover": image})] {
+        assert!(matches!(w.core.execute(&w.frank, "note_update", args), Err(CoreError::Invalid(_))));
+    }
+    w.run("undo", json!({"board": "P"}));
+    assert_eq!(w.run("note_get", json!({"note": a}))["icon"], Value::Null);
+    w.run("note_update", json!({"note": a, "cover": ""}));
+    assert_eq!(w.run("note_get", json!({"note": a}))["cover"], Value::Null);
+}
+
+#[test]
+fn outside_sign_in_links_only_confirmed_addresses() {
+    let w = world();
+    let person = |subject: &str, email: &str, verified, admin| External {
+        issuer: "https://id.example.org".into(), subject: subject.into(), name: "Neu".into(), email: Some(email.into()), email_verified: verified, admin,
+    };
+    let who = |e: &External| w.core.session(&w.core.login_external(e).unwrap()).unwrap();
+    // A foreign address that nobody confirmed does not open an account.
+    assert!(matches!(w.core.login_external(&person("1", "frank@example.org", false, None)), Err(CoreError::Conflict(_))));
+    let linked = who(&person("1", "FRANK@example.org", true, Some(false)));
+    assert_eq!((linked.id.as_str(), linked.is_admin), (w.frank.id.as_str(), true));
+    // A new account follows the role, each time.
+    let new = who(&person("2", "neu@example.org", false, Some(true)));
+    assert!(new.is_admin && !w.core.has_password(&new.id).unwrap());
+    let again = who(&person("2", "anders@example.org", false, Some(false)));
+    assert_eq!((again.id.as_str(), again.is_admin), (new.id.as_str(), false));
+    assert!(w.core.login("neu@example.org", PW).is_err());
+    w.run("account_disable", json!({"account": new.id}));
+    assert!(matches!(w.core.login_external(&person("2", "neu@example.org", true, None)), Err(CoreError::Forbidden)));
 }

@@ -8,6 +8,7 @@
 pub mod auth;
 pub mod ctx;
 pub mod error;
+pub mod icons;
 pub mod ops;
 pub mod util;
 
@@ -23,7 +24,7 @@ use ctx::Ctx;
 use error::{CoreError, Result};
 use ops::OpSpec;
 
-const SCHEMA_VERSION: i64 = 1;
+const SCHEMA_VERSION: i64 = 3;
 
 pub struct Core {
     conn: Mutex<Connection>,
@@ -51,11 +52,14 @@ impl Core {
                 "database has schema {version}, this version knows {SCHEMA_VERSION}"
             )));
         }
-        if version < 1 {
-            let tx = conn.transaction()?;
-            tx.execute_batch(include_str!("schema.sql"))?;
-            tx.pragma_update(None, "user_version", 1)?;
-            tx.commit()?;
+        // Each step runs once, in order. A released step never changes.
+        for (step, sql) in [(1, include_str!("schema.sql")), (2, include_str!("schema-2.sql")), (3, include_str!("schema-3.sql"))] {
+            if version < step {
+                let tx = conn.transaction()?;
+                tx.execute_batch(sql)?;
+                tx.pragma_update(None, "user_version", step)?;
+                tx.commit()?;
+            }
         }
         Ok(Self {
             conn: Mutex::new(conn),

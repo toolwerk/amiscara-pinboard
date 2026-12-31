@@ -41,7 +41,21 @@ pub struct Principal {
     pub channel: Channel,
 }
 
-const SESSION_SECONDS: i64 = 30 * 24 * 3600;
+/// A person as an outside sign-in service describes them.
+#[derive(Debug, Clone)]
+pub struct External {
+    pub issuer: String,
+    pub subject: String,
+    pub name: String,
+    pub email: Option<String>,
+    pub email_verified: bool,
+    /// None: the service does not decide who administrates
+    pub admin: Option<bool>,
+}
+
+pub const SESSION_SECONDS: i64 = 30 * 24 * 3600;
+/// Shorter with an outside service, so that a lock there soon counts here.
+pub const EXTERNAL_SESSION_SECONDS: i64 = 12 * 3600;
 const MAX_FAILURES: u32 = 5;
 const LOCK_SECONDS: i64 = 60;
 pub const MIN_PASSWORD: usize = 10;
@@ -163,13 +177,71 @@ impl Core {
         self.open_session(&id)
     }
 
+    /// Signs in a person from an outside service and returns the secret of
+    /// the session. The first time the account is found by a confirmed
+    /// e-mail address or created.
+    pub fn login_external(&self, e: &External) -> Result<String> {
+        let account = {
+            let mut conn = self.db();
+            let tx = conn.transaction()?;
+            let known: Option<String> = tx
+                .query_row("SELECT account_id FROM identities WHERE issuer = ?1 AND subject = ?2", [&e.issuer, &e.subject], |r| r.get(0))
+                .optional()?;
+            let id = match known {
+                Some(id) => id,
+                None => {
+                    let email = e.email.as_deref().and_then(|m| check_email(m).ok());
+                    let same: Option<String> = match &email {
+                        Some(m) => tx.query_row("SELECT id FROM accounts WHERE email = ?1", [m], |r| r.get(0)).optional()?,
+                        None => None,
+                    };
+                    let id = match same {
+                        // Anybody could type a foreign address over there.
+                        Some(_) if !e.email_verified => {
+                            return Err(CoreError::Conflict("Für diese E-Mail-Adresse gibt es schon ein Konto, sie ist aber im Anmeldedienst nicht bestätigt.".into()));
+                        }
+                        Some(id) => id,
+                        None => {
+                            let id = util::new_id();
+                            let name: String = e.name.chars().filter(|c| !c.is_control()).take(80).collect();
+                            tx.execute(
+                                "INSERT INTO accounts (id, kind, name, email, created_at) VALUES (?1,'person',?2,?3,?4)",
+                                params![id, util::check_text(&name, "Der Name", 80)?, email, util::now()],
+                            )?;
+                            id
+                        }
+                    };
+                    tx.execute("INSERT INTO identities (issuer, subject, account_id, created_at) VALUES (?1,?2,?3,?4)", params![e.issuer, e.subject, id, util::now()])?;
+                    id
+                }
+            };
+            principal(&tx, &id, Channel::Web).map_err(|_| CoreError::Forbidden)?;
+            if let Some(admin) = e.admin {
+                // An account with an own password keeps what it was given here.
+                tx.execute("UPDATE accounts SET is_admin = CASE WHEN password_hash IS NULL THEN ?2 ELSE max(is_admin, ?2) END WHERE id = ?1", params![id, admin])?;
+            }
+            tx.commit()?;
+            id
+        };
+        self.open_session_for(&account, EXTERNAL_SESSION_SECONDS)
+    }
+
+    /// Whether the account can sign in without an outside service.
+    pub fn has_password(&self, account: &str) -> Result<bool> {
+        Ok(self.db().query_row("SELECT password_hash IS NOT NULL FROM accounts WHERE id = ?1", [account], |r| r.get(0))?)
+    }
+
     pub fn open_session(&self, account: &str) -> Result<String> {
+        self.open_session_for(account, SESSION_SECONDS)
+    }
+
+    fn open_session_for(&self, account: &str, seconds: i64) -> Result<String> {
         let secret = util::random_secret()?;
         let conn = self.db();
         conn.execute("DELETE FROM sessions WHERE expires_at < ?1", [util::unix_now()])?;
         conn.execute(
             "INSERT INTO sessions (token_hash, account_id, created_at, expires_at) VALUES (?1,?2,?3,?4)",
-            params![util::sha256_hex(&secret), account, util::now(), util::unix_now() + SESSION_SECONDS],
+            params![util::sha256_hex(&secret), account, util::now(), util::unix_now() + seconds],
         )?;
         Ok(secret)
     }

@@ -4,15 +4,17 @@ Kanban-Board und Notizzettel auf einer großen Tafel. Zettel hängen frei oder s
 
 ![Board mit drei Spalten und freien Zetteln](docs/bilder/board-hell.png)
 
-**Stand:** Version 0.1.0, erster lauffähiger Container. Was noch kommt, steht im [Umsetzungsplan](docs/umsetzungsplan.md).
+**Stand:** Version 0.1.1, erster lauffähiger Container. Was noch kommt, steht im [Umsetzungsplan](docs/umsetzungsplan.md).
 
 ## Was es kann
 
 - Zettel mit Markdown, Checklisten, Bildern, Farbe und Fälligkeitsdatum
 - Anordnung pro Board: gemischt, nur Spalten oder nur frei
+- Icon oder Titelbild für jeden Zettel
 - Zettel in ein Board verwandeln; der Zettel zeigt dann „n von y erledigt“
 - Erledigt-Haken an jedem Zettel. Gibt es eine Spalte für Erledigtes, wandert er dorthin
 - Mehrere Personen, Rechte pro Board: Lesen, Bearbeiten, Verwalten
+- Anmeldung mit Passwort oder wahlweise über [Keycloak](docs/keycloak.md)
 - Eigene Zugänge für KI und Skripte, mit Token und eigenen Rechten
 - Verlauf mit Rückgängig für jede Änderung, egal woher sie kam
 - Hell und dunkel, Akzentfarbe, Untergrund und Muster wählbar
@@ -39,6 +41,8 @@ Hinter einem Reverse Proxy mit HTTPS `PINBOARD_PUBLIC_URL` auf die öffentliche 
 | `PINBOARD_LISTEN` | Adresse und Port im Container | `0.0.0.0:8080` |
 | `PINBOARD_DATA` | Ordner für die Daten | `/data` |
 | `PINBOARD_LOG`, `PINBOARD_LOG_FORMAT` | Ausführlichkeit, `text` oder `json` | `info`, `text` |
+
+**Neue Version einspielen:** `git pull`, `scripts/toolwerk-dist.sh`, dann `docker compose up -d --build`. Die Daten bleiben, die Datenbank wird beim Start angepasst.
 
 **Sicherung:** Alle Daten liegen im Volume unter `/data`. Container anhalten, Volume kopieren, wieder starten.
 
@@ -82,7 +86,9 @@ Ohne Zugriff auf Toolwerk UI laufen die Tests mit `PINBOARD_WITHOUT_TOOLWERK=1`.
 - [Konzept](docs/konzept.md)
 - [Architektur](docs/architektur.md)
 - [Umsetzungsplan](docs/umsetzungsplan.md)
+- [Keycloak](docs/keycloak.md)
 - [Mockups](docs/mockups/README.md)
+- [Logo](docs/logo/README.md)
 
 ## Lizenz
 

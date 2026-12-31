@@ -11,6 +11,9 @@
 - [x] Web-Oberfläche hell und dunkel, auch fürs Handy
 - [x] Command Line und MCP
 - [x] Docker-Image
+- [x] Icon und Titelbild pro Zettel
+- [x] Anmeldung über Keycloak, wahlweise
+- [ ] Logo auswählen
 - [ ] Im Alltag ausprobieren und die gemischte Anordnung verfeinern
 - [ ] Fertiges Image veröffentlichen
 

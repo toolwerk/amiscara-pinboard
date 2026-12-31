@@ -1,5 +1,6 @@
 // One note, open: text, checklist, images, links and history.
-import { h, icon, api, toast, modal, closeButton, dateText } from './ui.js';
+import { h, icon, noteIcon, api, toast, modal, closeButton, dateText } from './ui.js';
+import { facePicker, readImage } from './face.js';
 import { current, changeRow, swatches } from './board.js';
 
 export async function openNote(id, { reload, fresh = false }) {
@@ -20,10 +21,7 @@ export async function openNote(id, { reload, fresh = false }) {
   }
 
   async function addImage(file) {
-    if (!file?.type.startsWith('image/')) return toast('Das ist kein Bild.', true);
-    if (file.size > 8 * 1024 * 1024) return toast('Das Bild ist größer als 8 MB.', true);
-    const data = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result.split(',')[1]); r.onerror = no; r.readAsDataURL(file); });
-    await api('image_add', { note: id, name: file.name.replace(/\.[^.]*$/, '') || 'Bild', content_base64: data });
+    await api('image_add', { note: id, ...await readImage(file) });
     await load();
   }
 
@@ -51,7 +49,7 @@ export async function openNote(id, { reload, fresh = false }) {
     const row = (label, control) => h('div', { class: 'pb-row' }, h('div', {}, label), control);
     const done = async () => { await api('note_done', { note: id, done: !note.done }); await load(); };
     box.replaceChildren(
-      h('div', { class: 'pb-note-main' }, h('div', { class: 'pb-hint' }, `Zettel ${note.id}, ${board?.title || ''}${column && board.arrangement !== 'free' ? ` / ${column.title}` : ''}${note.done ? ', erledigt' : ''}`), title, text, file,
+      h('div', { class: 'pb-note-main' }, h('div', { class: 'pb-hint' }, `Zettel ${note.id}, ${board?.title || ''}${column && board.arrangement !== 'free' ? ` / ${column.title}` : ''}${note.done ? ', erledigt' : ''}`), note.cover ? h('img', { class: 'pb-cover-large', src: `/bilder/${note.cover}`, alt: 'Titelbild' }) : null, title, text, file,
         edit && !editing ? h('div', { class: 'pb-actions' },
           h('button', { type: 'button', class: `btn btn-sm${note.done ? '' : ' btn-primary'}`, onclick: done }, icon(note.done ? 'rotate-ccw' : 'check'), note.done ? 'Wieder öffnen' : 'Auf erledigt setzen'),
           h('button', { type: 'button', class: 'btn btn-sm', onclick: () => { editing = true; render(); box.querySelector('.pb-area').focus(); } }, icon('pencil'), 'Text bearbeiten'),
@@ -66,6 +64,7 @@ export async function openNote(id, { reload, fresh = false }) {
             await load();
           } }, h('option', { value: '', selected: !note.column_id }, board.arrangement === 'columns' ? 'Ohne Spalte' : 'Frei auf der Tafel'), board.columns.map((c) => h('option', { value: c.id, selected: c.id === note.column_id }, c.title)))) : null,
           edit ? row('Farbe', swatches(note.color, (color) => change({ color }))) : null,
+          edit ? row('Icon oder Bild', h('button', { type: 'button', class: 'btn btn-sm', onclick: () => facePicker(note, load) }, note.icon ? noteIcon(note.icon) : icon('image'), note.icon || note.cover ? 'Ändern' : 'Wählen')) : null,
           note.child?.accessible ? row(h('span', {}, 'Board', h('small', {}, `${note.child.done} von ${note.child.total} erledigt`)), h('a', { class: 'btn btn-sm', href: `/board/${note.child.id}` }, 'Öffnen')) : null),
         h('div', {}, h('h2', { class: 'pb-side-title' }, 'Verlauf'), h('ul', { class: 'pb-changes' }, note.history.map((c) => changeRow(c, () => load().catch(() => d.close()))))),
         edit ? h('div', { class: 'pb-actions' }, h('button', { type: 'button', class: 'btn btn-sm', onclick: async () => { await api('note_delete', { note: id }); d.close(); toast(`„${note.title}“ gelöscht`, false, { text: 'Rückgängig', run: async () => { await api('undo', { board: note.board_id }); reload(); } }); } }, icon('trash-2'), 'Zettel löschen')) : null));

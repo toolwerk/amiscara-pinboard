@@ -104,6 +104,9 @@ pub enum Command {
         due: Option<String>,
         #[arg(long)]
         color: Option<String>,
+        /// Name aus `pinboard call icon_list`, leer nimmt das Icon weg
+        #[arg(long)]
+        icon: Option<String>,
     },
     /// Verschiebt einen Zettel in eine Spalte, frei auf die Tafel oder auf ein anderes Board
     Move {
@@ -126,7 +129,13 @@ pub enum Command {
     /// Löscht einen Zettel
     Delete { note: i64 },
     /// Hängt ein Bild an einen Zettel
-    Image { note: i64, file: PathBuf },
+    Image {
+        note: i64,
+        file: PathBuf,
+        /// Als Titelbild oben auf den Zettel statt in den Text
+        #[arg(long)]
+        cover: bool,
+    },
     /// Sucht in Zetteln und Boards
     Search { query: String },
     /// Listet fällige Zettel
@@ -249,8 +258,8 @@ pub fn run(client: &Client, command: Command) -> Result<String, String> {
             let changes = list(&n["history"], |c| format!("  {}  {} ({}): {}", s(&c["at"]), s(&c["account"]), s(&c["channel"]), s(&c["summary"])), "");
             format!("{}\n\n{}\n\nVerlauf\n{changes}", note_line(&n).trim_start(), s(&n["body"]))
         }
-        Command::Edit { note, title, body, due, color } => {
-            call("note_update", json!({"note": note, "title": title, "body": body, "due": due, "color": color}))?;
+        Command::Edit { note, title, body, due, color, icon } => {
+            call("note_update", json!({"note": note, "title": title, "body": body, "due": due, "color": color, "icon": icon}))?;
             format!("Zettel {note} geändert")
         }
         Command::Move { note, column, board, x, y } => {
@@ -273,10 +282,10 @@ pub fn run(client: &Client, command: Command) -> Result<String, String> {
             call("note_delete", json!({"note": note}))?;
             format!("Zettel {note} gelöscht. Mit undo kommt er zurück.")
         }
-        Command::Image { note, file } => {
+        Command::Image { note, file, cover } => {
             let bytes = std::fs::read(&file).map_err(|e| format!("{}: {e}", file.display()))?;
             let name = file.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-            call("image_add", json!({"note": note, "name": name, "content_base64": base64::engine::general_purpose::STANDARD.encode(bytes)}))?;
+            call("image_add", json!({"note": note, "name": name, "content_base64": base64::engine::general_purpose::STANDARD.encode(bytes), "cover": cover}))?;
             format!("Bild an Zettel {note} gehängt")
         }
         Command::Search { query } => {

@@ -1,6 +1,6 @@
 // Web surface of Amiscara Pinboard. Everything it does goes through the
 // operations of the API; there is no logic of its own about rights or done.
-import { h, icon, api, toast, menu, closeMenu, dialog, dateText, today, face } from './ui.js';
+import { h, icon, noteIcon, api, toast, menu, closeMenu, dialog, dateText, today, face } from './ui.js';
 import { boardPage, refreshBoard, leaveBoard } from './board.js';
 import { settingsPage } from './settings.js';
 
@@ -37,7 +37,7 @@ function renderMenu() {
   const rail = (id, href, name, text) => h('div', { class: 'tooltip tooltip-right tooltip-primary', 'data-tip': text },
     h('a', { href, class: `btn btn-ghost btn-square rail-item${area === id ? ' rail-active' : ''}`, 'aria-label': text, 'aria-current': area === id ? 'true' : null }, icon(name, 'size-5')));
   $('rail').replaceChildren(
-    h('a', { href: '/', class: 'rail-brand', 'aria-label': 'Pinboard, zur Übersicht' }, h('span', { class: 'brand-mark', 'aria-hidden': 'true' }, icon('sticky-note'))),
+    h('a', { href: '/', class: 'rail-brand', 'aria-label': 'Pinboard, zur Übersicht' }, h('img', { src: '/assets/mark.svg', width: 34, height: 34, alt: '' })),
     rail('boards', '/', 'square-kanban', 'Boards'), rail('due', '/faellig', 'calendar-clock', 'Fällig'), rail('settings', '/einstellungen/darstellung', 'settings', 'Einstellungen'),
     h('span', { class: 'flex-1' }),
     h('button', { type: 'button', class: 'rail-user cursor-pointer', 'aria-label': `Benutzermenü, ${app.me.name}`, onclick: (e) => menu(e.currentTarget, [
@@ -49,7 +49,7 @@ function renderMenu() {
   const link = (b) => {
     const href = `/board/${b.id}`;
     const active = path === href || (path === '/' && b.id === home()?.id);
-    return h('li', {}, h('a', { href, class: active ? 'menu-active' : '', 'aria-current': active ? 'page' : null }, icon(b.id === home()?.id ? 'layout-grid' : 'square-kanban', 'size-4'),
+    return h('li', {}, h('a', { href, class: active ? 'menu-active' : '', 'aria-current': active ? 'page' : null }, b.icon ? noteIcon(b.icon, 'size-4') : icon(b.id === home()?.id ? 'layout-grid' : 'square-kanban', 'size-4'),
       h('span', { class: 'sn-label' }, b.title), h('span', { class: 'badge badge-sm badge-ghost ml-auto tabular-nums' }, `${b.done}/${b.total}`)));
   };
   const groups = area === 'settings'

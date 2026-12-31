@@ -27,6 +27,13 @@ export function icon(name, size = 'size-4') {
   return svg;
 }
 
+/** The icon of a note; its drawings are a file of their own. */
+export function noteIcon(name, size) {
+  const svg = icon(name, size);
+  svg.firstChild.setAttribute('href', `/assets/note-icons.svg#${name}`);
+  return svg;
+}
+
 export async function api(op, args = {}) {
   let r, body;
   try {

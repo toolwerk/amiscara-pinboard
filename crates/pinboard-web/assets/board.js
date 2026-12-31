@@ -1,7 +1,8 @@
 // The board: surface with columns and loose notes, dragging, menus.
-import { h, icon, api, toast, menu, closeMenu, dialog, confirmDialog, ask, face, dateText, today, timeText, roleSelect, CHANNELS, COLORS } from './ui.js';
+import { h, icon, noteIcon, api, toast, menu, closeMenu, dialog, confirmDialog, ask, face, dateText, today, timeText, roleSelect, CHANNELS, COLORS } from './ui.js';
 import { app, crumbs, go, home, loadBoards } from './app.js';
 import { openNote } from './note.js';
+import { facePicker } from './face.js';
 
 let board = null, drag = null, tab = null;
 const narrow = matchMedia('(max-width: 767px)');
@@ -173,7 +174,8 @@ function excerpt(body) {
 function noteEl(n) {
   const edit = canEdit(), child = n.child?.accessible ? n.child : null;
   const el = h('article', { class: `pb-note${n.done ? ' is-done' : ''}${n.child ? ' is-board' : ''}`, 'data-id': n.id, 'data-color': n.color, tabindex: 0, 'aria-label': `Zettel ${n.title}${n.done ? ', erledigt' : ''}` },
-    h('div', { class: 'pb-note-top' }, h('h3', {}, n.title), edit ? h('button', { type: 'button', class: 'pb-more', 'aria-label': `Aktionen für „${n.title}“`, 'aria-haspopup': 'menu', onclick: (e) => noteMenu(e.currentTarget, n) }, icon('ellipsis')) : null),
+    n.cover ? h('img', { class: 'pb-cover', src: `/bilder/${n.cover}`, alt: '', draggable: 'false' }) : null,
+    h('div', { class: 'pb-note-top' }, n.icon ? h('span', { class: 'pb-icon' }, noteIcon(n.icon, 'size-5')) : null, h('h3', {}, n.title), edit ? h('button', { type: 'button', class: 'pb-more', 'aria-label': `Aktionen für „${n.title}“`, 'aria-haspopup': 'menu', onclick: (e) => noteMenu(e.currentTarget, n) }, icon('ellipsis')) : null),
     excerpt(n.body) ? h('p', { class: 'pb-text' }, excerpt(n.body)) : null,
     child ? [h('div', { class: 'pb-mini', 'aria-hidden': 'true' }, child.columns.map((k) => h('span', {}, Array.from({ length: Math.min(k, 3) }, () => h('i'))))),
       h('div', { class: 'pb-bar', 'aria-hidden': 'true' }, h('i', { at: { width: `${child.total ? 100 * child.done / child.total : 0}%` } })),
@@ -288,7 +290,8 @@ function noteMenu(anchor, n) {
     ...others.map((c) => ({ icon: 'arrow-right', text: `Nach „${c.title}“`, run: () => act('note_move', { note: n.id, column: c.id }) })),
     n.column_id && board.arrangement === 'mixed' ? { icon: 'sticky-note', text: 'Frei auf die Tafel', run: () => { const c = board.columns.find((x) => x.id === n.column_id); return act('note_move', { note: n.id, x: c.x + 290, y: c.y + 60 }); } } : null,
     { icon: 'folder', text: 'Auf ein anderes Board', run: () => otherBoard(n) },
-    { line: true }, { node: swatches(n.color, (color) => { closeMenu(); act('note_update', { note: n.id, color }); }) }, { line: true },
+    { line: true }, { node: swatches(n.color, (color) => { closeMenu(); act('note_update', { note: n.id, color }); }) },
+    { icon: 'image', text: 'Icon oder Bild', run: () => facePicker(n, reload) }, { line: true },
     { icon: 'trash-2', text: 'Löschen', run: () => act('note_delete', { note: n.id }, `„${n.title}“ gelöscht`) },
   ]);
 }
