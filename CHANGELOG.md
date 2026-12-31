@@ -13,3 +13,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 - Verlauf und Rückgängig
 - Web-Oberfläche, Command Line, REST-API und MCP über dieselben Vorgänge
 - Docker-Image ohne Root, ein Volume, Einrichtung im Browser
+
+### Behoben
+
+- Zettel blieben nach einer schnellen Bewegung an der Maus hängen und verloren ihre Position

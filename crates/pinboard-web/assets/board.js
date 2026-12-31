@@ -196,6 +196,9 @@ function dragNote(e, n, el, show) {
   const canvas = stage.querySelector('.pb-canvas'), slot = h('div', { class: 'pb-slot' });
   let target = null, last = e;
   const move = (ev) => {
+    if (ev.pointerId !== e.pointerId) return;
+    // Released where no event reached us, such as outside the window.
+    if (!ev.buttons) return end(ev);
     last = ev;
     if (!drag) {
       if (Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < 5) return;
@@ -221,9 +224,10 @@ function dragNote(e, n, el, show) {
     s.scrollBy(pull(ev.clientX, r.left, r.right), pull(ev.clientY, r.top, r.bottom));
   };
   const end = async (ev) => {
-    el.removeEventListener('pointermove', move);
-    el.removeEventListener('pointerup', end);
-    el.removeEventListener('pointercancel', end);
+    if (ev.pointerId !== e.pointerId) return;
+    removeEventListener('pointermove', move);
+    removeEventListener('pointerup', end);
+    removeEventListener('pointercancel', end);
     if (!drag) { if (ev.type === 'pointerup') show(); return; }
     drag = null;
     if (ev.type === 'pointercancel') return render();
@@ -233,9 +237,10 @@ function dragNote(e, n, el, show) {
     else if (board.arrangement === 'columns' && !target) render();
     else await act('note_move', { note: n.id, ...spot });
   };
-  el.addEventListener('pointermove', move);
-  el.addEventListener('pointerup', end);
-  el.addEventListener('pointercancel', end);
+  // On the window: a quick move leaves the note before the first event.
+  addEventListener('pointermove', move);
+  addEventListener('pointerup', end);
+  addEventListener('pointercancel', end);
 }
 
 function dragColumn(e, c) {
