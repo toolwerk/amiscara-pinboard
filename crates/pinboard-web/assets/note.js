@@ -3,7 +3,7 @@ import { h, icon, noteIcon, api, toast, modal, closeButton, dateText } from './u
 import { facePicker, readImage } from './face.js';
 import { current, changeRow, swatches, setOpened } from './board.js';
 import { write, writers } from './live.js';
-import { linkRows } from './links.js';
+import { linkRows, refreshLists } from './links.js';
 
 export async function openNote(id, { reload, fresh = false }) {
   // `base` is the text the writing began with, `draft` what stands in the
@@ -135,6 +135,7 @@ export async function openNote(id, { reload, fresh = false }) {
 
   await load();
   setOpened({ changed, people });
+  if (current() && current().role !== 'read') refreshLists();
   d = modal(box, () => { setOpened(null); if (editing) write(null); if (location.search) history.replaceState(null, '', location.pathname); reload(); });
   d.addEventListener('paste', (e) => { const f = [...e.clipboardData.files].find((x) => x.type.startsWith('image/')); if (f && current()?.role !== 'read') { e.preventDefault(); addImage(f); } });
   d.addEventListener('dragover', (e) => e.preventDefault());

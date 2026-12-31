@@ -27,10 +27,14 @@ use ureq::Agent;
 const EVERY: Duration = Duration::from_secs(60);
 /// Several quick changes here go out together.
 const REST: Duration = Duration::from_millis(1500);
+/// Lists of calendars and repositories are read again after so long, in seconds.
+const LISTS: i64 = 600;
 
 enum Signal {
     /// Something has changed here
     Soon,
+    /// Somebody waits for the list of calendars
+    Look,
     /// Everything, now
     All,
     Stop,
@@ -59,7 +63,11 @@ pub fn start(core: Arc<Core>) -> std::io::Result<Handle> {
     let (tx, rx) = channel();
     let tell = Mutex::new(tx.clone());
     core.watch(move |event| {
-        let signal = if event.ask { Signal::All } else { Signal::Soon };
+        let signal = match (event.ask, event.channel) {
+            (true, _) => Signal::All,
+            (_, "look") => Signal::Look,
+            _ => Signal::Soon,
+        };
         let _ = tell.lock().unwrap_or_else(PoisonError::into_inner).send(signal);
     });
     let thread = std::thread::Builder::new().name("sync".into()).spawn(move || run(&core, &rx))?;
@@ -69,17 +77,27 @@ pub fn start(core: Arc<Core>) -> std::io::Result<Handle> {
 fn run(core: &Core, rx: &Receiver<Signal>) {
     let mut sync = Sync::new(core);
     let mut next = Instant::now();
+    let look = |sync: &mut Sync| {
+        if let Err(e) = sync.look() {
+            tracing::error!(error = %e, "reading the lists stopped");
+        }
+    };
     loop {
         let mut all = false;
         match rx.recv_timeout(next.saturating_duration_since(Instant::now())) {
             Err(RecvTimeoutError::Timeout) | Ok(Signal::All) => all = true,
             Err(RecvTimeoutError::Disconnected) | Ok(Signal::Stop) => return,
+            Ok(Signal::Look) => {
+                look(&mut sync);
+                continue;
+            }
             Ok(Signal::Soon) => {
                 let until = Instant::now() + REST;
                 while let Ok(signal) = rx.recv_timeout(until.saturating_duration_since(Instant::now())) {
                     match signal {
                         Signal::Stop => return,
                         Signal::All => { all = true; break; }
+                        Signal::Look => look(&mut sync),
                         Signal::Soon => {}
                     }
                 }
@@ -122,17 +140,8 @@ impl<'a> Sync<'a> {
                 continue;
             }
             // A new one is looked at once; a broken one again each minute.
-            if c.fresh && all {
-                let found = if c.kind == "github" { GitHub::new(&self.agent, &c).repos() } else { Nextcloud::new(&self.agent, &c).calendars() };
-                match found {
-                    Ok(targets) => self.core.sync_connection_result(&c.id, Ok(&targets))?,
-                    Err(e) => {
-                        let text = if e == Problem::Missing { "Unter dieser Adresse antwortet nicht der richtige Dienst.".into() } else { e.text() };
-                        self.core.sync_connection_result(&c.id, Err(&text))?;
-                        self.rest(&c.id, &e);
-                        continue;
-                    }
-                }
+            if all && (c.fresh || c.seen_at < pinboard_core::util::ago(LISTS)) && !self.read_lists(&c)? {
+                continue;
             }
             open.insert(c.id.clone(), c);
         }
@@ -158,6 +167,33 @@ impl<'a> Sync<'a> {
             self.repositories(&open)?;
         }
         Ok(())
+    }
+
+    /// Reads the lists somebody waits for, and nothing else.
+    pub fn look(&mut self) -> Done {
+        for c in self.core.sync_connections()?.into_iter().filter(|c| c.stale) {
+            if self.pause.get(&c.id).is_some_and(|until| *until > Instant::now()) {
+                self.core.sync_not_now(&c.id)?;
+            } else {
+                self.read_lists(&c)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Calendars or repositories of a connection. False: it does not work.
+    fn read_lists(&mut self, c: &Access) -> Result<bool, CoreError> {
+        let found = if c.kind == "github" { GitHub::new(&self.agent, c).repos() } else { Nextcloud::new(&self.agent, c).calendars() };
+        match found {
+            Ok(targets) => self.core.sync_connection_result(&c.id, Ok(&targets))?,
+            Err(e) => {
+                let text = if e == Problem::Missing { "Unter dieser Adresse antwortet nicht der richtige Dienst.".into() } else { e.text() };
+                self.core.sync_connection_result(&c.id, Err(&text))?;
+                self.rest(&c.id, &e);
+                return Ok(false);
+            }
+        }
+        Ok(true)
     }
 
     fn rest(&mut self, connection: &str, e: &Problem) {

@@ -23,6 +23,7 @@ struct Hub {
     /// Creates the issue, but the answer is lost
     lose_answer: bool,
     refuse: bool,
+    more_repos: bool,
 }
 type Shared = Arc<Mutex<Hub>>;
 
@@ -49,6 +50,11 @@ impl Hub {
 
 fn check(hub: &Hub, headers: &HeaderMap) -> Option<Response> {
     (hub.refuse || headers["authorization"] != "Bearer gh-token").then(|| StatusCode::UNAUTHORIZED.into_response())
+}
+
+async fn repos(State(hub): State<Shared>) -> Json<Value> {
+    let one = |n: &str| json!({"full_name": n, "private": false, "has_issues": true});
+    Json(if hub.lock().unwrap().more_repos { json!([one("o/r"), one("o/neu")]) } else { json!([one("o/r")]) })
 }
 
 async fn issues(State(hub): State<Shared>, Path((_, r)): Path<(String, String)>, Query(q): Query<HashMap<String, String>>, headers: HeaderMap) -> Response {
@@ -122,7 +128,7 @@ async fn world(test: impl FnOnce(World) + Send + 'static) {
     let hub = Shared::default();
     let app = Router::new()
         .route("/user", get(|| async { Json(json!({"login": "o"})) }))
-        .route("/user/repos", get(|| async { Json(json!([{"full_name": "o/r", "private": false, "has_issues": true}])) }))
+        .route("/user/repos", get(repos))
         .route("/repos/{o}/{r}/issues", get(issues).post(create))
         .route("/repos/{o}/{r}/issues/{n}", get(one).patch(patch))
         .with_state(hub.clone());
@@ -275,6 +281,24 @@ async fn rights_and_tokens_hold_for_the_comparison_too() {
         w.round();
         w.round();
         assert_eq!((&w.issue(1)["body"], &w.note("von dort")["body"]), (&json!("geheim"), &json!("geheim")));
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_repository_is_seen_without_checking_the_connection() {
+    world(|w| {
+        w.round();
+        let list = |w: &World| w.run("connection_list", json!({}))["connections"][0].clone();
+        assert_eq!(list(&w)["targets"].as_array().unwrap().len(), 1);
+        // Just read: nobody asks again.
+        assert_eq!(w.run("connection_refresh", json!({}))["refreshing"], false);
+        w.hub.lock().unwrap().more_repos = true;
+        std::thread::sleep(std::time::Duration::from_secs(6));
+        assert_eq!(w.run("connection_refresh", json!({}))["refreshing"], true);
+        assert_eq!((&list(&w)["state"], &list(&w)["refreshing"]), (&json!("ok"), &json!(true)), "it stays usable meanwhile");
+        Sync::new(&w.core).look().unwrap();
+        assert_eq!((list(&w)["targets"].as_array().unwrap().len(), &list(&w)["refreshing"]), (2, &json!(false)));
     })
     .await;
 }

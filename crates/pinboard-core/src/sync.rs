@@ -58,6 +58,10 @@ pub struct Access {
     pub fresh: bool,
     /// Never checked, or a check was asked for
     pub new: bool,
+    /// Somebody waits for a fresh list
+    pub stale: bool,
+    /// When the list was read
+    pub seen_at: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -233,12 +237,12 @@ impl Core {
     pub fn sync_connections(&self) -> Result<Vec<Access>> {
         let conn = self.db();
         let mut stmt = conn.prepare(
-            "SELECT c.id, c.kind, c.url, c.username, c.secret, c.state FROM connections c JOIN accounts a ON a.id = c.account_id
+            "SELECT c.id, c.kind, c.url, c.username, c.secret, c.state, c.stale, c.seen_at FROM connections c JOIN accounts a ON a.id = c.account_id
              WHERE c.deleted_at IS NULL AND a.disabled_at IS NULL",
         )?;
         let rows: Vec<(Access, String)> = stmt
             .query_map([], |r| {
-                Ok((Access { id: r.get(0)?, kind: r.get(1)?, url: r.get(2)?, username: r.get(3)?, secret: r.get(4)?, fresh: false, new: false }, r.get(5)?))
+                Ok((Access { id: r.get(0)?, kind: r.get(1)?, url: r.get(2)?, username: r.get(3)?, secret: r.get(4)?, fresh: false, new: false, stale: r.get(6)?, seen_at: r.get(7)? }, r.get(5)?))
             })?
             .collect::<rusqlite::Result<_>>()?;
         let mut out = Vec::new();
@@ -264,9 +268,15 @@ impl Core {
     pub fn sync_connection_result(&self, id: &str, result: std::result::Result<&Value, &str>) -> Result<()> {
         let conn = self.db();
         match result {
-            Ok(targets) => conn.execute("UPDATE connections SET state = 'ok', error = NULL, targets = ?2 WHERE id = ?1 AND deleted_at IS NULL", params![id, targets.to_string()])?,
-            Err(text) => conn.execute("UPDATE connections SET state = 'error', error = ?2 WHERE id = ?1 AND deleted_at IS NULL", params![id, text])?,
+            Ok(targets) => conn.execute("UPDATE connections SET state = 'ok', error = NULL, targets = ?2, seen_at = ?3, stale = 0 WHERE id = ?1 AND deleted_at IS NULL", params![id, targets.to_string(), util::now()])?,
+            Err(text) => conn.execute("UPDATE connections SET state = 'error', error = ?2, stale = 0 WHERE id = ?1 AND deleted_at IS NULL", params![id, text])?,
         };
+        Ok(())
+    }
+
+    /// The service wants a pause: the list stays as it is.
+    pub fn sync_not_now(&self, id: &str) -> Result<()> {
+        self.db().execute("UPDATE connections SET stale = 0 WHERE id = ?1", [id])?;
         Ok(())
     }
 

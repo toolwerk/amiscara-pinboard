@@ -161,6 +161,12 @@ impl<'a> Ctx<'a> {
             kind: self.who.kind.clone(), channel: "wake", summary: String::new(), ask: true });
     }
 
+    /// Reads the lists of connections again, without a whole comparison.
+    pub(crate) fn look(&self) {
+        *self.event.borrow_mut() = Some(Event { boards: Vec::new(), board: String::new(), note: None, account: self.who.id.clone(), name: self.who.name.clone(),
+            kind: self.who.kind.clone(), channel: "look", summary: String::new(), ask: false });
+    }
+
     pub(crate) fn vault(&self) -> Result<&Vault> {
         self.vault.ok_or_else(|| CoreError::Internal("no key here".into()))
     }

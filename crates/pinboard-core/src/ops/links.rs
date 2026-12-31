@@ -61,7 +61,7 @@ impl LinkKind {
 /// Own connections; administrators also those of services.
 pub fn connection_list(ctx: &Ctx, _: Nothing) -> Result<Value> {
     let mut stmt = ctx.tx.prepare(
-        "SELECT c.id, c.kind, c.name, c.url, c.username, c.targets, c.state, c.error, a.id, a.name FROM connections c JOIN accounts a ON a.id = c.account_id
+        "SELECT c.id, c.kind, c.name, c.url, c.username, c.targets, c.state, c.error, a.id, a.name, c.stale FROM connections c JOIN accounts a ON a.id = c.account_id
          WHERE c.deleted_at IS NULL AND (a.id = ?1 OR (?2 AND a.kind = 'service')) ORDER BY c.created_at, c.id",
     )?;
     let rows: Vec<Value> = stmt
@@ -69,7 +69,7 @@ pub fn connection_list(ctx: &Ctx, _: Nothing) -> Result<Value> {
             Ok(json!({"id": r.get::<_, String>(0)?, "kind": r.get::<_, String>(1)?, "name": r.get::<_, String>(2)?, "url": r.get::<_, String>(3)?,
                 "username": r.get::<_, String>(4)?, "targets": serde_json::from_str::<Value>(&r.get::<_, String>(5)?).unwrap_or_default(),
                 "state": r.get::<_, String>(6)?, "error": r.get::<_, Option<String>>(7)?,
-                "account_id": r.get::<_, String>(8)?, "account": r.get::<_, String>(9)?, "own": r.get::<_, String>(8)? == ctx.who.id}))
+                "account_id": r.get::<_, String>(8)?, "account": r.get::<_, String>(9)?, "own": r.get::<_, String>(8)? == ctx.who.id, "refreshing": r.get::<_, bool>(10)?}))
         })?
         .collect::<rusqlite::Result<_>>()?;
     Ok(json!({"connections": rows}))
@@ -164,6 +164,21 @@ pub fn connection_check(ctx: &Ctx, a: ConnectionId) -> Result<Value> {
     ctx.tx.execute("UPDATE connections SET state = 'new', error = NULL WHERE id = ?1", [&a.connection])?;
     ctx.wake();
     Ok(json!({"ok": true}))
+}
+
+/// Lists younger than this are fresh enough, in seconds.
+const FRESH: i64 = 5;
+
+/// Somebody is about to choose a calendar or a repository.
+pub fn connection_refresh(ctx: &Ctx, _: Nothing) -> Result<Value> {
+    let n = ctx.tx.execute(
+        "UPDATE connections SET stale = 1 WHERE account_id = ?1 AND deleted_at IS NULL AND state = 'ok' AND seen_at < ?2",
+        params![ctx.who.id, util::ago(FRESH)],
+    )?;
+    if n > 0 {
+        ctx.look();
+    }
+    Ok(json!({"refreshing": n > 0}))
 }
 
 /// Forgets the password. Without it nothing can be removed over there, so

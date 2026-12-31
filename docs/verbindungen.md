@@ -10,6 +10,8 @@ Der Abgleich läuft in beide Richtungen. Änderungen aus dem Pinboard gehen nach
 
 Bilder bleiben im Pinboard.
 
+Neue Kalender, Aufgabenlisten und Repos erscheinen von selbst: Sie werden neu eingelesen, sobald jemand einen Zettel öffnet oder verknüpft, und sonst alle zehn Minuten.
+
 ## Nextcloud
 
 1. In Nextcloud unter Einstellungen, Sicherheit ein App-Passwort erstellen.

@@ -4,6 +4,12 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-31
+
+### Behoben
+
+- Neue Kalender und Aufgabenlisten in Nextcloud und neue Repos bei GitHub erscheinen beim Verknüpfen von selbst, ohne die Verbindung von Hand neu zu prüfen
+
 ## [0.4.0] - 2026-12-31
 
 ### Hinzugefügt

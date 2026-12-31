@@ -29,8 +29,27 @@ export function linkRows(note, may, again) {
 const field = (id, text, input, hint) => h('div', { class: 'fieldset' }, h('label', { class: 'fieldset-legend', for: id }, text), input, hint ? h('p', { class: 'label' }, hint) : null);
 const foot = (text) => h('div', { class: 'pb-actions' }, h('span', { class: 'flex-1' }), h('button', { type: 'submit', class: 'btn btn-primary' }, text));
 
+/** Somebody may link soon: calendars, lists and repositories are read again. */
+export const refreshLists = () => api('connection_refresh').catch(() => {});
+
+/** The own connections with what is there right now. Waits for the service,
+    but not for long; then the list known so far has to do. */
 async function own(kind) {
-  return (await api('connection_list')).connections.filter((c) => c.own && c.kind === kind);
+  const mine = async () => (await api('connection_list')).connections.filter((c) => c.own && c.kind === kind);
+  await refreshLists();
+  let all = await mine(), wait = null, left = false;
+  const until = Date.now() + 6000, slow = Date.now() + 300;
+  while (all.some((c) => c.refreshing) && Date.now() < until && !left) {
+    if (!wait && Date.now() > slow) {
+      wait = dialog(kind === 'github' ? 'Repos werden geladen' : 'Listen werden geladen', h('p', { class: 'pb-hint', role: 'status' }, 'Einen Moment, ich frage nach dem aktuellen Stand.'));
+      wait.addEventListener('close', () => { left = true; });
+    }
+    await new Promise((r) => { setTimeout(r, 150); });
+    all = await mine();
+  }
+  if (left) return null;
+  wait?.close();
+  return all;
 }
 function nothing(kind) {
   dialog(`Noch keine Verbindung zu ${kind === 'github' ? 'GitHub' : 'Nextcloud'}`, h('p', {}, 'Verbinde zuerst dein Konto. Danach kannst du Zettel verknüpfen.'),
@@ -46,6 +65,7 @@ const chosen = (all) => document.getElementById('connection')?.value || all[0].i
 
 async function link(note, kind, again) {
   const all = await own(kind === 'issue' ? 'github' : 'nextcloud');
+  if (!all) return;
   if (!all.length) return nothing(kind === 'issue' ? 'github' : 'nextcloud');
   let d;
   const make = async (args) => { await api('link_create', { note: note.id, kind, ...args }); d?.close(); await again(); };
@@ -56,7 +76,7 @@ async function link(note, kind, again) {
     return;
   }
   const fits = all.flatMap((c) => c.targets.filter((t) => t[kind === 'task' ? 'tasks' : 'events']).map((t) => ({ connection: c.id, target: t.id, name: t.name, at: c.name })));
-  if (!fits.length) { toast(kind === 'task' ? 'In deiner Nextcloud gibt es keine Aufgabenliste. Leg dort eine an und prüfe dann die Verbindung neu.' : 'In deiner Nextcloud gibt es keinen Kalender, in den du schreiben darfst.', true); return; }
+  if (!fits.length) { toast(kind === 'task' ? 'In deiner Nextcloud gibt es keine Aufgabenliste. Leg dort eine an und versuch es dann noch einmal.' : 'In deiner Nextcloud gibt es keinen Kalender, in den du schreiben darfst.', true); return; }
   if (fits.length === 1) return make({ connection: fits[0].connection, target: fits[0].target });
   d = dialog(kind === 'task' ? 'In welche Aufgabenliste?' : 'In welchen Kalender?', fits.map((f) => h('div', { class: 'pb-row' }, h('div', {}, f.name, h('small', {}, f.at)), h('button', { type: 'button', class: 'btn btn-sm', onclick: () => make({ connection: f.connection, target: f.target }) }, 'Verknüpfen'))));
 }
@@ -64,6 +84,7 @@ async function link(note, kind, again) {
 /** A whole board with a repository. */
 export async function boardRepo(board, again) {
   const now = board.repo, all = await own('github');
+  if (!all) return;
   if (!all.length && !now) return nothing('github');
   const create = h('input', { type: 'checkbox', class: 'checkbox', checked: now?.create_issues || false });
   const d = dialog('Mit GitHub-Repo verbinden', h('form', { class: 'pb-cards', onsubmit: async (e) => {

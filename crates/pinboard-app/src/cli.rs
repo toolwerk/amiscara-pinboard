@@ -172,6 +172,8 @@ pub enum Connect {
     },
     /// Prüft eine Verbindung neu, id aus `connect list`
     Check { id: String },
+    /// Liest Kalender, Aufgabenlisten und Repos neu ein
+    Refresh,
     Remove { id: String },
 }
 
@@ -435,6 +437,19 @@ fn read_line() -> Result<String, String> {
     Ok(line.trim_end_matches(['\r', '\n']).to_owned())
 }
 
+/// Reads the lists of the own connections again and waits a little for it.
+fn refresh(client: &Client) -> Result<(), String> {
+    client.call("connection_refresh", &json!({}))?;
+    for _ in 0..25 {
+        let all = client.call("connection_list", &json!({}))?;
+        if !all["connections"].as_array().is_some_and(|c| c.iter().any(|c| c["own"] == true && c["refreshing"] == true)) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    }
+    Ok(())
+}
+
 /// The id of a column by its title or id.
 fn column_id(client: &Client, board: &str, column: &str) -> Result<String, String> {
     let b = client.call("board_get", &json!({"board": board}))?;
@@ -546,6 +561,8 @@ pub fn run(client: &Client, command: Command) -> Result<String, String> {
         }
         Command::Sync { note, kind, target, issue, connection } => {
             let kind = match kind { LinkKind::Task => "task", LinkKind::Event => "event", LinkKind::Issue => "issue" };
+            // A list made a moment ago shall be known.
+            refresh(client)?;
             call("link_create", json!({"note": note, "kind": kind, "target": target, "issue": issue, "connection": connection}))?;
             format!("Zettel {note} ist verknüpft, der Abgleich folgt gleich")
         }
@@ -578,6 +595,10 @@ pub fn run(client: &Client, command: Command) -> Result<String, String> {
         Command::Connect(Connect::Check { id }) => {
             call("connection_check", json!({"connection": id}))?;
             "Die Verbindung wird geprüft".into()
+        }
+        Command::Connect(Connect::Refresh) => {
+            refresh(client)?;
+            return run(client, Command::Connect(Connect::List));
         }
         Command::Connect(Connect::Remove { id }) => {
             call("connection_remove", json!({"connection": id}))?;
