@@ -1,0 +1,348 @@
+// The board: surface with columns and loose notes, dragging, menus.
+import { h, icon, api, toast, menu, closeMenu, dialog, confirmDialog, ask, face, dateText, today, timeText, roleSelect, CHANNELS, COLORS } from './ui.js';
+import { app, crumbs, go, home, loadBoards } from './app.js';
+import { openNote } from './note.js';
+
+let board = null, drag = null, tab = null;
+const narrow = matchMedia('(max-width: 767px)');
+const stage = document.getElementById('stage');
+const canEdit = () => board.role !== 'read';
+const free = () => board.arrangement === 'free';
+export const current = () => board;
+
+export async function boardPage(id, note) {
+  board = await api('board_get', { board: id });
+  tab = null;
+  render();
+  if (note) openNote(note, { reload });
+}
+export function leaveBoard() { board = null; drag = null; }
+
+export async function reload() {
+  if (!board) return;
+  const id = board.id;
+  const fresh = await api('board_get', { board: id });
+  if (board?.id !== id) return;
+  board = fresh;
+  render();
+  loadBoards();
+}
+export async function refreshBoard() {
+  if (!board || drag) return;
+  const id = board.id;
+  const fresh = await api('board_get', { board: id, known_version: board.version });
+  if (fresh.unchanged || board?.id !== id || drag) return;
+  board = fresh;
+  render();
+  loadBoards();
+}
+narrow.addEventListener('change', () => { if (board) render(); });
+
+/** Runs an operation; whatever happens, the page shows the truth after it. */
+async function act(op, args, text) {
+  const id = board.id;
+  try {
+    const out = await api(op, args);
+    if (text) toast(text, false, { text: 'Rückgängig', run: () => undo(id) });
+    return out;
+  } finally {
+    await reload();
+  }
+}
+async function undo(id = board.id, change) {
+  try { toast(`Zurückgenommen: ${(await api('undo', { board: id, change })).undone}`); } finally { await reload(); }
+}
+
+function parents() {
+  const steps = [], seen = new Set([board.id]);
+  let b = app.boards.find((x) => x.id === board.id);
+  while (b?.parent_id && !seen.has(b.parent_id)) {
+    seen.add(b.parent_id);
+    b = app.boards.find((x) => x.id === b.parent_id);
+    if (b) steps.unshift({ text: b.title, href: `/board/${b.id}` });
+  }
+  return steps;
+}
+
+function render() {
+  const old = stage.querySelector('.pb-surface');
+  const place = old?.dataset.board === board.id ? [old.scrollLeft, old.scrollTop] : [0, 0];
+  const focus = document.activeElement?.closest?.('.pb-note')?.dataset.id;
+  document.title = `${board.title} · Pinboard`;
+  stage.className = 'admin-stage is-board';
+  const edit = canEdit();
+  const canvas = h('div', { class: 'pb-canvas' });
+  const surface = h('div', { class: 'pb-surface', 'data-board': board.id }, canvas);
+  const head = h('div', { class: 'pb-head' }, crumbs([...parents(), { text: board.title }]), h('h1', { class: 'sr-only' }, board.title),
+    h('div', { class: 'pb-head-info' }, h('span', {}, `${board.done} von ${board.total} erledigt${edit ? '' : ', nur lesen'}`)),
+    h('div', { class: 'pb-head-actions' },
+      narrow.matches ? null : h('div', { class: 'pb-faces', 'aria-label': `${board.members.length} mit Zugriff` }, board.members.slice(0, 4).map((m) => face(m)), board.members.length > 4 ? h('span', { class: 'pb-face' }, `+${board.members.length - 4}`) : null),
+      h('button', { type: 'button', class: 'btn btn-sm', onclick: share }, icon('users'), 'Teilen'),
+      edit && !narrow.matches ? h('button', { type: 'button', class: 'btn btn-primary btn-sm', onclick: () => addNote() }, icon('plus'), 'Zettel anlegen') : null,
+      h('button', { type: 'button', class: 'btn btn-square btn-sm', 'aria-label': 'Board-Optionen', 'aria-haspopup': 'menu', onclick: (e) => options(e.currentTarget) }, icon('ellipsis'))));
+  const page = h('div', { class: `pb-page${edit ? ' can-edit' : ''}${narrow.matches ? ' is-narrow' : ''}` }, head);
+  if (narrow.matches) list(page, canvas);
+  else if (board.arrangement === 'columns') row(canvas);
+  else surfaceNotes(canvas);
+  page.append(surface);
+  if (!board.total && (free() || !board.columns.length)) {
+    surface.append(h('div', { class: 'pb-empty' }, h('div', {}, h('h2', {}, 'Noch keine Zettel'), h('p', {}, edit ? 'Doppelklick auf die Tafel legt einen Zettel genau dort an.' : 'Hier hängt noch nichts.'))));
+  }
+  if (edit) {
+    if (narrow.matches) page.append(h('button', { type: 'button', class: 'btn btn-primary pb-mobile-add', onclick: () => addNote(typeof tab === 'string' ? tab : null) }, icon('plus'), 'Zettel anlegen'));
+    else {
+      page.append(h('div', { class: 'pb-tools', role: 'toolbar', 'aria-label': 'Werkzeuge' },
+        tool('sticky-note', 'Zettel', () => addNote()), free() ? null : tool('table-2', 'Spalte', addColumn), tool('square-kanban', 'Board', addBoard), tool('undo-2', 'Rückgängig', () => undo()), tool('history', 'Verlauf', showHistory)));
+      surface.addEventListener('dblclick', (e) => {
+        if (e.target !== canvas || board.arrangement === 'columns') return;
+        const r = canvas.getBoundingClientRect();
+        addNote(null, { x: e.clientX - r.left, y: e.clientY - r.top });
+      });
+    }
+  }
+  stage.replaceChildren(page);
+  surface.scrollTo(...place);
+  if (focus) stage.querySelector(`.pb-note[data-id="${focus}"]`)?.focus({ preventScroll: true });
+}
+const tool = (name, text, run) => h('button', { type: 'button', class: 'btn btn-ghost btn-sm', onclick: run }, icon(name), text);
+
+// ---- layouts
+const inColumn = (id) => board.notes.filter((n) => n.column_id === id);
+const loose = () => board.notes.filter((n) => free() || !n.column_id);
+
+function columnEl(c, notes) {
+  return h('section', { class: 'pb-col', 'data-col': c.id || '' },
+    h('div', { class: 'pb-col-head', onpointerdown: c.id && !(board.arrangement === 'columns') && canEdit() ? (e) => dragColumn(e, c) : null },
+      h('h2', {}, c.title), h('span', { class: 'pb-count' }, notes.length), h('span', { class: 'flex-1' }),
+      canEdit() && c.id ? [h('button', { type: 'button', class: 'btn btn-ghost btn-square btn-sm', 'aria-label': `Zettel in „${c.title}“ anlegen`, onclick: () => addNote(c.id) }, icon('plus')),
+        h('button', { type: 'button', class: 'btn btn-ghost btn-square btn-sm', 'aria-label': `Spalte „${c.title}“`, 'aria-haspopup': 'menu', onclick: (e) => columnMenu(e.currentTarget, c) }, icon('ellipsis'))] : null),
+    h('div', { class: 'pb-list' }, notes.map(noteEl)));
+}
+
+function row(canvas) {
+  canvas.classList.add('is-row');
+  canvas.append(...board.columns.map((c) => columnEl(c, inColumn(c.id))));
+  if (loose().length || !board.columns.length) canvas.append(columnEl({ title: 'Ohne Spalte' }, loose()));
+}
+
+function surfaceNotes(canvas) {
+  let w = 0, bottom = 0;
+  if (!free()) {
+    for (const c of board.columns) {
+      const el = columnEl(c, inColumn(c.id));
+      el.style.left = `${c.x}px`; el.style.top = `${c.y}px`;
+      canvas.append(el);
+      w = Math.max(w, c.x + 264);
+    }
+  }
+  for (const n of loose()) {
+    const el = noteEl(n);
+    el.classList.add('is-loose');
+    el.style.left = `${n.x}px`; el.style.top = `${n.y}px`;
+    canvas.append(el);
+    w = Math.max(w, n.x + 240); bottom = Math.max(bottom, n.y + 200);
+  }
+  canvas.style.width = `${w + 200}px`;
+  canvas.style.height = `${bottom + 200}px`;
+  requestAnimationFrame(() => {
+    const deepest = Math.max(0, ...[...canvas.children].map((e) => e.offsetTop + e.offsetHeight));
+    canvas.style.height = `${deepest + 120}px`;
+  });
+}
+
+function list(page, canvas) {
+  const tabs = free() ? [] : board.columns.map((c) => [c.id, c.title, inColumn(c.id)]);
+  if (loose().length || !tabs.length) tabs.push([null, free() ? 'Tafel' : board.arrangement === 'columns' ? 'Ohne Spalte' : 'Frei', loose()]);
+  if (tab === null || !tabs.some(([id]) => id === tab)) tab = (tabs.find(([, , notes]) => notes.length) || tabs[0])[0];
+  if (tabs.length > 1) {
+    page.append(h('div', { class: 'pb-tabs', role: 'group', 'aria-label': 'Spalten' }, tabs.map(([id, title, notes]) =>
+      h('button', { type: 'button', class: `btn btn-sm${id === tab ? ' btn-primary' : ''}`, 'aria-pressed': String(id === tab), onclick: () => { tab = id ?? undefined; render(); } }, `${title} ${notes.length}`))));
+  }
+  canvas.classList.add('is-list');
+  canvas.append(...(tabs.find(([id]) => id === tab) || tabs.at(-1))[2].map(noteEl));
+}
+
+// ---- a note
+/** First lines as plain text; the checklist and images have their own place. */
+function excerpt(body) {
+  const text = body.replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/^\s*[-*] \[[ xX]\].*$/gm, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`#>~]/g, '').trim();
+  const words = text.split(/\s+/);
+  return words.length > 24 ? `${words.slice(0, 24).join(' ')} (mehr)` : text;
+}
+
+function noteEl(n) {
+  const edit = canEdit(), child = n.child?.accessible ? n.child : null;
+  const el = h('article', { class: `pb-note${n.done ? ' is-done' : ''}${n.child ? ' is-board' : ''}`, 'data-id': n.id, 'data-color': n.color, tabindex: 0, 'aria-label': `Zettel ${n.title}${n.done ? ', erledigt' : ''}` },
+    h('div', { class: 'pb-note-top' }, h('h3', {}, n.title), edit ? h('button', { type: 'button', class: 'pb-more', 'aria-label': `Aktionen für „${n.title}“`, 'aria-haspopup': 'menu', onclick: (e) => noteMenu(e.currentTarget, n) }, icon('ellipsis')) : null),
+    excerpt(n.body) ? h('p', { class: 'pb-text' }, excerpt(n.body)) : null,
+    child ? [h('div', { class: 'pb-mini', 'aria-hidden': 'true' }, child.columns.map((k) => h('span', {}, Array.from({ length: Math.min(k, 3) }, () => h('i'))))),
+      h('div', { class: 'pb-bar', 'aria-hidden': 'true' }, h('i', { at: { width: `${child.total ? 100 * child.done / child.total : 0}%` } })),
+      h('div', { class: 'pb-foot' }, h('span', { class: 'pb-progress' }, `${child.done} von ${child.total} erledigt`), h('a', { class: 'pb-open', href: `/board/${child.id}` }, 'Öffnen', icon('arrow-up-right', 'size-3.5')))] : null,
+    n.child && !child ? h('p', { class: 'pb-text' }, 'Zeigt auf ein Board, auf das du keinen Zugriff hast.') : null,
+    h('div', { class: 'pb-foot' }, h('div', { class: 'pb-meta' },
+      n.due ? h('span', { class: !n.done && n.due < today() ? 'is-late' : '' }, icon('calendar', 'size-3.5'), !n.done && n.due < today() ? `überfällig, ${dateText(n.due)}` : dateText(n.due)) : null,
+      n.checklist ? h('span', {}, icon('list-checks', 'size-3.5'), `${n.checklist.done} von ${n.checklist.total}`) : null),
+    h('button', { type: 'button', class: 'pb-check', disabled: !edit, 'aria-pressed': String(n.done), 'aria-label': n.done ? `„${n.title}“ wieder öffnen` : `„${n.title}“ auf erledigt setzen`, onclick: () => act('note_done', { note: n.id, done: !n.done }) }, h('span', {}, n.done ? icon('check', 'size-3') : null))));
+  const show = () => openNote(n.id, { reload });
+  el.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target === el) show(); });
+  if (edit && !narrow.matches) el.addEventListener('pointerdown', (e) => dragNote(e, n, el, show));
+  else el.addEventListener('click', (e) => { if (!e.target.closest('button,a')) show(); });
+  return el;
+}
+
+function dragNote(e, n, el, show) {
+  if (e.button || e.target.closest('button,a')) return;
+  const start = { x: e.clientX, y: e.clientY }, box = el.getBoundingClientRect();
+  const canvas = stage.querySelector('.pb-canvas'), slot = h('div', { class: 'pb-slot' });
+  let target = null, last = e;
+  const move = (ev) => {
+    last = ev;
+    if (!drag) {
+      if (Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < 5) return;
+      drag = n;
+      closeMenu();
+      el.setPointerCapture(e.pointerId);
+      slot.style.height = `${el.offsetHeight}px`;
+      el.classList.add('is-drag');
+    }
+    el.style.left = `${box.left + ev.clientX - start.x}px`;
+    el.style.top = `${box.top + ev.clientY - start.y}px`;
+    const under = free() ? null : document.elementFromPoint(ev.clientX, ev.clientY)?.closest('.pb-col');
+    canvas.querySelectorAll('.pb-col.is-over').forEach((c) => c.classList.toggle('is-over', c === under));
+    under?.classList.add('is-over');
+    target = under ? { column: under.dataset.col, before: null } : null;
+    if (under) {
+      const next = [...under.querySelectorAll('.pb-note:not(.is-drag)')].find((o) => { const r = o.getBoundingClientRect(); return ev.clientY < r.top + r.height / 2; });
+      target.before = next ? Number(next.dataset.id) : null;
+      under.querySelector('.pb-list').insertBefore(slot, next || null);
+    } else slot.remove();
+    // Near the edge the surface follows.
+    const s = canvas.parentElement, r = s.getBoundingClientRect(), pull = (p, a, b) => (p < a + 40 ? -12 : p > b - 40 ? 12 : 0);
+    s.scrollBy(pull(ev.clientX, r.left, r.right), pull(ev.clientY, r.top, r.bottom));
+  };
+  const end = async (ev) => {
+    el.removeEventListener('pointermove', move);
+    el.removeEventListener('pointerup', end);
+    el.removeEventListener('pointercancel', end);
+    if (!drag) { if (ev.type === 'pointerup') show(); return; }
+    drag = null;
+    if (ev.type === 'pointercancel') return render();
+    const r = canvas.getBoundingClientRect();
+    const spot = { x: Math.max(0, box.left + last.clientX - start.x - r.left), y: Math.max(0, box.top + last.clientY - start.y - r.top) };
+    if (target?.column) await act('note_move', { note: n.id, column: target.column, before: target.before ?? undefined });
+    else if (board.arrangement === 'columns' && !target) render();
+    else await act('note_move', { note: n.id, ...spot });
+  };
+  el.addEventListener('pointermove', move);
+  el.addEventListener('pointerup', end);
+  el.addEventListener('pointercancel', end);
+}
+
+function dragColumn(e, c) {
+  if (e.button || e.target.closest('button')) return;
+  const el = e.currentTarget.closest('.pb-col'), start = { x: e.clientX, y: e.clientY };
+  let at = null;
+  el.setPointerCapture(e.pointerId);
+  const move = (ev) => {
+    if (!at && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < 5) return;
+    drag = c;
+    at = { x: Math.max(0, c.x + ev.clientX - start.x), y: Math.max(0, c.y + ev.clientY - start.y) };
+    el.style.left = `${at.x}px`; el.style.top = `${at.y}px`;
+  };
+  const end = () => {
+    el.removeEventListener('pointermove', move);
+    drag = null;
+    if (at) act('column_update', { column: c.id, ...at });
+  };
+  el.addEventListener('pointermove', move);
+  el.addEventListener('pointerup', end, { once: true });
+  el.addEventListener('pointercancel', end, { once: true });
+}
+
+// ---- actions
+async function addNote(column, spot) {
+  const s = stage.querySelector('.pb-surface');
+  const at = column ? {} : spot || (narrow.matches ? {} : { x: s.scrollLeft + 60 + Math.random() * 60, y: s.scrollTop + 60 + Math.random() * 60 });
+  const target = column || (board.arrangement === 'columns' ? board.columns[0]?.id : undefined);
+  const made = await act('note_create', { board: board.id, title: 'Neuer Zettel', ...(target ? { column: target } : at) });
+  openNote(made.id, { reload, fresh: true });
+}
+const addColumn = () => ask('Spalte anlegen', 'Titel', '', 'Spalte anlegen', (title) => act('column_create', { board: board.id, title }));
+const addBoard = () => ask('Board anlegen', 'Titel des Boards, das hier als Zettel hängt', '', 'Board anlegen', (title) => act('board_create', { title, parent: board.id }));
+
+export const swatches = (value, pick) => h('div', { class: 'pb-swatches', role: 'group', 'aria-label': 'Farbe' }, Object.entries(COLORS).map(([c, t]) =>
+  h('button', { type: 'button', 'data-swatch': c, 'aria-label': t, title: t, 'aria-pressed': String(c === value), onclick: () => pick(c) })));
+
+function noteMenu(anchor, n) {
+  const others = free() ? [] : board.columns.filter((c) => c.id !== n.column_id);
+  menu(anchor, [
+    { icon: n.done ? 'rotate-ccw' : 'check', text: n.done ? 'Wieder öffnen' : 'Auf erledigt setzen', run: () => act('note_done', { note: n.id, done: !n.done }) },
+    n.child ? (n.child.accessible ? { icon: 'arrow-up-right', text: 'Board öffnen', run: () => go(`/board/${n.child.id}`) } : null)
+      : { icon: 'square-kanban', text: 'In Board verwandeln', run: () => act('note_to_board', { note: n.id }, `„${n.title}“ ist jetzt ein Board`) },
+    others.length || (n.column_id && board.arrangement === 'mixed') ? { line: true } : null,
+    ...others.map((c) => ({ icon: 'arrow-right', text: `Nach „${c.title}“`, run: () => act('note_move', { note: n.id, column: c.id }) })),
+    n.column_id && board.arrangement === 'mixed' ? { icon: 'sticky-note', text: 'Frei auf die Tafel', run: () => { const c = board.columns.find((x) => x.id === n.column_id); return act('note_move', { note: n.id, x: c.x + 290, y: c.y + 60 }); } } : null,
+    { icon: 'folder', text: 'Auf ein anderes Board', run: () => otherBoard(n) },
+    { line: true }, { node: swatches(n.color, (color) => { closeMenu(); act('note_update', { note: n.id, color }); }) }, { line: true },
+    { icon: 'trash-2', text: 'Löschen', run: () => act('note_delete', { note: n.id }, `„${n.title}“ gelöscht`) },
+  ]);
+}
+
+function otherBoard(n) {
+  const boards = app.boards.filter((b) => b.id !== board.id && b.role !== 'read' && b.id !== n.child?.id);
+  const d = dialog('Auf ein anderes Board', boards.length ? boards.map((b) => h('div', { class: 'pb-row' }, h('div', {}, b.title),
+    h('button', { type: 'button', class: 'btn btn-sm', onclick: async () => { d.close(); await act('note_move', { note: n.id, board: b.id }, `„${n.title}“ liegt jetzt auf „${b.title}“`); } }, 'Hierhin'))) : h('p', { class: 'pb-hint' }, 'Es gibt kein anderes Board, das du bearbeiten darfst.'));
+}
+
+function columnMenu(anchor, c) {
+  menu(anchor, [
+    { icon: 'pencil', text: 'Umbenennen', run: () => ask('Spalte umbenennen', 'Titel', c.title, 'Speichern', (title) => act('column_update', { column: c.id, title })) },
+    { icon: 'check', text: c.marks_done ? 'Nicht mehr für Erledigtes' : 'Spalte für Erledigtes', sub: c.marks_done ? null : 'Erledigte Zettel wandern hierher', run: () => act('column_update', { column: c.id, marks_done: !c.marks_done }) },
+    { line: true },
+    { icon: 'trash-2', text: 'Spalte löschen', sub: 'Die Zettel bleiben auf der Tafel', run: () => act('column_delete', { column: c.id }, `Spalte „${c.title}“ gelöscht`) },
+  ]);
+}
+
+function options(anchor) {
+  const set = (arrangement) => act('board_update', { board: board.id, arrangement });
+  const kinds = [['mixed', 'Gemischt', 'Spalten und freie Zettel'], ['columns', 'Nur Spalten', 'Jeder Zettel liegt in einer Spalte'], ['free', 'Nur frei', 'Tafel ohne Spalten']];
+  menu(anchor, [
+    ...(canEdit() ? [{ title: 'Anordnung' }, ...kinds.map(([v, text, sub]) => ({ text, sub, checked: board.arrangement === v, run: () => set(v) })), { line: true },
+      { icon: 'pencil', text: 'Board umbenennen', run: () => ask('Board umbenennen', 'Titel', board.title, 'Speichern', (title) => act('board_update', { board: board.id, title })) }] : []),
+    { icon: 'history', text: 'Verlauf', run: showHistory },
+    board.role === 'manage' ? { icon: 'trash-2', text: 'Board löschen', run: () => confirmDialog('Board löschen', `„${board.title}“ kommt in den Papierkorb. Dort kannst du es wiederherstellen.`, 'Board löschen', async () => {
+      const parent = parents().at(-1)?.href;
+      await api('board_delete', { board: board.id });
+      await loadBoards();
+      go(parent || (home() ? `/board/${home().id}` : '/'));
+    }) } : null,
+  ]);
+}
+
+export function changeRow(c, after) {
+  return h('li', {}, face({ name: c.account, kind: c.account_kind }, true), h('div', {}, c.summary, h('small', {}, `${c.account}, ${CHANNELS[c.channel] || c.channel}, ${timeText(c.at)}`), c.undone ? h('small', {}, 'zurückgenommen') : null),
+    c.undoable && canEdit() ? h('button', { type: 'button', class: 'btn btn-xs', onclick: async () => { await undo(board.id, c.id); after?.(); } }, icon('undo-2', 'size-3'), 'Zurück') : null);
+}
+async function showHistory() {
+  const d = dialog('Verlauf', h('ul', { class: 'pb-changes' }));
+  const fill = async () => { const { changes } = await api('history', { board: board.id }); d.querySelector('ul').replaceChildren(...changes.map((c) => changeRow(c, fill))); };
+  await fill();
+}
+
+async function share() {
+  const manage = board.role === 'manage', body = h('div', {});
+  const accounts = manage ? (await api('account_list')).accounts : [];
+  dialog(`„${board.title}“ teilen`, body, h('p', { class: 'pb-hint mt-4' }, 'Rechte gelten für das ganze Board. Neue Unterboards übernehmen sie, danach haben sie eigene.'));
+  const fill = async () => {
+    const { members } = await api('member_list', { board: board.id });
+    const rest = accounts.filter((a) => !members.some((m) => m.id === a.id));
+    const set = (account, role) => api('member_set', { board: board.id, account, role }).finally(() => { fill(); reload(); });
+    body.replaceChildren(h('div', {}, members.map((m) => h('div', { class: 'pb-row' }, face(m, true), h('div', {}, m.name, h('small', {}, m.kind === 'service' ? 'Dienst, eigenes Token' : 'Person')),
+      manage ? [roleSelect(m.role, `Recht für ${m.name}`, (r) => set(m.id, r)), h('button', { type: 'button', class: 'btn btn-ghost btn-square btn-sm', 'aria-label': `${m.name} den Zugriff nehmen`, onclick: () => api('member_remove', { board: board.id, account: m.id }).finally(() => { fill(); reload(); }) }, icon('x'))]
+        : h('span', { class: 'pb-hint' }, { read: 'Lesen', edit: 'Bearbeiten', manage: 'Verwalten' }[m.role]))),
+    manage && rest.length ? h('div', { class: 'pb-row' }, h('div', {}, h('select', { class: 'select w-full', 'aria-label': 'Konto hinzufügen', onchange: (e) => e.target.value && set(e.target.value, 'edit') },
+      h('option', { value: '' }, 'Konto hinzufügen'), rest.map((a) => h('option', { value: a.id }, a.kind === 'service' ? `${a.name} (Dienst)` : a.name))))) : null));
+    if (manage && !rest.length && accounts.length < 2) body.append(h('p', { class: 'pb-hint' }, 'Weitere Konten legt die Verwaltung unter Einstellungen, Zugänge an.'));
+  };
+  await fill();
+}

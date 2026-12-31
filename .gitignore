@@ -1,0 +1,7 @@
+/target/
+/.toolwerk/
+/data/
+.env
+*.sqlite
+*.sqlite-*
+.DS_Store

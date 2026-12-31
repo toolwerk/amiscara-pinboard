@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Command Line und MCP</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&amp;family=IBM+Plex+Mono:wght@400;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:inherit}a:hover{color:inherit}
+</style>
+</helmet>
+<div style="{{rootStyle}}">
+<div style="display: grid; grid-template-columns: 800px 640px; height: 900px; background: var(--bg)">
+<section style="background: var(--board); padding: 40px; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px"><h1 style="margin: 0; font-size: 20px; font-weight: 600">Command Line</h1>
+<div style="flex: 1; background: var(--bg); border: 1px solid var(--sep); border-radius: 16px; padding: 24px; font-family: 'IBM Plex Mono', ui-monospace, Menlo, monospace; font-size: 14px; line-height: 23px">
+<div><span style="color: var(--muted); font-weight: 600">$ </span><span style="font-weight: 600">pinboard boards</span></div><div style="color: var(--muted); white-space: pre; padding-bottom: 16px">Übersicht              3 Boards, 8 Zettel
+  Amiscara Pinboard    4 von 14 erledigt
+  Dorfkino             5 von 9 erledigt
+  Bürgerbus            12 von 20 erledigt</div>
+<div><span style="color: var(--muted); font-weight: 600">$ </span><span style="font-weight: 600">pinboard add "Lampe tauschen" --board Dorfkino --due 2027-01-08</span></div><div style="color: var(--muted); white-space: pre; padding-bottom: 16px">Zettel 48 angelegt, Dorfkino, freie Fläche</div>
+<div><span style="color: var(--muted); font-weight: 600">$ </span><span style="font-weight: 600">pinboard move 48 --column "In Arbeit"</span></div><div style="color: var(--muted); white-space: pre; padding-bottom: 16px">Zettel 48 liegt jetzt in „In Arbeit“</div>
+<div><span style="color: var(--muted); font-weight: 600">$ </span><span style="font-weight: 600">pinboard done 48</span></div><div style="color: var(--muted); white-space: pre; padding-bottom: 16px">Zettel 48 ist erledigt und liegt jetzt in „Erledigt“</div>
+<div><span style="color: var(--muted); font-weight: 600">$ </span><span style="font-weight: 600">pinboard to-board 31</span></div><div style="color: var(--muted); white-space: pre; padding-bottom: 16px">„Etikettendrucker“ ist jetzt ein Board, 0 Zettel</div>
+<div><span style="color: var(--muted); font-weight: 600">$ </span><span style="font-weight: 600">pinboard link 48 --nextcloud-task</span></div><div style="color: var(--muted); white-space: pre; padding-bottom: 16px">Zettel 48 erscheint in der Liste „Projekte“</div>
+<div><span style="color: var(--muted); font-weight: 600">$ </span><span style="font-weight: 600">pinboard undo</span></div><div style="color: var(--muted); white-space: pre; padding-bottom: 16px">Verknüpfung von Zettel 48 entfernt</div>
+<div><span style="color: var(--muted); font-weight: 600">$ </span><span style="display: inline-block; width: 9px; height: 18px; background: var(--text); vertical-align: -3px"></span></div>
+</div></section>
+<section style="padding: 40px; box-sizing: border-box; border-left: 1px solid var(--sep); display: flex; flex-direction: column; gap: 20px"><h2 style="margin: 0; font-size: 20px; line-height: 28px; font-weight: 600">MCP</h2>
+<div style="align-self: flex-end; max-width: 420px; background: var(--soft); color: var(--softText); border-radius: 12px; padding: 12px 16px; font-size: 15px; line-height: 22px">Mach aus der Idee „Etikettendrucker“ ein Board und leg die ersten Aufgaben an.</div>
+<div style="display: flex; flex-direction: column; gap: 8px"><div style="display: flex; align-items: center; gap: 10px; border: 1px solid var(--sep); border-radius: 8px; padding: 10px 12px; background: var(--bg)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M4 12l5 5L20 6"></path></svg><span style="font-family: 'IBM Plex Mono', ui-monospace, Menlo, monospace; font-size: 13px; flex: 1">note_to_board</span><span style="font-size: 13px; color: var(--muted)">Etikettendrucker</span></div><div style="display: flex; align-items: center; gap: 10px; border: 1px solid var(--sep); border-radius: 8px; padding: 10px 12px; background: var(--bg)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M4 12l5 5L20 6"></path></svg><span style="font-family: 'IBM Plex Mono', ui-monospace, Menlo, monospace; font-size: 13px; flex: 1">column_create</span><span style="font-size: 13px; color: var(--muted)">Offen, In Arbeit, Erledigt</span></div><div style="display: flex; align-items: center; gap: 10px; border: 1px solid var(--sep); border-radius: 8px; padding: 10px 12px; background: var(--bg)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M4 12l5 5L20 6"></path></svg><span style="font-family: 'IBM Plex Mono', ui-monospace, Menlo, monospace; font-size: 13px; flex: 1">note_create</span><span style="font-size: 13px; color: var(--muted)">5 Zettel</span></div></div>
+<p style="margin: 0; font-size: 15px; line-height: 23px">Das Board steht, mit drei Spalten und fünf Zetteln unter „Offen“. In der Übersicht zeigt der Zettel jetzt den Fortschritt.</p>
+<div style="background: var(--side); border-radius: 12px; padding: 24px; display: flex; gap: 20px; align-items: center"><div style="width: 232px; height: 132px; box-sizing: border-box; padding: 14px 16px; border-radius: 3px; background: var(--weiss); color: var(--ink); box-shadow: var(--shadow), 4px 4px 0 -1px var(--weiss), 4px 4px 0 0 var(--line), 8px 8px 0 -1px var(--weiss), 8px 8px 0 0 var(--line); display: flex; flex-direction: column; gap: 8px; flex: none"><strong style="font-size: 15px">Etikettendrucker</strong><span style="flex: 1"></span><span style="height: 6px; border-radius: 3px; background: var(--line)"></span><span style="font-size: 13px; font-weight: 600">0 von 5 erledigt</span></div><div style="display: flex; flex-direction: column; gap: 12px; align-items: flex-start; font-size: 13px; color: var(--muted)">Alles in einem Schritt zurücknehmbar.<button type="button" style="box-sizing: border-box; font: inherit; font-size: 13px; font-weight: 500; color: var(--text); background: linear-gradient(180deg, var(--b1), var(--b2)); border: 1px solid var(--bb); box-shadow: inset 0 1px 0 var(--be), 0 1px 2px rgba(0,0,0,.08); border-radius: 10px; height: 32px; padding: 0 12px; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; white-space: nowrap; text-decoration: none; height: 32px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M4 9h11a5 5 0 010 10h-4M8 5L4 9l4 4"></path></svg>Rückgängig</button></div></div>
+</section></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() { return { rootStyle: this.root(), dark: this.props.dark ?? false }; }
+  root() {
+    const dark = this.props.dark ?? false;
+    return (dark ? '--bg:#2A2A2E;--side:#232326;--board:#121214;--dot:#35353A;--sep:#3C3C41;--text:#F5F5F7;--muted:#B6B6BB;--accent:#3870D8;--on:#FFFFFF;--soft:linear-gradient(120deg,#48484D,#36363B);--softText:#F5F5F7;--col:#1E1E21;--b1:#3A3A3F;--b2:#2F2F33;--bb:#4A4A50;--be:rgba(255,255,255,.10);--gelb:#574912;--blau:#1F3B60;--gruen:#1D4A33;--rosa:#5A2537;--weiss:#38383D;--ink:#F5F5F7;--ink2:#D2D2D7;--line:rgba(255,255,255,.18);--shadow:0 1px 2px rgba(0,0,0,.5),0 8px 18px rgba(0,0,0,.35);--scrim:rgba(0,0,0,.6);--f:#2A2A2E;--fr:#212124;--fl:#3C3C41;--ft:#F5F5F7;--fm:#B9B9BE;--accentF:#3870D8' : '--bg:#FFFFFF;--side:#F6F6F8;--board:#ECECEF;--dot:#C9C9D0;--sep:#E2E2E7;--text:#1D1D1F;--muted:#5C5C62;--accent:#2563C9;--on:#FFFFFF;--soft:linear-gradient(120deg,#F4F4F6,#E9E9ED);--softText:#1D1D1F;--col:#F7F7F9;--b1:#FFFFFF;--b2:#F4F4F6;--bb:#D9D9DF;--be:rgba(255,255,255,.8);--gelb:#FFE48A;--blau:#CFE3FF;--gruen:#CDEFD6;--rosa:#FFD3DE;--weiss:#FFFFFF;--ink:#1D1D1F;--ink2:#45454A;--line:rgba(24,25,27,.16);--shadow:0 1px 2px rgba(24,25,27,.16),0 6px 14px rgba(24,25,27,.10);--scrim:rgba(24,25,27,.45);--f:#1E1E22;--fr:#161619;--fl:#34343A;--ft:#F5F5F7;--fm:#B9B9BE;--accentF:#3870D8') + ";position:relative;width:1440px;height:900px;box-sizing:border-box;overflow:hidden;background:var(--bg);color:var(--text);font-family:'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif;font-size:15px;line-height:1.4;-webkit-font-smoothing:antialiased;color-scheme:" + (dark ? 'dark' : 'light');
+  }
+}
+</script>
+</body>
+</html>

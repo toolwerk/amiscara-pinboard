@@ -1,0 +1,53 @@
+[workspace]
+members = ["crates/*"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-only"
+publish = false
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "deny"
+
+[workspace.dependencies]
+pinboard-core = { path = "crates/pinboard-core" }
+pinboard-web = { path = "crates/pinboard-web" }
+pinboard-mcp = { path = "crates/pinboard-mcp" }
+
+ammonia = "4"
+argon2 = { version = "0.5", features = ["std"] }
+axum = "0.8"
+base64 = "0.22"
+clap = { version = "4", features = ["derive", "env"] }
+getrandom = "0.3"
+pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
+# Same MCP crate and features as the other Toolwerk services.
+rmcp = { version = "3.12", default-features = false, features = ["server", "transport-streamable-http-server"] }
+# SQLite is compiled in: one container, one file, no database service.
+rusqlite = { version = "0.44", features = ["bundled"] }
+schemars = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+time = { version = "0.3", features = ["formatting", "parsing", "macros"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "time"] }
+tower = { version = "0.5", features = ["util"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json", "fmt"] }
+# Client of the command line; blocking, rustls, no OpenSSL in the image.
+ureq = { version = "3", features = ["json"] }
+uuid = { version = "1", features = ["v7"] }
+
+# Argon2id without optimisation takes seconds per hash; tests would crawl.
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
+opt-level = 3

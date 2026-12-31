@@ -1,0 +1,191 @@
+// Web surface of Amiscara Pinboard. Everything it does goes through the
+// operations of the API; there is no logic of its own about rights or done.
+import { h, icon, api, toast, menu, closeMenu, dialog, dateText, today, face } from './ui.js';
+import { boardPage, refreshBoard, leaveBoard } from './board.js';
+import { settingsPage } from './settings.js';
+
+const $ = (id) => document.getElementById(id);
+export const app = { me: null, boards: [], page: '' };
+
+export async function loadBoards() {
+  app.boards = (await api('board_list')).boards;
+  renderMenu();
+}
+
+export function go(path) {
+  if (path !== location.pathname) history.pushState(null, '', path);
+  route();
+}
+
+function item(href, name, text, extra) {
+  const active = location.pathname === href;
+  return h('li', {}, h('a', { href, class: active ? 'menu-active' : '', 'aria-current': active ? 'page' : null },
+    icon(name, 'size-4'), h('span', { class: 'sn-label' }, text), extra));
+}
+
+function group(title, items) {
+  if (!items.length) return null;
+  if (!title) return h('div', { class: 'sn-group' }, h('ul', { class: 'menu w-full gap-1 p-0' }, items));
+  return h('details', { open: true, class: 'sn-group' },
+    h('summary', { class: 'flex cursor-pointer list-none items-center justify-between rounded-field px-2 py-2 text-[11px] font-semibold uppercase tracking-wider text-base-content/50 hover:text-base-content' }, title, icon('minus', 'size-3.5')),
+    h('ul', { class: 'menu w-full gap-1 p-0' }, items));
+}
+
+function renderMenu() {
+  const path = location.pathname;
+  const area = path.startsWith('/einstellungen') ? 'settings' : path === '/faellig' ? 'due' : 'boards';
+  const rail = (id, href, name, text) => h('div', { class: 'tooltip tooltip-right tooltip-primary', 'data-tip': text },
+    h('a', { href, class: `btn btn-ghost btn-square rail-item${area === id ? ' rail-active' : ''}`, 'aria-label': text, 'aria-current': area === id ? 'true' : null }, icon(name, 'size-5')));
+  $('rail').replaceChildren(
+    h('a', { href: '/', class: 'rail-brand', 'aria-label': 'Pinboard, zur Übersicht' }, h('span', { class: 'brand-mark', 'aria-hidden': 'true' }, icon('sticky-note'))),
+    rail('boards', '/', 'square-kanban', 'Boards'), rail('due', '/faellig', 'calendar-clock', 'Fällig'), rail('settings', '/einstellungen/darstellung', 'settings', 'Einstellungen'),
+    h('span', { class: 'flex-1' }),
+    h('button', { type: 'button', class: 'rail-user cursor-pointer', 'aria-label': `Benutzermenü, ${app.me.name}`, onclick: (e) => menu(e.currentTarget, [
+      { title: app.me.name },
+      { icon: 'key-round', text: 'Passwort und Token', run: () => go('/einstellungen/zugaenge') },
+      { icon: 'log-out', text: 'Abmelden', run: async () => { await fetch('/api/logout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); location.href = '/anmelden'; } },
+    ]) }, face({ name: app.me.name }, true)));
+
+  const link = (b) => {
+    const href = `/board/${b.id}`;
+    const active = path === href || (path === '/' && b.id === home()?.id);
+    return h('li', {}, h('a', { href, class: active ? 'menu-active' : '', 'aria-current': active ? 'page' : null }, icon(b.id === home()?.id ? 'layout-grid' : 'square-kanban', 'size-4'),
+      h('span', { class: 'sn-label' }, b.title), h('span', { class: 'badge badge-sm badge-ghost ml-auto tabular-nums' }, `${b.done}/${b.total}`)));
+  };
+  const groups = area === 'settings'
+    ? [group('', [item('/einstellungen/darstellung', 'palette', 'Darstellung'), item('/einstellungen/zugaenge', 'key-round', 'Zugänge'), item('/einstellungen/papierkorb', 'trash-2', 'Papierkorb')])]
+    : [group('', app.boards.filter((b) => b.own).map(link)), group('Mit mir geteilt', app.boards.filter((b) => !b.own).map(link))];
+  $('subnav').replaceChildren(
+    h('div', { class: 'sn-head flex h-12 shrink-0 items-center gap-1 px-4' }, h('span', { id: 'subnav-title', class: 'flex-1 text-lg font-semibold tracking-tight' }, area === 'settings' ? 'Einstellungen' : 'Boards')),
+    h('nav', { id: 'subnav-groups', class: 'sn-groups min-h-0 flex-1 overflow-y-auto px-2 pb-3', 'aria-label': area === 'settings' ? 'Einstellungen' : 'Boards' }, groups,
+      area === 'settings' ? null : h('ul', { class: 'menu w-full p-0' }, h('li', {}, h('button', { type: 'button', onclick: newBoard }, icon('plus', 'size-4'), 'Board anlegen')))),
+    h('div', { class: 'sn-foot mx-4 mb-3 text-[11px] text-base-content/40' }, `Version ${document.body.dataset.version}`));
+}
+
+export const home = () => app.boards.find((b) => b.own && !b.parent_id) || app.boards.find((b) => b.own) || app.boards[0];
+
+export function newBoard() {
+  const title = h('input', { class: 'input w-full', id: 'nb-title', required: true, maxlength: 120 });
+  const kinds = [['mixed', 'Gemischt', 'Spalten und freie Zettel'], ['columns', 'Nur Spalten', 'Jeder Zettel liegt in einer Spalte'], ['free', 'Nur frei', 'Tafel ohne Spalten']];
+  const d = dialog('Board anlegen', h('form', { class: 'pb-cards', onsubmit: async (e) => {
+    e.preventDefault();
+    const made = await api('board_create', { title: title.value, arrangement: new FormData(e.target).get('kind') });
+    d.close();
+    await loadBoards();
+    go(`/board/${made.id}`);
+  } },
+  h('div', { class: 'fieldset' }, h('label', { class: 'fieldset-legend', for: 'nb-title' }, 'Titel'), title),
+  h('fieldset', { class: 'pb-cards' }, h('legend', { class: 'pb-side-title' }, 'Anordnung'), kinds.map(([v, t, s], i) =>
+    h('label', { class: 'flex gap-3' }, h('input', { type: 'radio', class: 'radio radio-sm', name: 'kind', value: v, checked: i === 0 }), h('span', {}, t, h('small', { class: 'pb-hint block' }, s))))),
+  h('div', { class: 'pb-actions' }, h('span', { class: 'flex-1' }), h('button', { type: 'submit', class: 'btn btn-primary' }, 'Board anlegen'))));
+  title.focus();
+}
+
+export function crumbs(steps) {
+  return h('nav', { class: 'admin-crumbs min-w-0', 'aria-label': 'Brotkrumen' }, h('ol', {}, steps.map((s, i) => h('li', {},
+    s.href ? h('a', { href: s.href }, i ? null : icon(s.icon || 'square-kanban', 'size-3.5'), h('span', { class: 'truncate' }, s.text))
+      : h('span', { 'aria-current': 'page' }, i ? null : icon(s.icon || 'square-kanban', 'size-3.5'), h('span', { class: 'truncate' }, s.text))))));
+}
+
+/** A page of text and forms, in the narrow width of Toolwerk UI. */
+export function page(steps, ...content) {
+  document.title = `${steps.at(-1).text} · Pinboard`;
+  const stage = $('stage');
+  stage.className = 'admin-stage';
+  stage.replaceChildren(h('main', { class: 'mx-auto w-full min-w-0 max-w-screen-2xl p-4 lg:p-6' }, h('div', { class: 'mx-auto w-full min-w-0 max-w-3xl' },
+    h('div', { class: 'mb-4 lg:mb-6' }, crumbs(steps)), h('h1', { class: 'sr-only' }, steps.at(-1).text), content)));
+}
+
+async function duePage() {
+  const { notes } = await api('due_list', { until: today(7) });
+  page([{ text: 'Fällig', icon: 'calendar-clock' }], h('section', { class: 'admin-card' },
+    h('div', { class: 'admin-card-head' }, h('h2', { class: 'pb-card-title' }, 'Bis in sieben Tagen')),
+    h('div', { class: 'p-5' }, notes.length ? notes.map((n) => h('a', { class: 'pb-row', href: `/board/${n.board_id}?zettel=${n.id}` },
+      h('div', {}, n.title, h('small', {}, n.board)), h('span', { class: n.due < today() ? 'text-error font-medium' : '' }, dateText(n.due)))) : h('p', { class: 'pb-hint' }, 'Nichts fällig.'))));
+}
+
+async function route() {
+  closeMenu();
+  leaveBoard();
+  $('nav').checked = false;
+  const path = location.pathname;
+  renderMenu();
+  try {
+    if (path.startsWith('/einstellungen/')) await settingsPage(path.split('/')[2]);
+    else if (path === '/faellig') await duePage();
+    else {
+      const id = path.startsWith('/board/') ? decodeURIComponent(path.slice(7)) : home()?.id;
+      if (id) await boardPage(id, Number(new URLSearchParams(location.search).get('zettel')) || null);
+      else page([{ text: 'Boards' }], h('p', { class: 'pb-hint' }, 'Du hast noch kein Board. Leg eins an oder lass dir eins freigeben.'), h('p', { class: 'mt-4' }, h('button', { class: 'btn btn-primary', onclick: newBoard }, 'Board anlegen')));
+    }
+  } catch (e) {
+    page([{ text: 'Nicht gefunden' }], h('div', { role: 'alert', class: 'alert alert-error alert-soft' }, e.message));
+  }
+}
+
+function search() {
+  const input = h('input', { type: 'search', placeholder: 'Zettel und Boards suchen', role: 'combobox', 'aria-expanded': 'false', 'aria-controls': 'results', 'aria-label': 'Suchen', autocomplete: 'off' });
+  const list = h('div', { id: 'results', role: 'listbox', class: 'pb-results', hidden: true });
+  const close = () => { list.hidden = true; input.setAttribute('aria-expanded', 'false'); };
+  let timer, turn = 0;
+  input.addEventListener('input', () => {
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      const q = input.value.trim(), mine = ++turn;
+      if (!q) return close();
+      const hits = await api('search', { query: q });
+      if (mine !== turn) return;
+      const row = (href, text, sub) => h('a', { href, role: 'option', 'aria-selected': 'false' }, text, sub ? h('small', {}, sub) : null);
+      const rows = [...hits.boards.map((b) => row(`/board/${b.id}`, b.title, 'Board')), ...hits.notes.map((n) => row(`/board/${n.board_id}?zettel=${n.id}`, n.title, n.done ? `${n.board}, erledigt` : n.board))];
+      list.replaceChildren(...(rows.length ? rows : [h('p', {}, `Nichts gefunden für „${q}“.`)]));
+      list.hidden = false;
+      input.setAttribute('aria-expanded', 'true');
+    }, 180);
+  });
+  input.addEventListener('keydown', (e) => {
+    const rows = [...list.querySelectorAll('a')], at = rows.findIndex((r) => r.getAttribute('aria-selected') === 'true');
+    if (e.key === 'Escape') { input.value = ''; close(); }
+    if (e.key === 'Enter' && rows.length) { e.preventDefault(); rows[Math.max(at, 0)].click(); }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (!rows.length) return;
+      const next = (at + (e.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length;
+      rows.forEach((r, i) => r.setAttribute('aria-selected', String(i === next)));
+      rows[next].scrollIntoView({ block: 'nearest' });
+    }
+  });
+  list.addEventListener('click', () => { input.value = ''; close(); });
+  document.addEventListener('pointerdown', (e) => { if (!$('gsearch').contains(e.target)) close(); });
+  addEventListener('keydown', (e) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); input.focus(); } });
+  $('gsearch').append(h('label', { class: 'admin-search' }, icon('search', 'size-4'), input), list);
+}
+
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('a[href^="/"]');
+  if (!a || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.button || a.getAttribute('href').startsWith('/bilder/')) return;
+  e.preventDefault();
+  document.querySelectorAll('dialog[open]').forEach((d) => d.close());
+  history.pushState(null, '', a.getAttribute('href'));
+  route();
+});
+addEventListener('popstate', route);
+
+function themeButton() {
+  const b = $('theme-toggle'), dark = document.documentElement.dataset.theme === 'admin-dark';
+  b.setAttribute('aria-label', dark ? 'Helles Design einschalten' : 'Dunkles Design einschalten');
+  b.replaceChildren(icon(dark ? 'sun' : 'moon', 'size-5'));
+}
+$('theme-toggle').addEventListener('click', () => { window.pinboardLook.set({ theme: document.documentElement.dataset.theme === 'admin-dark' ? 'light' : 'dark' }); themeButton(); });
+new MutationObserver(themeButton).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
+// Others work on the same board: look for changes while the page is seen.
+setInterval(() => { if (!document.hidden) refreshBoard().catch(() => {}); }, 4000);
+
+(async () => {
+  $('menu-open').append(icon('menu', 'size-5'));
+  themeButton();
+  app.me = await (await fetch('/api/me')).json();
+  search();
+  await loadBoards();
+  await route();
+})().catch((e) => toast(e.message, true));

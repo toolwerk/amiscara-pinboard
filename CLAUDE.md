@@ -1,0 +1,12 @@
+# Amiscara Pinboard
+
+Öffentliches Repo. Keine Namen von Kunden oder Personen, keine Verweise auf private Repos oder Notizen, keine Zugangsdaten.
+
+- Konzept, Architektur und Plan: `docs/`
+- Neue Funktion: zuerst ein Vorgang in `pinboard-core/src/ops`, dann Command Line und Web-Oberfläche. MCP und API entstehen von selbst. Rechte und Regeln gehören nur in den Kern.
+- Jeder schreibende Vorgang steht im Verlauf und lässt sich zurücknehmen.
+- Texte der Oberfläche deutsch, Kommentare im Code englisch.
+- Oberfläche mit Toolwerk UI, Fassung in `toolwerk-ui.lock.json`. `.toolwerk/` nie einchecken. Nichts abschneiden, Kontrollkästchen statt Schalter, immer hell und dunkel ansehen.
+- Keine Stile oder Skripte im HTML, die Inhaltsrichtlinie verbietet sie. Text immer über `h()`, nie über `innerHTML`.
+- Vor dem Commit: `cargo clippy --all-targets -- -D warnings` und `cargo test`.
+- Änderungen im `CHANGELOG.md` unter „Unreleased“ eintragen.

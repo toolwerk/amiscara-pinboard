@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Anmelden · Pinboard</title>
+<script src="{{prefs.js}}"></script>
+<link rel="stylesheet" href="{{toolwerk/css/toolwerk-ui.css}}">
+<link rel="stylesheet" href="{{board.css}}">
+<link rel="icon" href="{{icon.svg}}">
+</head>
+<body class="min-h-screen bg-base-200">
+<main class="mx-auto w-full max-w-md px-4 py-10">
+<div class="pb-access-brand"><img src="{{icon.svg}}" width="40" height="40" alt=""><span>Pinboard</span></div>
+<form id="access" class="admin-card" data-target="/api/login" novalidate>
+<div class="admin-card-head"><h1 class="pb-card-title">Anmelden</h1></div>
+<div class="pb-form">
+<div id="error" role="alert" class="alert alert-error alert-soft" hidden></div>
+<div class="fieldset"><label class="fieldset-legend" for="email">E-Mail-Adresse</label><input class="input w-full" id="email" name="email" type="email" autocomplete="username" required></div>
+<div class="fieldset"><label class="fieldset-legend" for="password">Passwort</label><input class="input w-full" id="password" name="password" type="password" autocomplete="current-password" required></div>
+</div>
+<div class="form-foot"><span class="flex-1"></span><button type="submit" class="btn btn-primary">Anmelden</button></div>
+</form>
+</main>
+<script src="{{zugang.js}}"></script>
+</body>
+</html>

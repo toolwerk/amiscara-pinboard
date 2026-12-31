@@ -1,0 +1,29 @@
+[package]
+name = "pinboard-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+axum.workspace = true
+base64.workspace = true
+clap.workspace = true
+pinboard-core.workspace = true
+pinboard-mcp.workspace = true
+pinboard-web.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+ureq.workspace = true
+
+[dev-dependencies]
+tower.workspace = true
+
+[[bin]]
+name = "pinboard"
+path = "src/main.rs"

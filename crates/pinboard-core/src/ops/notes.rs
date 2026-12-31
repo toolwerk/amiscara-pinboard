@@ -1,0 +1,567 @@
+//! Notes: text, place, done, link to a board, images, search.
+
+use base64::Engine as _;
+use rusqlite::{OptionalExtension, params};
+use schemars::JsonSchema;
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+use super::boards::{self, Arrangement};
+use crate::ctx::{Ctx, Role};
+use crate::error::{CoreError, Result};
+use crate::util;
+
+const COLORS: [&str; 5] = ["yellow", "blue", "green", "pink", "white"];
+const MAX_BODY: usize = 100_000;
+const MAX_IMAGE: usize = 8 * 1024 * 1024;
+
+fn missing() -> CoreError {
+    CoreError::NotFound("Diesen Zettel gibt es nicht.".into())
+}
+
+/// The board of a note, if the caller has the right. Without access the
+/// note does not exist for the caller.
+fn board_of(ctx: &Ctx, note: i64, role: Role) -> Result<String> {
+    let board: Option<String> = ctx.tx.query_row("SELECT board_id FROM notes WHERE id = ?1 AND deleted_at IS NULL", [note], |r| r.get(0)).optional()?;
+    let board = board.ok_or_else(missing)?;
+    ctx.role(&board).map_err(|_| missing())?;
+    ctx.need(&board, role)?;
+    Ok(board)
+}
+
+fn title_of(ctx: &Ctx, note: i64) -> Result<String> {
+    Ok(ctx.tx.query_row("SELECT title FROM notes WHERE id = ?1", [note], |r| r.get(0))?)
+}
+
+fn find_column(ctx: &Ctx, board: &str, column: &str) -> Result<(String, String, bool)> {
+    let mut stmt = ctx.tx.prepare(
+        "SELECT id, title, marks_done FROM columns WHERE board_id = ?1 AND deleted_at IS NULL AND (id = ?2 OR title = ?2 COLLATE NOCASE) LIMIT 2",
+    )?;
+    let rows: Vec<(String, String, bool)> =
+        stmt.query_map(params![board, column.trim()], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<rusqlite::Result<_>>()?;
+    match rows.as_slice() {
+        [one] => Ok(one.clone()),
+        [] => Err(CoreError::NotFound(format!("Die Spalte „{column}“ gibt es auf diesem Board nicht."))),
+        _ => Err(CoreError::Conflict(format!("„{column}“ passt auf mehrere Spalten. Bitte die Id nehmen."))),
+    }
+}
+
+/// A place at the end of a column (or of the loose notes), or before a note.
+fn place(ctx: &Ctx, board: &str, column: Option<&str>, before: Option<i64>, note: i64) -> Result<f64> {
+    if let Some(b) = before.filter(|b| *b != note) {
+        let next: Option<f64> = ctx
+            .tx
+            .query_row("SELECT pos FROM notes WHERE id = ?1 AND board_id = ?2 AND column_id IS ?3 AND deleted_at IS NULL", params![b, board, column], |r| r.get(0))
+            .optional()?;
+        let next = next.ok_or_else(|| CoreError::Invalid("Der Zettel aus before liegt nicht in dieser Spalte.".into()))?;
+        let prev: Option<f64> = ctx.tx.query_row(
+            "SELECT MAX(pos) FROM notes WHERE board_id = ?1 AND column_id IS ?2 AND deleted_at IS NULL AND pos < ?3 AND id <> ?4",
+            params![board, column, next, note],
+            |r| r.get(0),
+        )?;
+        return Ok(prev.map_or(next - 1.0, |p| (p + next) / 2.0));
+    }
+    Ok(ctx.tx.query_row(
+        "SELECT COALESCE(MAX(pos), 0) + 1 FROM notes WHERE board_id = ?1 AND column_id IS ?2 AND deleted_at IS NULL AND id <> ?3",
+        params![board, column, note],
+        |r| r.get(0),
+    )?)
+}
+
+/// Moves a note into the column for finished notes, or back to where it was.
+pub(super) fn follow_done(ctx: &Ctx, note: i64, done: bool, done_column: &str) -> Result<()> {
+    ctx.touch("notes", note)?;
+    let (board, column, prev): (String, Option<String>, Option<String>) =
+        ctx.tx.query_row("SELECT board_id, column_id, prev_column FROM notes WHERE id = ?1", [note], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+    let inside = column.as_deref() == Some(done_column);
+    let (target, remember): (Option<String>, Option<String>) = match (done, inside) {
+        (true, true) | (false, false) => return Ok(()),
+        (true, false) => (Some(done_column.to_owned()), Some(column.unwrap_or_default())),
+        (false, true) => {
+            let alive = |id: &str| -> Result<bool> {
+                Ok(ctx.tx.query_row("SELECT EXISTS (SELECT 1 FROM columns WHERE id = ?1 AND board_id = ?2 AND deleted_at IS NULL)", [id, &board], |r| r.get(0))?)
+            };
+            let first = || -> Result<Option<String>> {
+                Ok(ctx.tx.query_row(
+                    "SELECT id FROM columns WHERE board_id = ?1 AND deleted_at IS NULL AND id <> ?2 ORDER BY x, id LIMIT 1",
+                    [&board, done_column], |r| r.get(0)).optional()?)
+            };
+            let target = match prev.as_deref() {
+                Some("") => None,
+                Some(id) if alive(id)? => Some(id.to_owned()),
+                _ => first()?,
+            };
+            (target, None)
+        }
+    };
+    let pos = place(ctx, &board, target.as_deref(), None, note)?;
+    ctx.tx.execute("UPDATE notes SET column_id = ?2, prev_column = ?3, pos = ?4 WHERE id = ?1", params![note, target, remember, pos])?;
+    Ok(())
+}
+
+/// A note as the surfaces show it.
+pub(super) fn view(ctx: &Ctx, id: i64) -> Result<Value> {
+    let (mut note, body, child): (Value, String, Option<String>) = ctx.tx.query_row(
+        "SELECT id, title, body, color, x, y, column_id, pos, done, due, child_board_id, updated_at, board_id FROM notes WHERE id = ?1",
+        [id],
+        |r| {
+            let body: String = r.get(2)?;
+            Ok((
+                json!({"id": r.get::<_, i64>(0)?, "title": r.get::<_, String>(1)?, "body": body, "color": r.get::<_, String>(3)?,
+                       "x": r.get::<_, f64>(4)?, "y": r.get::<_, f64>(5)?, "column_id": r.get::<_, Option<String>>(6)?,
+                       "pos": r.get::<_, f64>(7)?, "done": r.get::<_, bool>(8)?, "due": r.get::<_, Option<String>>(9)?,
+                       "updated_at": r.get::<_, String>(11)?, "board_id": r.get::<_, String>(12)?}),
+                body,
+                r.get(10)?,
+            ))
+        },
+    )?;
+    note["checklist"] = util::checklist(&body).map_or(Value::Null, |(d, t)| json!({"done": d, "total": t}));
+    note["child"] = match child {
+        // No access or in the trash: say that there is a board, not which.
+        Some(c) if ctx.role(&c).is_err() => json!({"accessible": false}),
+        Some(c) => {
+            let (title, done, total): (String, i64, i64) = ctx.tx.query_row(
+                "SELECT b.title, (SELECT COUNT(*) FROM notes WHERE board_id = b.id AND deleted_at IS NULL AND done),
+                        (SELECT COUNT(*) FROM notes WHERE board_id = b.id AND deleted_at IS NULL) FROM boards b WHERE b.id = ?1",
+                [&c],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )?;
+            let mut stmt = ctx.tx.prepare(
+                "SELECT (SELECT COUNT(*) FROM notes n WHERE n.column_id = c.id AND n.deleted_at IS NULL) FROM columns c
+                 WHERE c.board_id = ?1 AND c.deleted_at IS NULL ORDER BY c.x, c.id LIMIT 4",
+            )?;
+            let counts: Vec<i64> = stmt.query_map([&c], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+            json!({"accessible": true, "id": c, "title": title, "done": done, "total": total, "columns": counts})
+        }
+        None => Value::Null,
+    };
+    Ok(note)
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct NoteArgs {
+    /// Nummer des Zettels
+    pub note: i64,
+}
+
+pub fn get(ctx: &Ctx, a: NoteArgs) -> Result<Value> {
+    let board = board_of(ctx, a.note, Role::Read)?;
+    let mut note = view(ctx, a.note)?;
+    note["body_html"] = json!(util::markdown(note["body"].as_str().unwrap_or_default()));
+    note["history"] = json!(boards::history_rows(ctx, &board, Some(a.note), 20)?);
+    Ok(note)
+}
+
+pub(super) fn insert(ctx: &Ctx, board: &str, title: &str, body: &str, color: &str) -> Result<i64> {
+    let title = util::check_text(title, "Der Titel", 200)?;
+    // Loose notes fan out a little, so a new one does not cover the last.
+    let n: i64 = ctx.tx.query_row("SELECT COUNT(*) FROM notes WHERE board_id = ?1", [board], |r| r.get(0))?;
+    let offset = (n % 8) as f64 * 28.0;
+    let now = util::now();
+    ctx.tx.execute(
+        "INSERT INTO notes (board_id, title, body, color, x, y, pos, created_at, updated_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?8)",
+        params![board, title, body, color, 40.0 + offset, 40.0 + offset, place(ctx, board, None, None, 0)?, now],
+    )?;
+    let id = ctx.tx.last_insert_rowid();
+    ctx.created("notes", id);
+    Ok(id)
+}
+
+fn check_body(body: &str) -> Result<()> {
+    if body.len() > MAX_BODY {
+        return Err(CoreError::Invalid("Der Text ist zu lang.".into()));
+    }
+    Ok(())
+}
+
+fn check_color(color: &str) -> Result<()> {
+    if COLORS.contains(&color) {
+        Ok(())
+    } else {
+        Err(CoreError::Invalid(format!("Als Farbe gibt es {}.", COLORS.join(", "))))
+    }
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CreateArgs {
+    pub board: String,
+    pub title: String,
+    /// Markdown
+    pub body: Option<String>,
+    pub color: Option<String>,
+    pub column: Option<String>,
+    pub x: Option<f64>,
+    pub y: Option<f64>,
+    /// JJJJ-MM-TT
+    pub due: Option<String>,
+}
+
+pub fn create(ctx: &Ctx, a: CreateArgs) -> Result<Value> {
+    let board = boards::find(ctx, &a.board)?;
+    ctx.need(&board, Role::Edit)?;
+    let body = a.body.unwrap_or_default();
+    check_body(&body)?;
+    let color = a.color.unwrap_or_else(|| "yellow".into());
+    check_color(&color)?;
+    let id = insert(ctx, &board, &a.title, &body, &color)?;
+    if let Some(due) = a.due.as_deref().filter(|d| !d.is_empty()) {
+        ctx.tx.execute("UPDATE notes SET due = ?2 WHERE id = ?1", params![id, util::check_date(due)?])?;
+    }
+    if let Some(column) = &a.column {
+        to_column(ctx, &board, id, column, None)?;
+    } else if let (Some(x), Some(y)) = (a.x, a.y) {
+        ctx.tx.execute("UPDATE notes SET x = ?2, y = ?3 WHERE id = ?1", params![id, util::check_coord(x)?, util::check_coord(y)?])?;
+    }
+    ctx.change(&board, Some(id), format!("Zettel „{}“ angelegt", a.title.trim()));
+    Ok(json!({"id": id, "board_id": board}))
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct UpdateArgs {
+    /// Nummer des Zettels
+    pub note: i64,
+    pub title: Option<String>,
+    /// Markdown
+    pub body: Option<String>,
+    pub color: Option<String>,
+    /// JJJJ-MM-TT, leer nimmt das Datum weg
+    pub due: Option<String>,
+}
+
+pub fn update(ctx: &Ctx, a: UpdateArgs) -> Result<Value> {
+    let board = board_of(ctx, a.note, Role::Edit)?;
+    ctx.touch("notes", a.note)?;
+    let mut parts = Vec::new();
+    if let Some(t) = &a.title {
+        ctx.tx.execute("UPDATE notes SET title = ?2 WHERE id = ?1", params![a.note, util::check_text(t, "Der Titel", 200)?])?;
+        parts.push("Titel");
+    }
+    if let Some(b) = &a.body {
+        check_body(b)?;
+        ctx.tx.execute("UPDATE notes SET body = ?2 WHERE id = ?1", params![a.note, b])?;
+        parts.push("Text");
+    }
+    if let Some(c) = &a.color {
+        check_color(c)?;
+        ctx.tx.execute("UPDATE notes SET color = ?2 WHERE id = ?1", params![a.note, c])?;
+        parts.push("Farbe");
+    }
+    if let Some(d) = &a.due {
+        let due = if d.trim().is_empty() { None } else { Some(util::check_date(d)?) };
+        ctx.tx.execute("UPDATE notes SET due = ?2 WHERE id = ?1", params![a.note, due])?;
+        parts.push("Fälligkeit");
+    }
+    if !parts.is_empty() {
+        ctx.tx.execute("UPDATE notes SET updated_at = ?2 WHERE id = ?1", params![a.note, util::now()])?;
+        ctx.change(&board, Some(a.note), format!("„{}“ geändert: {}", title_of(ctx, a.note)?, parts.join(", ")));
+    }
+    Ok(json!({"ok": true}))
+}
+
+/// Puts a note into a column. On a board with a column for finished notes
+/// the place decides whether the note is done.
+fn to_column(ctx: &Ctx, board: &str, note: i64, column: &str, before: Option<i64>) -> Result<String> {
+    if boards::arrangement(ctx.tx, board)? == "free" {
+        return Err(CoreError::Invalid("Dieses Board hat keine Spalten.".into()));
+    }
+    let (id, title, marks_done) = find_column(ctx, board, column)?;
+    let old: Option<String> = ctx.tx.query_row("SELECT column_id FROM notes WHERE id = ?1", [note], |r| r.get(0))?;
+    let pos = place(ctx, board, Some(&id), before, note)?;
+    if boards::done_column(ctx.tx, board)?.is_some() {
+        // Inside its column a note only changes the order.
+        let remember = if marks_done && old.as_deref() != Some(id.as_str()) { Some(old.unwrap_or_default()) } else { None };
+        ctx.tx.execute(
+            "UPDATE notes SET column_id = ?2, pos = ?3, done = ?4, prev_column = CASE WHEN column_id IS ?2 THEN prev_column ELSE ?5 END WHERE id = ?1",
+            params![note, id, pos, marks_done, remember],
+        )?;
+    } else {
+        ctx.tx.execute("UPDATE notes SET column_id = ?2, pos = ?3 WHERE id = ?1", params![note, id, pos])?;
+    }
+    Ok(title)
+}
+
+fn to_surface(ctx: &Ctx, board: &str, note: i64, x: Option<f64>, y: Option<f64>) -> Result<()> {
+    let done = boards::done_column(ctx.tx, board)?;
+    let free = boards::arrangement(ctx.tx, board)? == "free";
+    let old: Option<String> = ctx.tx.query_row("SELECT column_id FROM notes WHERE id = ?1", [note], |r| r.get(0))?;
+    let left_done = !free && old.is_some() && old == done;
+    let pos = place(ctx, board, None, None, note)?;
+    ctx.tx.execute(
+        "UPDATE notes SET column_id = NULL, prev_column = NULL, pos = ?2, x = COALESCE(?3, x), y = COALESCE(?4, y),
+         done = CASE WHEN ?5 THEN 0 ELSE done END WHERE id = ?1",
+        params![note, pos, x.map(util::check_coord).transpose()?, y.map(util::check_coord).transpose()?, left_done],
+    )?;
+    Ok(())
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct MoveArgs {
+    /// Nummer des Zettels
+    pub note: i64,
+    /// Id oder Titel der Spalte
+    pub column: Option<String>,
+    /// Nummer des Zettels, vor dem er liegen soll
+    pub before: Option<i64>,
+    pub x: Option<f64>,
+    pub y: Option<f64>,
+    /// Anderes Board (Id oder Titel)
+    pub board: Option<String>,
+}
+
+pub fn mv(ctx: &Ctx, a: MoveArgs) -> Result<Value> {
+    let source = board_of(ctx, a.note, Role::Edit)?;
+    ctx.touch("notes", a.note)?;
+    let title = title_of(ctx, a.note)?;
+    let mut board = source.clone();
+    if let Some(other) = &a.board {
+        let target = boards::find(ctx, other)?;
+        ctx.need(&target, Role::Edit)?;
+        if target != source {
+            let child: Option<String> = ctx.tx.query_row("SELECT child_board_id FROM notes WHERE id = ?1", [a.note], |r| r.get(0))?;
+            if child.as_deref() == Some(target.as_str()) {
+                return Err(CoreError::Invalid("Ein Zettel kann nicht auf dem Board liegen, auf das er zeigt.".into()));
+            }
+            ctx.tx.execute("UPDATE notes SET board_id = ?2, column_id = NULL, prev_column = NULL WHERE id = ?1", params![a.note, target])?;
+            ctx.tx.execute("UPDATE boards SET version = version + 1 WHERE id = ?1", [&target])?;
+            board = target;
+        }
+    }
+    let summary = if let Some(column) = &a.column {
+        let name = to_column(ctx, &board, a.note, column, a.before)?;
+        format!("„{title}“ nach „{name}“ verschoben")
+    } else if a.x.is_some() || a.y.is_some() || board != source {
+        to_surface(ctx, &board, a.note, a.x, a.y)?;
+        if board != source {
+            // A finished note stays visible in the right column over there.
+            let is_done: bool = ctx.tx.query_row("SELECT done FROM notes WHERE id = ?1", [a.note], |r| r.get(0))?;
+            if let Some(done) = boards::done_column(ctx.tx, &board)?.filter(|_| is_done) {
+                follow_done(ctx, a.note, true, &done)?;
+            }
+        }
+        format!("„{title}“ verschoben")
+    } else {
+        return Err(CoreError::Invalid("Nenne column, x und y oder board.".into()));
+    };
+    ctx.tx.execute("UPDATE notes SET updated_at = ?2 WHERE id = ?1", params![a.note, util::now()])?;
+    let summary = if board == source {
+        summary
+    } else {
+        let name: String = ctx.tx.query_row("SELECT title FROM boards WHERE id = ?1", [&board], |r| r.get(0))?;
+        format!("{summary}, auf Board „{name}“")
+    };
+    ctx.change(&source, Some(a.note), summary);
+    view(ctx, a.note)
+}
+
+fn yes() -> bool {
+    true
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DoneArgs {
+    /// Nummer des Zettels
+    pub note: i64,
+    #[serde(default = "yes")]
+    pub done: bool,
+}
+
+pub fn done(ctx: &Ctx, a: DoneArgs) -> Result<Value> {
+    let board = board_of(ctx, a.note, Role::Edit)?;
+    let was: bool = ctx.tx.query_row("SELECT done FROM notes WHERE id = ?1", [a.note], |r| r.get(0))?;
+    if was != a.done {
+        ctx.touch("notes", a.note)?;
+        ctx.tx.execute("UPDATE notes SET done = ?2, updated_at = ?3 WHERE id = ?1", params![a.note, a.done, util::now()])?;
+        if boards::arrangement(ctx.tx, &board)? != "free"
+            && let Some(column) = boards::done_column(ctx.tx, &board)? {
+                follow_done(ctx, a.note, a.done, &column)?;
+            }
+        let title = title_of(ctx, a.note)?;
+        ctx.change(&board, Some(a.note), if a.done { format!("„{title}“ erledigt") } else { format!("„{title}“ wieder geöffnet") });
+    }
+    view(ctx, a.note)
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ToBoardArgs {
+    /// Nummer des Zettels
+    pub note: i64,
+    pub arrangement: Option<Arrangement>,
+    pub columns: Option<Vec<String>>,
+}
+
+pub fn to_board(ctx: &Ctx, a: ToBoardArgs) -> Result<Value> {
+    let parent = board_of(ctx, a.note, Role::Edit)?;
+    let child: Option<String> = ctx.tx.query_row("SELECT child_board_id FROM notes WHERE id = ?1", [a.note], |r| r.get(0))?;
+    if child.is_some() {
+        return Err(CoreError::Conflict("Dieser Zettel zeigt schon auf ein Board.".into()));
+    }
+    let title: String = title_of(ctx, a.note)?.chars().take(120).collect();
+    let arrangement = a.arrangement.unwrap_or(Arrangement::Mixed);
+    let columns = boards::default_columns(a.columns, arrangement)?;
+    let (id, ids) = boards::insert(ctx.tx, ctx.who, &title, arrangement.as_str(), &columns)?;
+    ctx.created("boards", id.clone());
+    for c in ids {
+        ctx.created("columns", c);
+    }
+    boards::copy_members(ctx, &parent, &id)?;
+    ctx.touch("notes", a.note)?;
+    ctx.tx.execute("UPDATE notes SET child_board_id = ?2, updated_at = ?3 WHERE id = ?1", params![a.note, id, util::now()])?;
+    ctx.change(&parent, Some(a.note), format!("Aus „{title}“ ein Board gemacht"));
+    Ok(json!({"id": id, "note": a.note}))
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct LinkArgs {
+    /// Nummer des Zettels
+    pub note: i64,
+    /// Board (Id oder Titel); ohne Angabe wird der Verweis gelöst
+    pub board: Option<String>,
+}
+
+pub fn link_board(ctx: &Ctx, a: LinkArgs) -> Result<Value> {
+    let parent = board_of(ctx, a.note, Role::Edit)?;
+    let target = a.board.as_deref().map(|b| boards::find(ctx, b)).transpose()?;
+    if target.as_deref() == Some(parent.as_str()) {
+        return Err(CoreError::Invalid("Ein Zettel kann nicht auf sein eigenes Board zeigen.".into()));
+    }
+    ctx.touch("notes", a.note)?;
+    ctx.tx.execute("UPDATE notes SET child_board_id = ?2, updated_at = ?3 WHERE id = ?1", params![a.note, target, util::now()])?;
+    let title = title_of(ctx, a.note)?;
+    ctx.change(&parent, Some(a.note), if target.is_some() { format!("„{title}“ mit einem Board verknüpft") } else { format!("Verweis von „{title}“ gelöst") });
+    view(ctx, a.note)
+}
+
+pub fn delete(ctx: &Ctx, a: NoteArgs) -> Result<Value> {
+    let board = board_of(ctx, a.note, Role::Edit)?;
+    ctx.touch("notes", a.note)?;
+    ctx.tx.execute("UPDATE notes SET deleted_at = ?2 WHERE id = ?1", params![a.note, util::now()])?;
+    ctx.change(&board, Some(a.note), format!("„{}“ gelöscht", title_of(ctx, a.note)?));
+    Ok(json!({"ok": true, "board_id": board}))
+}
+
+// ---- images
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ImageArgs {
+    /// Nummer des Zettels
+    pub note: i64,
+    /// Beschreibung oder Dateiname
+    pub name: String,
+    pub content_base64: String,
+}
+
+/// The type comes from the content, never from the caller.
+fn image_type(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        Some("image/png")
+    } else if bytes.starts_with(b"\xff\xd8\xff") {
+        Some("image/jpeg")
+    } else if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
+        Some("image/gif")
+    } else if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") {
+        Some("image/webp")
+    } else {
+        None
+    }
+}
+
+pub fn image_add(ctx: &Ctx, a: ImageArgs) -> Result<Value> {
+    let board = board_of(ctx, a.note, Role::Edit)?;
+    if a.content_base64.len() > MAX_IMAGE / 3 * 4 + 4 {
+        return Err(CoreError::Invalid("Das Bild ist größer als 8 MB.".into()));
+    }
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(a.content_base64.trim())
+        .map_err(|_| CoreError::Invalid("Der Inhalt ist kein gültiges Base64.".into()))?;
+    let mime = image_type(&bytes).ok_or_else(|| CoreError::Invalid("Das Bild muss PNG, JPEG, GIF oder WebP sein.".into()))?;
+    let name: String = util::check_text(&a.name, "Der Name", 200)?.chars().filter(|c| !"[]()<>\n\r".contains(*c)).collect();
+    let id = util::new_id();
+    ctx.touch("notes", a.note)?;
+    ctx.tx.execute(
+        "INSERT INTO images (id, note_id, name, mime, bytes, created_at) VALUES (?1,?2,?3,?4,?5,?6)",
+        params![id, a.note, name, mime, bytes, util::now()],
+    )?;
+    ctx.tx.execute(
+        "UPDATE notes SET body = TRIM(body || char(10,10) || ?2, char(10)), updated_at = ?3 WHERE id = ?1",
+        params![a.note, format!("![{name}](/bilder/{id})"), util::now()],
+    )?;
+    ctx.change(&board, Some(a.note), format!("Bild an „{}“ gehängt", title_of(ctx, a.note)?));
+    Ok(json!({"id": id, "url": format!("/bilder/{id}")}))
+}
+
+pub(crate) fn image(ctx: &Ctx, id: &str) -> Result<(String, Vec<u8>)> {
+    let missing = || CoreError::NotFound("Dieses Bild gibt es nicht.".into());
+    let row: Option<(i64, String, Vec<u8>)> =
+        ctx.tx.query_row("SELECT note_id, mime, bytes FROM images WHERE id = ?1", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).optional()?;
+    let (note, mime, bytes) = row.ok_or_else(missing)?;
+    board_of(ctx, note, Role::Read).map_err(|_| missing())?;
+    Ok((mime, bytes))
+}
+
+// ---- search
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SearchArgs {
+    pub query: String,
+}
+
+pub fn search(ctx: &Ctx, a: SearchArgs) -> Result<Value> {
+    let q = util::check_text(&a.query, "Der Suchtext", 200)?;
+    let like = format!("%{}%", q.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_"));
+    let mut stmt = ctx.tx.prepare(
+        "SELECT n.id, n.title, n.done, b.id, b.title FROM notes n JOIN boards b ON b.id = n.board_id AND b.deleted_at IS NULL
+         JOIN members m ON m.board_id = b.id AND m.account_id = ?1
+         WHERE n.deleted_at IS NULL AND (n.title LIKE ?2 ESCAPE '\\' OR n.body LIKE ?2 ESCAPE '\\')
+         ORDER BY n.done, n.title LIKE ?2 ESCAPE '\\' DESC, n.updated_at DESC LIMIT 30",
+    )?;
+    let notes: Vec<Value> = stmt
+        .query_map(params![ctx.who.id, like], |r| {
+            Ok(json!({"id": r.get::<_, i64>(0)?, "title": r.get::<_, String>(1)?, "done": r.get::<_, bool>(2)?,
+                      "board_id": r.get::<_, String>(3)?, "board": r.get::<_, String>(4)?}))
+        })?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut stmt = ctx.tx.prepare(
+        "SELECT b.id, b.title FROM boards b JOIN members m ON m.board_id = b.id AND m.account_id = ?1
+         WHERE b.deleted_at IS NULL AND b.title LIKE ?2 ESCAPE '\\' ORDER BY b.title LIMIT 10",
+    )?;
+    let boards: Vec<Value> = stmt
+        .query_map(params![ctx.who.id, like], |r| Ok(json!({"id": r.get::<_, String>(0)?, "title": r.get::<_, String>(1)?})))?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(json!({"boards": boards, "notes": notes}))
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DueArgs {
+    /// JJJJ-MM-TT
+    pub until: Option<String>,
+}
+
+pub fn due_list(ctx: &Ctx, a: DueArgs) -> Result<Value> {
+    let until = match &a.until {
+        Some(d) => util::check_date(d)?,
+        None => util::now().chars().take(10).collect(),
+    };
+    let mut stmt = ctx.tx.prepare(
+        "SELECT n.id, n.title, n.due, b.id, b.title FROM notes n JOIN boards b ON b.id = n.board_id AND b.deleted_at IS NULL
+         JOIN members m ON m.board_id = b.id AND m.account_id = ?1
+         WHERE n.deleted_at IS NULL AND NOT n.done AND n.due <= ?2 ORDER BY n.due, n.id",
+    )?;
+    let notes: Vec<Value> = stmt
+        .query_map(params![ctx.who.id, until], |r| {
+            Ok(json!({"id": r.get::<_, i64>(0)?, "title": r.get::<_, String>(1)?, "due": r.get::<_, String>(2)?,
+                      "board_id": r.get::<_, String>(3)?, "board": r.get::<_, String>(4)?}))
+        })?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(json!({"until": until, "notes": notes}))
+}

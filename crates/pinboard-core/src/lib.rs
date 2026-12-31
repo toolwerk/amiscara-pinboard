@@ -1,0 +1,100 @@
+//! Core of Amiscara Pinboard: data, rules and rights.
+//!
+//! Web, REST, command line and MCP are thin adapters. They all call
+//! [`Core::execute`] with an entry of [`ops::OPS`]; there is no second way
+//! to change a board. That is why everything the mouse can do is possible
+//! on the command line and over MCP as well.
+
+pub mod auth;
+pub mod ctx;
+pub mod error;
+pub mod ops;
+pub mod util;
+
+use std::collections::HashMap;
+use std::path::Path;
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+use rusqlite::Connection;
+use serde_json::Value;
+
+pub use auth::{Channel, Principal};
+use ctx::Ctx;
+use error::{CoreError, Result};
+use ops::OpSpec;
+
+const SCHEMA_VERSION: i64 = 1;
+
+pub struct Core {
+    conn: Mutex<Connection>,
+    failures: Mutex<HashMap<String, (u32, i64)>>,
+}
+
+impl Core {
+    /// Opens the database file and brings the schema up to date.
+    pub fn open(path: &Path) -> Result<Self> {
+        Self::with(Connection::open(path)?)
+    }
+
+    /// A database in memory, for tests.
+    pub fn in_memory() -> Result<Self> {
+        Self::with(Connection::open_in_memory()?)
+    }
+
+    fn with(mut conn: Connection) -> Result<Self> {
+        conn.busy_timeout(std::time::Duration::from_secs(5))?;
+        conn.pragma_update(None, "journal_mode", "WAL")?;
+        conn.pragma_update(None, "foreign_keys", "ON")?;
+        let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+        if version > SCHEMA_VERSION {
+            return Err(CoreError::Internal(format!(
+                "database has schema {version}, this version knows {SCHEMA_VERSION}"
+            )));
+        }
+        if version < 1 {
+            let tx = conn.transaction()?;
+            tx.execute_batch(include_str!("schema.sql"))?;
+            tx.pragma_update(None, "user_version", 1)?;
+            tx.commit()?;
+        }
+        Ok(Self {
+            conn: Mutex::new(conn),
+            failures: Mutex::default(),
+        })
+    }
+
+    pub(crate) fn db(&self) -> MutexGuard<'_, Connection> {
+        self.conn.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Answers when the database can be read.
+    pub fn health(&self) -> Result<()> {
+        self.db().query_row("SELECT 1", [], |_| Ok(()))?;
+        Ok(())
+    }
+
+    /// Runs one operation in one transaction and writes the history.
+    pub fn execute(&self, who: &Principal, name: &str, args: Value) -> Result<Value> {
+        let spec: &OpSpec = ops::find(name)
+            .filter(|s| who.channel != Channel::Mcp || !s.secret)
+            .ok_or_else(|| CoreError::NotFound(format!("Den Vorgang „{name}“ gibt es nicht.")))?;
+        let mut conn = self.db();
+        let tx = conn.transaction()?;
+        let out = {
+            let ctx = Ctx::new(&tx, who, spec.name);
+            let out = (spec.run)(&ctx, args)?;
+            ctx.write_change()?;
+            out
+        };
+        tx.commit()?;
+        Ok(out)
+    }
+
+    /// An image, for accounts that may read its board.
+    pub fn image(&self, who: &Principal, id: &str) -> Result<(String, Vec<u8>)> {
+        let mut conn = self.db();
+        let tx = conn.transaction()?;
+        let ctx = Ctx::new(&tx, who, "image");
+        ops::notes::image(&ctx, id)
+    }
+}

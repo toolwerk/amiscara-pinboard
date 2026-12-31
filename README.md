@@ -1,0 +1,89 @@
+# Amiscara Pinboard
+
+Kanban-Board und Notizzettel auf einer großen Tafel. Zettel hängen frei oder stecken in Spalten, und jeder Zettel kann selbst wieder ein Board sein. Läuft als ein Docker-Container auf dem eigenen Server. Alles, was mit der Maus geht, geht auch per Command Line und MCP.
+
+![Board mit drei Spalten und freien Zetteln](docs/bilder/board-hell.png)
+
+**Stand:** Version 0.1.0, erster lauffähiger Container. Was noch kommt, steht im [Umsetzungsplan](docs/umsetzungsplan.md).
+
+## Was es kann
+
+- Zettel mit Markdown, Checklisten, Bildern, Farbe und Fälligkeitsdatum
+- Anordnung pro Board: gemischt, nur Spalten oder nur frei
+- Zettel in ein Board verwandeln; der Zettel zeigt dann „n von y erledigt“
+- Erledigt-Haken an jedem Zettel. Gibt es eine Spalte für Erledigtes, wandert er dorthin
+- Mehrere Personen, Rechte pro Board: Lesen, Bearbeiten, Verwalten
+- Eigene Zugänge für KI und Skripte, mit Token und eigenen Rechten
+- Verlauf mit Rückgängig für jede Änderung, egal woher sie kam
+- Hell und dunkel, Akzentfarbe, Untergrund und Muster wählbar
+
+## Einrichten
+
+Es gibt noch kein fertiges Image zum Herunterladen, der Container wird selbst gebaut:
+
+```sh
+git clone https://github.com/toolwerk/amiscara-pinboard
+cd amiscara-pinboard
+scripts/toolwerk-dist.sh     # holt die Oberflächen-Bausteine, braucht Zugriff auf toolwerk/toolwerk-ui
+cp .env.example .env         # Adresse und Port anpassen
+docker compose up -d --build
+```
+
+Danach `http://localhost:8080` öffnen und das erste Konto anlegen. Das am besten sofort erledigen: Bis dahin kann es jeder tun, der die Adresse erreicht.
+
+Hinter einem Reverse Proxy mit HTTPS `PINBOARD_PUBLIC_URL` auf die öffentliche Adresse setzen.
+
+| Variable | Bedeutung | Vorgabe im Container |
+|---|---|---|
+| `PINBOARD_PUBLIC_URL` | Öffentliche Adresse | leer |
+| `PINBOARD_LISTEN` | Adresse und Port im Container | `0.0.0.0:8080` |
+| `PINBOARD_DATA` | Ordner für die Daten | `/data` |
+| `PINBOARD_LOG`, `PINBOARD_LOG_FORMAT` | Ausführlichkeit, `text` oder `json` | `info`, `text` |
+
+**Sicherung:** Alle Daten liegen im Volume unter `/data`. Container anhalten, Volume kopieren, wieder starten.
+
+**Passwort vergessen:** `docker compose exec -T pinboard pinboard reset-password name@example.org`, das neue Passwort kommt über die Standardeingabe.
+
+## Command Line
+
+Das Programm im Container ist zugleich die Command Line. Ein Token gibt es unter Einstellungen, Zugänge.
+
+```sh
+export PINBOARD_URL=https://pinboard.example.org PINBOARD_TOKEN=pin_…
+pinboard boards
+pinboard add "Lampe tauschen" --board Dorfkino --due 2027-01-08
+pinboard move 48 --column "In Arbeit"
+pinboard done 48
+pinboard undo Dorfkino
+```
+
+`pinboard ops` listet alle Vorgänge, `pinboard call` ruft jeden davon mit JSON auf.
+
+## MCP
+
+Für eine KI unter Einstellungen, Zugänge einen Dienst mit Token anlegen und ihn auf den gewünschten Boards freigeben. Dann zum Beispiel:
+
+```sh
+claude mcp add --transport http pinboard https://pinboard.example.org/mcp --header "Authorization: Bearer pin_…"
+```
+
+Konten, Token und Passwörter lassen sich über MCP bewusst nicht anlegen oder ändern.
+
+## Entwickeln
+
+```sh
+scripts/toolwerk-dist.sh
+cargo test
+cargo run -p pinboard-app -- serve
+```
+
+Ohne Zugriff auf Toolwerk UI laufen die Tests mit `PINBOARD_WITHOUT_TOOLWERK=1`. Die Oberfläche hat dann kein Aussehen.
+
+- [Konzept](docs/konzept.md)
+- [Architektur](docs/architektur.md)
+- [Umsetzungsplan](docs/umsetzungsplan.md)
+- [Mockups](docs/mockups/README.md)
+
+## Lizenz
+
+[AGPL-3.0](LICENSE)

@@ -1,0 +1,210 @@
+//! One operation in progress: the caller, the transaction and the rows it
+//! changes. Every handler calls [`Ctx::touch`] before it writes a row, so
+//! history and undo work the same for all operations.
+
+use std::cell::RefCell;
+
+use rusqlite::types::{Value as Sql, ValueRef};
+use rusqlite::{OptionalExtension, Transaction, params, params_from_iter};
+use serde_json::{Map, Value, json};
+
+use crate::auth::Principal;
+use crate::error::{CoreError, Result};
+use crate::util;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Role {
+    Read,
+    Edit,
+    Manage,
+}
+
+impl Role {
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "read" => Some(Self::Read),
+            "edit" => Some(Self::Edit),
+            "manage" => Some(Self::Manage),
+            _ => None,
+        }
+    }
+}
+
+struct Touch {
+    table: &'static str,
+    id: Sql,
+    before: Option<Value>,
+}
+
+struct Change {
+    board: String,
+    note: Option<i64>,
+    summary: String,
+    undoable: bool,
+}
+
+pub struct Ctx<'a> {
+    pub tx: &'a Transaction<'a>,
+    pub who: &'a Principal,
+    op: &'static str,
+    touched: RefCell<Vec<Touch>>,
+    change: RefCell<Option<Change>>,
+}
+
+/// Counters that must not stop or be part of an undo.
+const NOT_COMPARED: [&str; 2] = ["version", "updated_at"];
+
+impl<'a> Ctx<'a> {
+    pub fn new(tx: &'a Transaction<'a>, who: &'a Principal, op: &'static str) -> Self {
+        Self { tx, who, op, touched: RefCell::default(), change: RefCell::default() }
+    }
+
+    /// The role on a board that exists; without one the board is unknown.
+    pub fn role(&self, board: &str) -> Result<Role> {
+        let role: Option<String> = self
+            .tx
+            .query_row(
+                "SELECT m.role FROM members m JOIN boards b ON b.id = m.board_id
+                 WHERE m.board_id = ?1 AND m.account_id = ?2 AND b.deleted_at IS NULL",
+                params![board, self.who.id],
+                |r| r.get(0),
+            )
+            .optional()?;
+        role.as_deref()
+            .and_then(Role::parse)
+            .ok_or_else(|| CoreError::NotFound("Dieses Board gibt es nicht.".into()))
+    }
+
+    pub fn need(&self, board: &str, role: Role) -> Result<()> {
+        if self.role(board)? >= role { Ok(()) } else { Err(CoreError::Forbidden) }
+    }
+
+    fn row(&self, table: &str, id: &Sql) -> Result<Option<Value>> {
+        // The table names are constants of this crate.
+        let mut stmt = self.tx.prepare(&format!("SELECT * FROM {table} WHERE id = ?1"))?;
+        let names: Vec<String> = stmt.column_names().map(str::to_owned).collect();
+        Ok(stmt
+            .query_row([id], |r| {
+                let mut map = Map::new();
+                for (i, name) in names.iter().enumerate() {
+                    let value = match r.get_ref(i)? {
+                        ValueRef::Null => Value::Null,
+                        ValueRef::Integer(n) => json!(n),
+                        ValueRef::Real(f) => json!(f),
+                        ValueRef::Text(t) => json!(String::from_utf8_lossy(t)),
+                        ValueRef::Blob(_) => Value::Null,
+                    };
+                    map.insert(name.clone(), value);
+                }
+                Ok(Value::Object(map))
+            })
+            .optional()?)
+    }
+
+    /// Remembers a row as it is now. Call before every write.
+    pub fn touch(&self, table: &'static str, id: impl Into<Sql>) -> Result<()> {
+        let id = id.into();
+        let known = self.touched.borrow().iter().any(|t| t.table == table && t.id == id);
+        if !known {
+            let before = self.row(table, &id)?;
+            self.touched.borrow_mut().push(Touch { table, id, before });
+        }
+        Ok(())
+    }
+
+    /// A row that this operation has just created.
+    pub fn created(&self, table: &'static str, id: impl Into<Sql>) {
+        self.touched.borrow_mut().push(Touch { table, id: id.into(), before: None });
+    }
+
+    /// The line in the history.
+    pub fn change(&self, board: &str, note: Option<i64>, summary: impl Into<String>) {
+        self.set(board, note, summary.into(), true);
+    }
+
+    /// A change that cannot be taken back with undo (rights, undo itself).
+    pub fn change_final(&self, board: &str, note: Option<i64>, summary: impl Into<String>) {
+        self.set(board, note, summary.into(), false);
+    }
+
+    fn set(&self, board: &str, note: Option<i64>, summary: String, undoable: bool) {
+        *self.change.borrow_mut() = Some(Change { board: board.to_owned(), note, summary, undoable });
+    }
+
+    pub(crate) fn write_change(&self) -> Result<()> {
+        let Some(change) = self.change.borrow_mut().take() else { return Ok(()) };
+        let mut rows = Vec::new();
+        for t in self.touched.borrow().iter() {
+            let id = match &t.id {
+                Sql::Integer(n) => json!(n),
+                Sql::Text(s) => json!(s),
+                _ => Value::Null,
+            };
+            rows.push(json!({"table": t.table, "id": id, "before": t.before, "after": self.row(t.table, &t.id)?}));
+        }
+        self.tx.execute(
+            "INSERT INTO changes (board_id, note_id, account_id, channel, op, summary, rows, undoable, created_at)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)",
+            params![change.board, change.note, self.who.id, self.who.channel.as_str(), self.op, change.summary,
+                    Value::Array(rows).to_string(), change.undoable, util::now()],
+        )?;
+        // The board and the boards that show its progress on a note.
+        self.tx.execute(
+            "UPDATE boards SET version = version + 1 WHERE id = ?1
+             OR id IN (SELECT board_id FROM notes WHERE child_board_id = ?1 AND deleted_at IS NULL)",
+            [&change.board],
+        )?;
+        Ok(())
+    }
+
+    /// Puts the rows of a change back. Refuses when one of them has changed
+    /// since, so nobody loses newer work.
+    pub fn restore(&self, rows: &Value) -> Result<()> {
+        let empty = Vec::new();
+        let rows = rows.as_array().unwrap_or(&empty);
+        let same = |a: &Value, b: &Value| -> bool {
+            let (Some(a), Some(b)) = (a.as_object(), b.as_object()) else { return a == b };
+            a.iter().filter(|(k, _)| !NOT_COMPARED.contains(&k.as_str())).all(|(k, v)| b.get(k) == Some(v))
+        };
+        let parsed: Vec<(&'static str, Sql, &Value)> = rows
+            .iter()
+            .filter_map(|r| {
+                let table = ["boards", "columns", "notes"].into_iter().find(|t| r["table"] == *t)?;
+                let id = match &r["id"] {
+                    Value::Number(n) => Sql::Integer(n.as_i64()?),
+                    Value::String(s) => Sql::Text(s.clone()),
+                    _ => return None,
+                };
+                Some((table, id, r))
+            })
+            .collect();
+        for (table, id, r) in &parsed {
+            if !same(&r["after"], &self.row(table, id)?.unwrap_or(Value::Null)) {
+                return Err(CoreError::Conflict(
+                    "Das lässt sich nicht mehr zurücknehmen, weil es danach noch einmal geändert wurde.".into(),
+                ));
+            }
+        }
+        for (table, id, r) in parsed {
+            self.touch(table, id.clone())?;
+            let Some(before) = r["before"].as_object() else {
+                self.tx.execute(&format!("UPDATE {table} SET deleted_at = ?2 WHERE id = ?1"), params![id, util::now()])?;
+                continue;
+            };
+            let fields: Vec<(&String, &Value)> =
+                before.iter().filter(|(k, _)| *k != "id" && !NOT_COMPARED.contains(&k.as_str())).collect();
+            // Names come from the schema: they were read from the table itself.
+            let sets: Vec<String> = fields.iter().enumerate().map(|(i, (k, _))| format!("{k} = ?{}", i + 2)).collect();
+            let mut values = vec![id];
+            for (_, v) in fields {
+                values.push(match v {
+                    Value::Number(n) => n.as_i64().map(Sql::Integer).or(n.as_f64().map(Sql::Real)).unwrap_or(Sql::Null),
+                    Value::String(s) => Sql::Text(s.clone()),
+                    _ => Sql::Null,
+                });
+            }
+            self.tx.execute(&format!("UPDATE {table} SET {} WHERE id = ?1", sets.join(", ")), params_from_iter(values))?;
+        }
+        Ok(())
+    }
+}

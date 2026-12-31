@@ -1,0 +1,308 @@
+//! Command line: a client of the API, with short commands for everyday use
+//! and `call` for every operation there is.
+
+use std::path::PathBuf;
+
+use base64::Engine as _;
+use clap::{Subcommand, ValueEnum};
+use pinboard_core::ops::OPS;
+use serde_json::{Value, json};
+
+pub struct Client {
+    url: String,
+    token: String,
+}
+
+impl Client {
+    pub fn new(url: &str, token: &str) -> Self {
+        Self { url: url.trim_end_matches('/').to_owned(), token: token.to_owned() }
+    }
+
+    pub fn from_env() -> Result<Self, String> {
+        let token = std::env::var("PINBOARD_TOKEN").map_err(|_| {
+            "PINBOARD_TOKEN fehlt. Ein Token gibt es in der Web-Oberfläche unter Einstellungen, Zugänge.".to_owned()
+        })?;
+        Ok(Self::new(&std::env::var("PINBOARD_URL").unwrap_or_else(|_| "http://127.0.0.1:8080".into()), &token))
+    }
+
+    pub fn call(&self, op: &str, args: &Value) -> Result<Value, String> {
+        let agent: ureq::Agent = ureq::Agent::config_builder().http_status_as_error(false).build().into();
+        let mut response = agent
+            .post(format!("{}/api/v1/{op}", self.url))
+            .header("authorization", format!("Bearer {}", self.token))
+            .header("x-pinboard-client", "cli")
+            .send_json(args)
+            .map_err(|e| format!("{} antwortet nicht: {e}", self.url))?;
+        let ok = response.status().is_success();
+        let body: Value = response.body_mut().read_json().map_err(|_| format!("{} antwortet nicht wie ein Pinboard.", self.url))?;
+        if ok { Ok(body) } else { Err(body["error"]["message"].as_str().unwrap_or("Unbekannter Fehler").to_owned()) }
+    }
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+pub enum Arrangement {
+    Mixed,
+    Columns,
+    Free,
+}
+
+impl Arrangement {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Mixed => "mixed",
+            Self::Columns => "columns",
+            Self::Free => "free",
+        }
+    }
+}
+
+#[derive(Subcommand)]
+pub enum Command {
+    /// Listet die Boards mit Fortschritt
+    Boards,
+    /// Zeigt ein Board
+    Show { board: String },
+    /// Legt ein Board an
+    NewBoard {
+        title: String,
+        /// Auf diesem Board entsteht ein Zettel zum neuen Board
+        #[arg(long)]
+        parent: Option<String>,
+        #[arg(long, value_enum)]
+        arrangement: Option<Arrangement>,
+    },
+    /// Stellt die Anordnung eines Boards um: gemischt, nur Spalten, nur frei
+    Arrange { board: String, #[arg(value_enum)] arrangement: Arrangement },
+    /// Legt einen Zettel an
+    Add {
+        title: String,
+        #[arg(long)]
+        board: String,
+        #[arg(long)]
+        column: Option<String>,
+        /// Text in Markdown
+        #[arg(long)]
+        body: Option<String>,
+        /// JJJJ-MM-TT
+        #[arg(long)]
+        due: Option<String>,
+        /// yellow, blue, green, pink oder white
+        #[arg(long)]
+        color: Option<String>,
+    },
+    /// Zeigt einen Zettel
+    Note { note: i64 },
+    /// Ändert einen Zettel
+    Edit {
+        note: i64,
+        #[arg(long)]
+        title: Option<String>,
+        #[arg(long)]
+        body: Option<String>,
+        /// JJJJ-MM-TT, leer nimmt das Datum weg
+        #[arg(long)]
+        due: Option<String>,
+        #[arg(long)]
+        color: Option<String>,
+    },
+    /// Verschiebt einen Zettel in eine Spalte, frei auf die Tafel oder auf ein anderes Board
+    Move {
+        note: i64,
+        #[arg(long)]
+        column: Option<String>,
+        #[arg(long)]
+        board: Option<String>,
+        #[arg(long, requires = "y")]
+        x: Option<f64>,
+        #[arg(long, requires = "x")]
+        y: Option<f64>,
+    },
+    /// Setzt einen Zettel auf erledigt
+    Done { note: i64 },
+    /// Öffnet einen erledigten Zettel wieder
+    Reopen { note: i64 },
+    /// Macht aus einem Zettel ein Board
+    ToBoard { note: i64 },
+    /// Löscht einen Zettel
+    Delete { note: i64 },
+    /// Hängt ein Bild an einen Zettel
+    Image { note: i64, file: PathBuf },
+    /// Sucht in Zetteln und Boards
+    Search { query: String },
+    /// Listet fällige Zettel
+    Due {
+        /// JJJJ-MM-TT, Vorgabe heute
+        #[arg(long)]
+        until: Option<String>,
+    },
+    /// Zeigt den Verlauf eines Boards
+    History { board: String },
+    /// Nimmt die letzte eigene Änderung zurück oder eine bestimmte aus dem Verlauf
+    Undo { board: String, #[arg(long)] change: Option<i64> },
+    /// Listet alle Vorgänge für `call`
+    Ops,
+    /// Ruft einen beliebigen Vorgang auf, Angaben und Antwort als JSON
+    Call { op: String, #[arg(default_value = "{}")] args: String },
+}
+
+/// Leaves out what was not given: the server treats it as unchanged.
+fn given(mut value: Value) -> Value {
+    if let Some(map) = value.as_object_mut() {
+        map.retain(|_, v| !v.is_null());
+    }
+    value
+}
+
+fn s(v: &Value) -> &str {
+    v.as_str().unwrap_or_default()
+}
+
+fn note_line(n: &Value) -> String {
+    let mut line = format!("  {} {:>4}  {}", if n["done"] == true { "[x]" } else { "[ ]" }, n["id"].to_string(), s(&n["title"]));
+    if let Some(due) = n["due"].as_str() {
+        line += &format!("  fällig {due}");
+    }
+    if n["checklist"].is_object() {
+        line += &format!("  {} von {}", n["checklist"]["done"], n["checklist"]["total"]);
+    }
+    if n["child"]["accessible"] == true {
+        line += &format!("  → Board, {} von {} erledigt", n["child"]["done"], n["child"]["total"]);
+    }
+    line
+}
+
+fn tree(boards: &[Value], parent: Option<&str>, depth: usize, seen: &mut Vec<String>, out: &mut Vec<String>) {
+    for b in boards.iter().filter(|b| b["parent_id"].as_str() == parent) {
+        let id = s(&b["id"]).to_owned();
+        if seen.contains(&id) {
+            continue;
+        }
+        seen.push(id.clone());
+        out.push(format!("{:<40} {} von {} erledigt", format!("{}{}", "  ".repeat(depth), s(&b["title"])), b["done"], b["total"]));
+        tree(boards, Some(&id), depth + 1, seen, out);
+    }
+}
+
+fn show(board: &Value) -> String {
+    let empty = Vec::new();
+    let notes = board["notes"].as_array().unwrap_or(&empty);
+    let mut out = vec![format!("{}, {} von {} erledigt", s(&board["title"]), board["done"], board["total"])];
+    let mut section = |title: &str, rows: Vec<&Value>| {
+        out.push(format!("\n{title} ({})", rows.len()));
+        out.extend(rows.into_iter().map(note_line));
+    };
+    if board["arrangement"] == "free" {
+        section("Tafel", notes.iter().collect());
+    } else {
+        for c in board["columns"].as_array().unwrap_or(&empty) {
+            section(s(&c["title"]), notes.iter().filter(|n| n["column_id"] == c["id"]).collect());
+        }
+        let loose: Vec<&Value> = notes.iter().filter(|n| n["column_id"].is_null()).collect();
+        if !loose.is_empty() {
+            section(if board["arrangement"] == "columns" { "Ohne Spalte" } else { "Frei" }, loose);
+        }
+    }
+    out.join("\n")
+}
+
+fn list(value: &Value, line: impl Fn(&Value) -> String, none: &str) -> String {
+    match value.as_array() {
+        Some(rows) if !rows.is_empty() => rows.iter().map(line).collect::<Vec<_>>().join("\n"),
+        _ => none.to_owned(),
+    }
+}
+
+pub fn run(client: &Client, command: Command) -> Result<String, String> {
+    let call = |op: &str, args: Value| client.call(op, &given(args));
+    Ok(match command {
+        Command::Boards => {
+            let answer = call("board_list", json!({}))?;
+            let boards = answer["boards"].as_array().cloned().unwrap_or_default();
+            let (mut seen, mut out) = (Vec::new(), Vec::new());
+            tree(&boards, None, 0, &mut seen, &mut out);
+            // Boards that only point at each other have no start.
+            for b in &boards {
+                if !seen.iter().any(|id| b["id"] == id.as_str()) {
+                    let id = s(&b["id"]).to_owned();
+                    out.push(format!("{:<40} {} von {} erledigt", s(&b["title"]), b["done"], b["total"]));
+                    seen.push(id.clone());
+                    tree(&boards, Some(&id), 1, &mut seen, &mut out);
+                }
+            }
+            out.join("\n")
+        }
+        Command::Show { board } => show(&call("board_get", json!({"board": board}))?),
+        Command::NewBoard { title, parent, arrangement } => {
+            call("board_create", json!({"title": title, "parent": parent, "arrangement": arrangement.map(Arrangement::as_str)}))?;
+            format!("Board „{title}“ angelegt")
+        }
+        Command::Arrange { board, arrangement } => {
+            call("board_update", json!({"board": board, "arrangement": arrangement.as_str()}))?;
+            "Anordnung geändert".into()
+        }
+        Command::Add { title, board, column, body, due, color } => {
+            let made = call("note_create", json!({"title": title, "board": board, "column": column, "body": body, "due": due, "color": color}))?;
+            format!("Zettel {} angelegt", made["id"])
+        }
+        Command::Note { note } => {
+            let n = call("note_get", json!({"note": note}))?;
+            let changes = list(&n["history"], |c| format!("  {}  {} ({}): {}", s(&c["at"]), s(&c["account"]), s(&c["channel"]), s(&c["summary"])), "");
+            format!("{}\n\n{}\n\nVerlauf\n{changes}", note_line(&n).trim_start(), s(&n["body"]))
+        }
+        Command::Edit { note, title, body, due, color } => {
+            call("note_update", json!({"note": note, "title": title, "body": body, "due": due, "color": color}))?;
+            format!("Zettel {note} geändert")
+        }
+        Command::Move { note, column, board, x, y } => {
+            call("note_move", json!({"note": note, "column": column, "board": board, "x": x, "y": y}))?;
+            format!("Zettel {note} verschoben")
+        }
+        Command::Done { note } => {
+            call("note_done", json!({"note": note}))?;
+            format!("Zettel {note} ist erledigt")
+        }
+        Command::Reopen { note } => {
+            call("note_done", json!({"note": note, "done": false}))?;
+            format!("Zettel {note} ist wieder offen")
+        }
+        Command::ToBoard { note } => {
+            call("note_to_board", json!({"note": note}))?;
+            format!("Zettel {note} ist jetzt ein Board")
+        }
+        Command::Delete { note } => {
+            call("note_delete", json!({"note": note}))?;
+            format!("Zettel {note} gelöscht. Mit undo kommt er zurück.")
+        }
+        Command::Image { note, file } => {
+            let bytes = std::fs::read(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+            let name = file.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            call("image_add", json!({"note": note, "name": name, "content_base64": base64::engine::general_purpose::STANDARD.encode(bytes)}))?;
+            format!("Bild an Zettel {note} gehängt")
+        }
+        Command::Search { query } => {
+            let hits = call("search", json!({"query": query}))?;
+            let boards = list(&hits["boards"], |b| format!("Board  {}", s(&b["title"])), "");
+            let notes = list(&hits["notes"], |n| format!("{}  ({})", note_line(n), s(&n["board"])), "");
+            let text = [boards, notes].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join("\n");
+            if text.is_empty() { "Nichts gefunden".into() } else { text }
+        }
+        Command::Due { until } => {
+            let due = call("due_list", json!({"until": until}))?;
+            list(&due["notes"], |n| format!("{}  {:>4}  {}  ({})", s(&n["due"]), n["id"].to_string(), s(&n["title"]), s(&n["board"])), "Nichts fällig")
+        }
+        Command::History { board } => {
+            let h = call("history", json!({"board": board}))?;
+            list(
+                &h["changes"],
+                |c| format!("{:>5}  {}  {} ({}): {}{}", c["id"].to_string(), s(&c["at"]), s(&c["account"]), s(&c["channel"]), s(&c["summary"]), if c["undone"] == true { "  [zurückgenommen]" } else { "" }),
+                "Noch keine Änderungen",
+            )
+        }
+        Command::Undo { board, change } => format!("Zurückgenommen: {}", s(&call("undo", json!({"board": board, "change": change}))?["undone"])),
+        Command::Ops => OPS.iter().map(|o| format!("{:<18} {}", o.name, o.description)).collect::<Vec<_>>().join("\n"),
+        Command::Call { op, args } => {
+            let args: Value = serde_json::from_str(&args).map_err(|e| format!("Die Angaben sind kein gültiges JSON: {e}"))?;
+            serde_json::to_string_pretty(&client.call(&op, &args)?).unwrap_or_default()
+        }
+    })
+}
