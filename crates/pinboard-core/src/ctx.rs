@@ -81,7 +81,7 @@ impl<'a> Ctx<'a> {
         let role: Option<String> = self
             .tx
             .query_row(
-                "SELECT m.role FROM members m JOIN boards b ON b.id = m.board_id
+                "SELECT m.role FROM access m JOIN boards b ON b.id = m.board_id
                  WHERE m.board_id = ?1 AND m.account_id = ?2 AND b.deleted_at IS NULL",
                 params![board, self.who.id],
                 |r| r.get(0),

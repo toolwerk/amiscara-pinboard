@@ -240,7 +240,9 @@ fn a_linked_board_without_access_shows_no_title() {
     w.run("board_create", json!({"title": "Vertraulich"}));
     let a = w.note("Übersicht", "Verweis", None);
     w.run("note_link_board", json!({"note": a, "board": "Vertraulich"}));
-    let seen = w.core.execute(&anna, "board_get", json!({"board": "Übersicht"})).unwrap();
+    // By title it is her own overview, the other one goes by its id.
+    assert_eq!(w.core.execute(&anna, "board_get", json!({"board": "Übersicht"})).unwrap()["total"], 0);
+    let seen = w.core.execute(&anna, "board_get", json!({"board": w.board("Übersicht")["id"]})).unwrap();
     assert_eq!(seen["notes"][0]["child"], json!({"accessible": false}));
 }
 
@@ -326,7 +328,7 @@ fn icon_and_cover_belong_to_the_note_and_can_be_taken_back() {
 fn outside_sign_in_links_only_confirmed_addresses() {
     let w = world();
     let person = |subject: &str, email: &str, verified, admin| External {
-        issuer: "https://id.example.org".into(), subject: subject.into(), name: "Neu".into(), email: Some(email.into()), email_verified: verified, admin,
+        issuer: "https://id.example.org".into(), subject: subject.into(), name: "Neu".into(), email: Some(email.into()), email_verified: verified, admin, groups: vec![],
     };
     let who = |e: &External| w.core.session(&w.core.login_external(e).unwrap()).unwrap();
     // A foreign address that nobody confirmed does not open an account.
@@ -350,4 +352,87 @@ fn notes_may_lie_left_of_and_above_the_corner() {
     let n = w.note("P", "a", None);
     let moved = w.run("note_move", json!({"note": n, "x": -300, "y": -1e9}));
     assert_eq!((&moved["x"], &moved["y"]), (&json!(-300.0), &json!(-20000.0)));
+}
+
+#[test]
+fn a_group_opens_a_board_as_long_as_somebody_belongs_to_it() {
+    let w = world();
+    let (ada, ben) = (w.person("Ada"), w.person("Ben"));
+    let sees = |who: &Principal, op: &str, args: Value| w.core.execute(who, op, args);
+    // Everybody starts with an own board, seen by nobody else.
+    assert_eq!(sees(&ada, "board_list", json!({})).unwrap()["boards"].as_array().unwrap().len(), 1);
+    w.run("board_create", json!({"title": "P"}));
+    let n = w.note("P", "a", None);
+    w.run("group_create", json!({"name": "Team"}));
+    w.run("group_member_add", json!({"group": "team", "account": "Ada"}));
+    w.run("member_set", json!({"board": "P", "group": "Team", "role": "read"}));
+    assert_eq!(sees(&ada, "board_get", json!({"board": "P"})).unwrap()["role"], "read");
+    assert!(sees(&ben, "board_get", json!({"board": "P"})).is_err());
+    assert_eq!(sees(&ada, "note_done", json!({"note": n})), Err(CoreError::Forbidden));
+    // The highest right counts, whichever way it comes.
+    w.run("member_set", json!({"board": "P", "account": "Ada", "role": "edit"}));
+    assert_eq!(sees(&ada, "board_get", json!({"board": "P"})).unwrap()["role"], "edit");
+    w.run("member_set", json!({"board": "P", "account": "Ada", "role": "read"}));
+    w.run("member_set", json!({"board": "P", "group": "Team", "role": "manage"}));
+    let board = sees(&ada, "board_get", json!({"board": "P"})).unwrap();
+    assert_eq!((&board["role"], board["members"].as_array().unwrap().len()), (&json!("manage"), 2));
+    // A board below it opens for the same group.
+    w.run("note_to_board", json!({"note": n}));
+    assert_eq!(sees(&ada, "board_get", json!({"board": "a"})).unwrap()["role"], "manage");
+    // The group does not replace the person who answers for the board.
+    assert!(matches!(w.core.execute(&w.frank, "member_remove", json!({"board": "P", "account": "Frank"})), Err(CoreError::Conflict(_))));
+    w.run("member_remove", json!({"board": "P", "account": "Ada"}));
+    assert!(sees(&ada, "board_get", json!({"board": "P"})).is_ok());
+    w.run("group_member_remove", json!({"group": "Team", "account": "Ada"}));
+    assert!(sees(&ada, "board_get", json!({"board": "P"})).is_err());
+    // What is left: the own board and the one below, which has rights of its own.
+    assert_eq!(sees(&ada, "board_list", json!({})).unwrap()["boards"].as_array().unwrap().len(), 2);
+    // Only administrators change groups; nobody may take a board by it.
+    for (op, args) in [("group_create", json!({"name": "X"})), ("group_member_add", json!({"group": "Team", "account": "Ada"})), ("group_delete", json!({"group": "Team"})),
+                       ("account_update", json!({"account": "Ada", "is_admin": true})), ("account_password", json!({"account": "Frank", "password": PW})), ("account_enable", json!({"account": "Ada"}))] {
+        assert_eq!(sees(&ada, op, args), Err(CoreError::Forbidden), "{op}");
+    }
+    w.run("group_delete", json!({"group": "Team"}));
+    assert_eq!(w.run("member_list", json!({"board": "P"}))["groups"], json!([]));
+}
+
+#[test]
+fn groups_of_the_service_follow_every_sign_in() {
+    let w = world();
+    let come = |groups: &[&str]| {
+        let e = External { issuer: "https://id.example.org".into(), subject: "1".into(), name: "Neu".into(), email: None, email_verified: false, admin: None,
+            groups: groups.iter().map(|g| (*g).to_owned()).collect() };
+        w.core.session(&w.core.login_external(&e).unwrap()).unwrap()
+    };
+    let who = come(&["/Team", "/Alle/Extern"]);
+    let mine = |who: &Principal| w.core.execute(who, "whoami", json!({})).unwrap()["groups"].clone();
+    assert_eq!(mine(&who), json!(["Alle/Extern", "Team"]));
+    w.run("board_create", json!({"title": "P"}));
+    w.run("member_set", json!({"board": "P", "group": "Team", "role": "edit"}));
+    assert!(w.core.execute(&who, "board_get", json!({"board": "P"})).is_ok());
+    // Not to be ended here, and a local group of that name is another one.
+    assert!(w.core.execute(&w.frank, "group_member_remove", json!({"group": "Team", "account": "Neu"})).is_err());
+    assert!(w.core.execute(&w.frank, "group_rename", json!({"group": "Team", "name": "X"})).is_err());
+    w.run("group_create", json!({"name": "Hier"}));
+    w.run("group_member_add", json!({"group": "Hier", "account": "Neu"}));
+    let who = come(&[]);
+    assert_eq!(mine(&who), json!(["Hier"]));
+    assert!(w.core.execute(&who, "board_get", json!({"board": "P"})).is_err());
+}
+
+#[test]
+fn administrators_look_after_accounts() {
+    let w = world();
+    let ada = w.person("Ada");
+    w.run("account_update", json!({"account": "Ada", "name": "Ada L.", "email": "al@example.org"}));
+    w.run("account_password", json!({"account": "Ada L.", "password": "ein-ganz-neues-passwort"}));
+    assert!(w.core.login("al@example.org", PW).is_err());
+    assert!(w.core.login("al@example.org", "ein-ganz-neues-passwort").is_ok());
+    assert!(w.core.execute(&w.frank, "account_update", json!({"account": "Frank", "is_admin": false})).is_err());
+    w.run("account_disable", json!({"account": "Ada L."}));
+    assert!(w.core.login("al@example.org", "ein-ganz-neues-passwort").is_err());
+    let listed = |who: &Principal| w.core.execute(who, "account_list", json!({})).unwrap()["accounts"].as_array().unwrap().len();
+    assert_eq!((listed(&w.frank), listed(&ada)), (2, 1));
+    w.run("account_enable", json!({"account": "Ada L."}));
+    assert!(w.core.login("al@example.org", "ein-ganz-neues-passwort").is_ok());
 }

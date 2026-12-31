@@ -35,6 +35,9 @@ struct OidcArgs {
     /// Wer diese Rolle hat, gehört zur Verwaltung
     #[arg(long, env = "PINBOARD_OIDC_ADMIN_ROLE", default_value = "")]
     oidc_admin_role: String,
+    /// Angabe im Token, in der die Gruppen einer Person stehen
+    #[arg(long, env = "PINBOARD_OIDC_GROUPS", default_value = "groups")]
+    oidc_groups: String,
 }
 
 #[derive(Subcommand)]
@@ -105,6 +108,7 @@ fn serve(listen: &str, data: &std::path::Path, public_url: &str, oidc: OidcArgs)
             name: oidc.oidc_name,
             role: oidc.oidc_role,
             admin_role: oidc.oidc_admin_role,
+            groups_claim: if oidc.oidc_groups.is_empty() { "groups".into() } else { oidc.oidc_groups },
             public_url: public_url.to_owned(),
         })?))
     };

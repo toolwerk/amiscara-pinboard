@@ -11,7 +11,7 @@ use crate::ctx::Ctx;
 use crate::error::{CoreError, Result};
 use crate::util;
 
-fn admin(ctx: &Ctx) -> Result<()> {
+pub(super) fn admin(ctx: &Ctx) -> Result<()> {
     if ctx.who.is_admin { Ok(()) } else { Err(CoreError::Forbidden) }
 }
 
@@ -28,16 +28,105 @@ pub(super) fn find(ctx: &Ctx, account: &str) -> Result<String> {
     }
 }
 
+pub fn whoami(ctx: &Ctx, _: Nothing) -> Result<Value> {
+    let mut stmt = ctx.tx.prepare("SELECT DISTINCT g.name FROM group_members m JOIN groups g ON g.id = m.group_id WHERE m.account_id = ?1 ORDER BY g.name")?;
+    let groups: Vec<String> = stmt.query_map([&ctx.who.id], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+    let email: Option<String> = ctx.tx.query_row("SELECT email FROM accounts WHERE id = ?1", [&ctx.who.id], |r| r.get(0))?;
+    Ok(json!({"id": ctx.who.id, "name": ctx.who.name, "email": email, "kind": ctx.who.kind, "is_admin": ctx.who.is_admin, "groups": groups}))
+}
+
+/// Everybody sees the names, to share boards; the rest only administrators.
 pub fn list(ctx: &Ctx, _: Nothing) -> Result<Value> {
-    let mut stmt = ctx.tx.prepare("SELECT id, name, kind, email, is_admin FROM accounts WHERE disabled_at IS NULL ORDER BY kind, name")?;
+    let mut stmt = ctx.tx.prepare(
+        "SELECT a.id, a.name, a.kind, a.email, a.is_admin, a.disabled_at IS NOT NULL, a.password_hash IS NOT NULL,
+           EXISTS (SELECT 1 FROM identities i WHERE i.account_id = a.id),
+           (SELECT json_group_array(name) FROM (SELECT DISTINCT g.name FROM group_members m JOIN groups g ON g.id = m.group_id WHERE m.account_id = a.id ORDER BY g.name))
+         FROM accounts a WHERE a.disabled_at IS NULL OR ?1 ORDER BY a.kind, a.name",
+    )?;
     let rows: Vec<Value> = stmt
-        .query_map([], |r| {
-            Ok(json!({"id": r.get::<_, String>(0)?, "name": r.get::<_, String>(1)?, "kind": r.get::<_, String>(2)?,
-                      "email": if ctx.who.is_admin { r.get::<_, Option<String>>(3)? } else { None },
-                      "is_admin": r.get::<_, bool>(4)?}))
+        .query_map([ctx.who.is_admin], |r| {
+            let mut row = json!({"id": r.get::<_, String>(0)?, "name": r.get::<_, String>(1)?, "kind": r.get::<_, String>(2)?,
+                "is_admin": r.get::<_, bool>(4)?, "disabled": r.get::<_, bool>(5)?});
+            if ctx.who.is_admin {
+                row["email"] = json!(r.get::<_, Option<String>>(3)?);
+                row["has_password"] = json!(r.get::<_, bool>(6)?);
+                row["external"] = json!(r.get::<_, bool>(7)?);
+                row["groups"] = serde_json::from_str(&r.get::<_, String>(8)?).unwrap_or_default();
+            }
+            Ok(row)
         })?
         .collect::<rusqlite::Result<_>>()?;
     Ok(json!({"accounts": rows}))
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct UpdateArgs {
+    /// Id, Name oder E-Mail-Adresse
+    pub account: String,
+    pub name: Option<String>,
+    pub email: Option<String>,
+    /// Gehört zur Verwaltung
+    pub is_admin: Option<bool>,
+}
+
+pub fn update(ctx: &Ctx, a: UpdateArgs) -> Result<Value> {
+    admin(ctx)?;
+    let id = find(ctx, &a.account)?;
+    let service: bool = ctx.tx.query_row("SELECT kind = 'service' FROM accounts WHERE id = ?1", [&id], |r| r.get(0))?;
+    if let Some(name) = &a.name {
+        ctx.tx.execute("UPDATE accounts SET name = ?2 WHERE id = ?1", params![id, util::check_text(name, "Der Name", 80)?])?;
+    }
+    if service && (a.email.is_some() || a.is_admin == Some(true)) {
+        return Err(CoreError::Invalid("Ein Dienst hat keine E-Mail-Adresse und gehört nicht zur Verwaltung.".into()));
+    }
+    if let Some(email) = &a.email {
+        let email = auth::check_email(email)?;
+        let taken: bool = ctx.tx.query_row("SELECT EXISTS (SELECT 1 FROM accounts WHERE email = ?1 AND id <> ?2)", [&email, &id], |r| r.get(0))?;
+        if taken {
+            return Err(CoreError::Conflict("Für diese E-Mail-Adresse gibt es schon ein Konto.".into()));
+        }
+        ctx.tx.execute("UPDATE accounts SET email = ?2 WHERE id = ?1", params![id, email])?;
+    }
+    if let Some(on) = a.is_admin {
+        // So there is always somebody left who administrates.
+        if !on && id == ctx.who.id {
+            return Err(CoreError::Invalid("Die eigene Verwaltung kann nur jemand anderes aus der Verwaltung beenden.".into()));
+        }
+        ctx.tx.execute("UPDATE accounts SET is_admin = ?2 WHERE id = ?1", params![id, on])?;
+    }
+    Ok(json!({"ok": true}))
+}
+
+pub fn enable(ctx: &Ctx, a: AccountArgs) -> Result<Value> {
+    admin(ctx)?;
+    let n = ctx.tx.execute(
+        "UPDATE accounts SET disabled_at = NULL WHERE disabled_at IS NOT NULL AND id = (SELECT id FROM accounts
+         WHERE disabled_at IS NOT NULL AND (id = ?1 OR email = ?1 OR name = ?1 COLLATE NOCASE) LIMIT 1)",
+        [a.account.trim()],
+    )?;
+    if n == 0 { Err(CoreError::NotFound(format!("Ein gesperrtes Konto „{}“ gibt es nicht.", a.account))) } else { Ok(json!({"ok": true})) }
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ResetArgs {
+    /// Id, Name oder E-Mail-Adresse
+    pub account: String,
+    pub password: String,
+}
+
+/// A new password for somebody who has lost theirs. Ends all sessions.
+pub fn password_reset(ctx: &Ctx, a: ResetArgs) -> Result<Value> {
+    admin(ctx)?;
+    let id = find(ctx, &a.account)?;
+    let able: bool = ctx.tx.query_row("SELECT kind = 'person' AND email IS NOT NULL FROM accounts WHERE id = ?1", [&id], |r| r.get(0))?;
+    if !able {
+        return Err(CoreError::Invalid("Ein Passwort braucht eine Person mit E-Mail-Adresse.".into()));
+    }
+    ctx.tx.execute("UPDATE accounts SET password_hash = ?2 WHERE id = ?1", params![id, auth::hash_password(&a.password)?])?;
+    ctx.tx.execute("DELETE FROM sessions WHERE account_id = ?1", [&id])?;
+    Ok(json!({"ok": true}))
 }
 
 #[derive(Deserialize, JsonSchema, Clone, Copy, PartialEq)]
@@ -65,7 +154,9 @@ pub fn create(ctx: &Ctx, a: CreateArgs) -> Result<Value> {
             let (Some(email), Some(password)) = (&a.email, &a.password) else {
                 return Err(CoreError::Invalid("Eine Person braucht E-Mail-Adresse und Passwort.".into()));
             };
-            auth::insert_person(ctx.tx, &a.name, email, password, a.is_admin)?
+            let id = auth::insert_person(ctx.tx, &a.name, email, password, a.is_admin)?;
+            auth::first_board(ctx.tx, &id)?;
+            id
         }
         AccountKind::Service => {
             if a.is_admin {

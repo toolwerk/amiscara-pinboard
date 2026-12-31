@@ -51,6 +51,8 @@ pub struct External {
     pub email_verified: bool,
     /// None: the service does not decide who administrates
     pub admin: Option<bool>,
+    /// All groups of the person over there
+    pub groups: Vec<String>,
 }
 
 pub const SESSION_SECONDS: i64 = 30 * 24 * 3600;
@@ -116,6 +118,13 @@ fn principal(conn: &Connection, id: &str, channel: Channel) -> Result<Principal>
     .ok_or(CoreError::Unauthenticated)
 }
 
+/// Every person starts with a board of their own.
+pub(crate) fn first_board(conn: &Connection, account: &str) -> Result<()> {
+    let who = principal(conn, account, Channel::Web)?;
+    crate::ops::boards::insert(conn, &who, "Übersicht", "mixed", &[])?;
+    Ok(())
+}
+
 impl Core {
     /// True until the first account exists.
     pub fn needs_setup(&self) -> Result<bool> {
@@ -133,7 +142,7 @@ impl Core {
         }
         let id = insert_person(&tx, name, email, password, true)?;
         let who = principal(&tx, &id, Channel::Web)?;
-        crate::ops::boards::insert(&tx, &who, "Übersicht", "mixed", &[])?;
+        first_board(&tx, &id)?;
         tx.commit()?;
         Ok(who)
     }
@@ -208,6 +217,7 @@ impl Core {
                                 "INSERT INTO accounts (id, kind, name, email, created_at) VALUES (?1,'person',?2,?3,?4)",
                                 params![id, util::check_text(&name, "Der Name", 80)?, email, util::now()],
                             )?;
+                            first_board(&tx, &id)?;
                             id
                         }
                     };
@@ -220,6 +230,7 @@ impl Core {
                 // An account with an own password keeps what it was given here.
                 tx.execute("UPDATE accounts SET is_admin = CASE WHEN password_hash IS NULL THEN ?2 ELSE max(is_admin, ?2) END WHERE id = ?1", params![id, admin])?;
             }
+            crate::ops::groups::follow_service(&tx, &id, &e.groups)?;
             tx.commit()?;
             id
         };

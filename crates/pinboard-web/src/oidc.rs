@@ -30,6 +30,8 @@ pub struct Settings {
     pub role: String,
     /// People with this role administrate; empty: nobody by role
     pub admin_role: String,
+    /// Name of the claim with the groups of a person
+    pub groups_claim: String,
     pub public_url: String,
 }
 
@@ -87,6 +89,13 @@ fn has_role(claims: &Value, client: &str, role: &str) -> bool {
         .filter_map(Value::as_array)
         .flatten()
         .any(|r| r == role)
+}
+
+/// From the ID token, or the access token if the mapper only fills that one.
+/// No claim means no groups: a right must not outlive its reason.
+fn groups(id: &Value, access: &Value, claim: &str) -> Vec<String> {
+    let all = id[claim].as_array().or_else(|| access[claim].as_array());
+    all.into_iter().flatten().filter_map(Value::as_str).take(500).map(str::to_owned).collect()
 }
 
 fn check(c: &Value, set: &Settings, nonce: &str, now: i64) -> Result<(), &'static str> {
@@ -216,6 +225,7 @@ impl Oidc {
             email: text("email"),
             email_verified: id["email_verified"] == true,
             admin,
+            groups: groups(&id, &access, &self.set.groups_claim),
         })
     }
 }

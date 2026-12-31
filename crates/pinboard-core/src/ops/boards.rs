@@ -5,7 +5,7 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{Nothing, accounts, notes};
+use super::{Nothing, accounts, groups, notes};
 use crate::auth::Principal;
 use crate::ctx::{Ctx, Role};
 use crate::error::{CoreError, Result};
@@ -32,17 +32,19 @@ impl Arrangement {
     }
 }
 
-/// A board by id or exact title, among those the caller may see.
+/// A board by id or exact title, among those the caller may see. Of
+/// several with one title the own one is meant: everybody has an overview.
 pub(super) fn find(ctx: &Ctx, board: &str) -> Result<String> {
     let board = board.trim();
     let mut stmt = ctx.tx.prepare(
-        "SELECT b.id FROM boards b JOIN members m ON m.board_id = b.id AND m.account_id = ?2
-         WHERE b.deleted_at IS NULL AND (b.id = ?1 OR b.title = ?1 COLLATE NOCASE) LIMIT 2",
+        "SELECT b.id, b.created_by = ?2 FROM boards b JOIN access m ON m.board_id = b.id AND m.account_id = ?2
+         WHERE b.deleted_at IS NULL AND (b.id = ?1 OR b.title = ?1 COLLATE NOCASE)",
     )?;
-    let ids: Vec<String> = stmt.query_map(params![board, ctx.who.id], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
-    match ids.as_slice() {
-        [one] => Ok(one.clone()),
-        [] => Err(CoreError::NotFound(format!("Das Board „{board}“ gibt es nicht."))),
+    let all: Vec<(String, bool)> = stmt.query_map(params![board, ctx.who.id], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
+    let own: Vec<&String> = all.iter().filter(|(_, own)| *own).map(|(id, _)| id).collect();
+    match (all.as_slice(), own.as_slice()) {
+        ([(one, _)], _) | (_, [one]) => Ok((*one).clone()),
+        ([], _) => Err(CoreError::NotFound(format!("Das Board „{board}“ gibt es nicht."))),
         _ => Err(CoreError::Conflict(format!("„{board}“ passt auf mehrere Boards. Bitte die Id nehmen."))),
     }
 }
@@ -98,12 +100,12 @@ pub fn list(ctx: &Ctx, _: Nothing) -> Result<Value> {
         "SELECT b.id, b.title, b.arrangement, m.role, b.created_by = ?1,
            (SELECT COUNT(*) FROM notes n WHERE n.board_id = b.id AND n.deleted_at IS NULL AND n.done),
            (SELECT COUNT(*) FROM notes n WHERE n.board_id = b.id AND n.deleted_at IS NULL),
-           (SELECT n.board_id FROM notes n JOIN members pm ON pm.board_id = n.board_id AND pm.account_id = ?1
+           (SELECT n.board_id FROM notes n JOIN access pm ON pm.board_id = n.board_id AND pm.account_id = ?1
               JOIN boards p ON p.id = n.board_id AND p.deleted_at IS NULL
               WHERE n.child_board_id = b.id AND n.deleted_at IS NULL ORDER BY n.id LIMIT 1),
-           (SELECT n.icon FROM notes n JOIN members im ON im.board_id = n.board_id AND im.account_id = ?1
+           (SELECT n.icon FROM notes n JOIN access im ON im.board_id = n.board_id AND im.account_id = ?1
               WHERE n.child_board_id = b.id AND n.deleted_at IS NULL AND n.icon IS NOT NULL ORDER BY n.id LIMIT 1)
-         FROM boards b JOIN members m ON m.board_id = b.id AND m.account_id = ?1
+         FROM boards b JOIN access m ON m.board_id = b.id AND m.account_id = ?1
          WHERE b.deleted_at IS NULL ORDER BY b.created_at, b.id",
     )?;
     let rows: Vec<Value> = stmt
@@ -134,7 +136,7 @@ pub fn get(ctx: &Ctx, a: GetArgs) -> Result<Value> {
     if a.known_version == Some(version) {
         return Ok(json!({"unchanged": true, "version": version}));
     }
-    let role: String = ctx.tx.query_row("SELECT role FROM members WHERE board_id = ?1 AND account_id = ?2", params![id, ctx.who.id], |r| r.get(0))?;
+    let role: String = ctx.tx.query_row("SELECT role FROM access WHERE board_id = ?1 AND account_id = ?2", params![id, ctx.who.id], |r| r.get(0))?;
     let mut stmt = ctx.tx.prepare("SELECT id, title, x, y, marks_done FROM columns WHERE board_id = ?1 AND deleted_at IS NULL ORDER BY x, id")?;
     let columns: Vec<Value> = stmt
         .query_map([&id], |r| {
@@ -148,7 +150,7 @@ pub fn get(ctx: &Ctx, a: GetArgs) -> Result<Value> {
     let done = notes.iter().filter(|n| n["done"] == true).count();
     Ok(json!({"id": id, "title": title, "arrangement": arrangement, "version": version, "role": role,
               "done": done, "total": notes.len(), "columns": columns, "notes": notes,
-              "members": member_rows(ctx, &id)?}))
+              "members": member_rows(ctx, &id, "access")?}))
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -195,6 +197,7 @@ pub(super) fn copy_members(ctx: &Ctx, from: &str, to: &str) -> Result<()> {
         "INSERT OR IGNORE INTO members (board_id, account_id, role) SELECT ?2, account_id, role FROM members WHERE board_id = ?1",
         params![from, to],
     )?;
+    ctx.tx.execute("INSERT OR IGNORE INTO board_groups (board_id, group_id, role) SELECT ?2, group_id, role FROM board_groups WHERE board_id = ?1", params![from, to])?;
     Ok(())
 }
 
@@ -285,7 +288,7 @@ pub fn delete(ctx: &Ctx, a: BoardArgs) -> Result<Value> {
 
 pub fn trash(ctx: &Ctx, _: Nothing) -> Result<Value> {
     let mut stmt = ctx.tx.prepare(
-        "SELECT b.id, b.title, b.deleted_at FROM boards b JOIN members m ON m.board_id = b.id AND m.account_id = ?1 AND m.role = 'manage'
+        "SELECT b.id, b.title, b.deleted_at FROM boards b JOIN access m ON m.board_id = b.id AND m.account_id = ?1 AND m.role = 'manage'
          WHERE b.deleted_at IS NOT NULL ORDER BY b.deleted_at DESC",
     )?;
     let rows: Vec<Value> = stmt
@@ -297,7 +300,7 @@ pub fn trash(ctx: &Ctx, _: Nothing) -> Result<Value> {
 pub fn restore(ctx: &Ctx, a: IdArgs) -> Result<Value> {
     let n = ctx.tx.execute(
         "UPDATE boards SET deleted_at = NULL WHERE id = ?1 AND deleted_at IS NOT NULL
-         AND EXISTS (SELECT 1 FROM members WHERE board_id = ?1 AND account_id = ?2 AND role = 'manage')",
+         AND EXISTS (SELECT 1 FROM access WHERE board_id = ?1 AND account_id = ?2 AND role = 'manage')",
         params![a.id, ctx.who.id],
     )?;
     if n == 0 {
@@ -440,11 +443,12 @@ pub fn column_delete(ctx: &Ctx, a: ColumnArgs) -> Result<Value> {
 
 // ---- members
 
-fn member_rows(ctx: &Ctx, board: &str) -> Result<Vec<Value>> {
-    let mut stmt = ctx.tx.prepare(
-        "SELECT a.id, a.name, a.kind, m.role FROM members m JOIN accounts a ON a.id = m.account_id
+/// `source` is `members` for own rights or `access` for all that count.
+fn member_rows(ctx: &Ctx, board: &str, source: &str) -> Result<Vec<Value>> {
+    let mut stmt = ctx.tx.prepare(&format!(
+        "SELECT a.id, a.name, a.kind, m.role FROM {source} m JOIN accounts a ON a.id = m.account_id
          WHERE m.board_id = ?1 AND a.disabled_at IS NULL ORDER BY a.kind, a.name",
-    )?;
+    ))?;
     Ok(stmt
         .query_map([board], |r| {
             Ok(json!({"id": r.get::<_, String>(0)?, "name": r.get::<_, String>(1)?, "kind": r.get::<_, String>(2)?, "role": r.get::<_, String>(3)?}))
@@ -454,7 +458,16 @@ fn member_rows(ctx: &Ctx, board: &str) -> Result<Vec<Value>> {
 
 pub fn members(ctx: &Ctx, a: BoardArgs) -> Result<Value> {
     let board = find(ctx, &a.board)?;
-    Ok(json!({"members": member_rows(ctx, &board)?}))
+    let mut stmt = ctx.tx.prepare(
+        "SELECT g.id, g.name, g.source = 'oidc', b.role FROM board_groups b JOIN groups g ON g.id = b.group_id WHERE b.board_id = ?1 ORDER BY g.name",
+    )?;
+    let rows: Vec<(String, String, bool, String)> =
+        stmt.query_map([&board], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?.collect::<rusqlite::Result<_>>()?;
+    let shared = rows
+        .into_iter()
+        .map(|(id, name, external, role)| Ok(json!({"people": groups::people(ctx, &id)?, "id": id, "name": name, "external": external, "role": role})))
+        .collect::<Result<Vec<_>>>()?;
+    Ok(json!({"members": member_rows(ctx, &board, "members")?, "groups": shared}))
 }
 
 #[derive(Deserialize, JsonSchema, Clone, Copy, PartialEq)]
@@ -469,8 +482,10 @@ pub enum RoleArg {
 #[serde(deny_unknown_fields)]
 pub struct MemberArgs {
     pub board: String,
-    /// Id, Name oder E-Mail-Adresse
-    pub account: String,
+    /// Id, Name oder E-Mail-Adresse einer Person oder eines Dienstes
+    pub account: Option<String>,
+    /// Statt account: Id oder Name einer Gruppe
+    pub group: Option<String>,
     pub role: RoleArg,
 }
 
@@ -478,8 +493,23 @@ pub struct MemberArgs {
 #[serde(deny_unknown_fields)]
 pub struct MemberRemoveArgs {
     pub board: String,
-    /// Id, Name oder E-Mail-Adresse
-    pub account: String,
+    /// Id, Name oder E-Mail-Adresse einer Person oder eines Dienstes
+    pub account: Option<String>,
+    /// Statt account: Id oder Name einer Gruppe
+    pub group: Option<String>,
+}
+
+enum Share {
+    Account(String),
+    Group(String),
+}
+
+fn share(ctx: &Ctx, account: Option<&str>, group: Option<&str>) -> Result<Share> {
+    match (account, group) {
+        (Some(a), None) => Ok(Share::Account(accounts::find(ctx, a)?)),
+        (None, Some(g)) => Ok(Share::Group(groups::find(ctx, g)?)),
+        _ => Err(CoreError::Invalid("Nenne entweder account oder group.".into())),
+    }
 }
 
 /// A board always keeps an active person who may manage it.
@@ -496,18 +526,29 @@ fn keep_manager(ctx: &Ctx, board: &str) -> Result<()> {
 pub fn member_set(ctx: &Ctx, a: MemberArgs) -> Result<Value> {
     let board = find(ctx, &a.board)?;
     ctx.need(&board, Role::Manage)?;
-    let account = accounts::find(ctx, &a.account)?;
+    let to = share(ctx, a.account.as_deref(), a.group.as_deref())?;
     let role = match a.role {
         RoleArg::Read => "read",
         RoleArg::Edit => "edit",
         RoleArg::Manage => "manage",
     };
-    ctx.tx.execute(
-        "INSERT INTO members (board_id, account_id, role) VALUES (?1,?2,?3) ON CONFLICT (board_id, account_id) DO UPDATE SET role = ?3",
-        params![board, account, role],
-    )?;
-    keep_manager(ctx, &board)?;
-    let name: String = ctx.tx.query_row("SELECT name FROM accounts WHERE id = ?1", [&account], |r| r.get(0))?;
+    let name = match &to {
+        Share::Account(id) => {
+            ctx.tx.execute(
+                "INSERT INTO members (board_id, account_id, role) VALUES (?1,?2,?3) ON CONFLICT (board_id, account_id) DO UPDATE SET role = ?3",
+                params![board, id, role],
+            )?;
+            keep_manager(ctx, &board)?;
+            ctx.tx.query_row("SELECT name FROM accounts WHERE id = ?1", [id], |r| r.get(0))?
+        }
+        Share::Group(id) => {
+            ctx.tx.execute(
+                "INSERT INTO board_groups (board_id, group_id, role) VALUES (?1,?2,?3) ON CONFLICT (board_id, group_id) DO UPDATE SET role = ?3",
+                params![board, id, role],
+            )?;
+            format!("Gruppe {}", groups::name_of(ctx, id)?)
+        }
+    };
     let word = match a.role {
         RoleArg::Read => "Lesen",
         RoleArg::Edit => "Bearbeiten",
@@ -520,10 +561,17 @@ pub fn member_set(ctx: &Ctx, a: MemberArgs) -> Result<Value> {
 pub fn member_remove(ctx: &Ctx, a: MemberRemoveArgs) -> Result<Value> {
     let board = find(ctx, &a.board)?;
     ctx.need(&board, Role::Manage)?;
-    let account = accounts::find(ctx, &a.account)?;
-    ctx.tx.execute("DELETE FROM members WHERE board_id = ?1 AND account_id = ?2", params![board, account])?;
-    keep_manager(ctx, &board)?;
-    let name: String = ctx.tx.query_row("SELECT name FROM accounts WHERE id = ?1", [&account], |r| r.get(0))?;
+    let name = match share(ctx, a.account.as_deref(), a.group.as_deref())? {
+        Share::Account(id) => {
+            ctx.tx.execute("DELETE FROM members WHERE board_id = ?1 AND account_id = ?2", params![board, id])?;
+            keep_manager(ctx, &board)?;
+            ctx.tx.query_row("SELECT name FROM accounts WHERE id = ?1", [&id], |r| r.get(0))?
+        }
+        Share::Group(id) => {
+            ctx.tx.execute("DELETE FROM board_groups WHERE board_id = ?1 AND group_id = ?2", params![board, id])?;
+            format!("Gruppe {}", groups::name_of(ctx, &id)?)
+        }
+    };
     ctx.change_final(&board, None, format!("Zugriff für {name} entfernt"));
     Ok(json!({"ok": true}))
 }

@@ -94,9 +94,21 @@ pub enum Column {
 #[derive(Subcommand)]
 pub enum Member {
     List { board: String },
-    /// Gibt oder ändert ein Recht
-    Set { board: String, account: String, #[arg(value_enum)] role: Right },
-    Remove { board: String, account: String },
+    /// Gibt oder ändert ein Recht. Mit --group ist WHO der Name einer Gruppe
+    Set {
+        board: String,
+        who: String,
+        #[arg(value_enum)]
+        role: Right,
+        #[arg(long)]
+        group: bool,
+    },
+    Remove {
+        board: String,
+        who: String,
+        #[arg(long)]
+        group: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -111,7 +123,33 @@ pub enum Account {
     },
     /// Legt einen Dienst an, etwa für eine KI oder ein Skript
     Service { name: String },
+    /// Ändert Name, E-Mail-Adresse oder Verwaltung
+    Edit {
+        account: String,
+        #[arg(long)]
+        name: Option<String>,
+        #[arg(long)]
+        email: Option<String>,
+        /// true oder false
+        #[arg(long)]
+        admin: Option<bool>,
+    },
+    /// Setzt das Passwort neu. Liest es von der Standardeingabe
+    Password { account: String },
     Disable { account: String },
+    Enable { account: String },
+}
+
+#[derive(Subcommand)]
+pub enum Group {
+    List,
+    Add { name: String },
+    Rename { group: String, name: String },
+    Delete { group: String },
+    /// Nimmt ein Konto in die Gruppe auf
+    Join { group: String, account: String },
+    /// Nimmt ein Konto aus der Gruppe
+    Leave { group: String, account: String },
 }
 
 #[derive(Subcommand)]
@@ -244,6 +282,11 @@ pub enum Command {
     /// Konten, nur für die Verwaltung
     #[command(subcommand)]
     Account(Account),
+    /// Gruppen, ändern darf sie nur die Verwaltung
+    #[command(subcommand)]
+    Group(Group),
+    /// Zeigt, mit welchem Konto die Command Line arbeitet
+    Whoami,
     /// Token für Command Line, MCP und Skripte
     #[command(subcommand)]
     Token(Token),
@@ -463,17 +506,72 @@ pub fn run(client: &Client, command: Command) -> Result<String, String> {
             call("column_delete", json!({"column": column_id(client, &board, &column)?}))?;
             format!("Spalte „{column}“ gelöscht. Ihre Zettel sind noch da.")
         }
-        Command::Member(Member::List { board }) => list(&call("member_list", json!({"board": board}))?["members"], |m| format!("{:<8} {}", s(&m["role"]), s(&m["name"])), ""),
-        Command::Member(Member::Set { board, account, role }) => {
+        Command::Member(Member::List { board }) => {
+            let all = call("member_list", json!({"board": board}))?;
+            let line = |m: &Value| format!("{:<8} {}", s(&m["role"]), s(&m["name"]));
+            let groups = list(&all["groups"], |g| format!("{}  (Gruppe, {} Mitglieder)", line(g), g["people"].as_array().map_or(0, Vec::len)), "");
+            [groups, list(&all["members"], line, "")].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join("\n")
+        }
+        Command::Member(Member::Set { board, who, role, group }) => {
             let role = match role { Right::Read => "read", Right::Edit => "edit", Right::Manage => "manage" };
-            call("member_set", json!({"board": board, "account": account, "role": role}))?;
-            format!("{account} hat jetzt das Recht {role}")
+            call("member_set", json!({"board": board, "account": (!group).then_some(&who), "group": group.then_some(&who), "role": role}))?;
+            format!("{who} hat jetzt das Recht {role}")
         }
-        Command::Member(Member::Remove { board, account }) => {
-            call("member_remove", json!({"board": board, "account": account}))?;
-            format!("{account} hat keinen Zugriff mehr")
+        Command::Member(Member::Remove { board, who, group }) => {
+            call("member_remove", json!({"board": board, "account": (!group).then_some(&who), "group": group.then_some(&who)}))?;
+            format!("Das Recht von {who} ist entfernt")
         }
-        Command::Account(Account::List) => list(&call("account_list", json!({}))?["accounts"], |a| format!("{:<8} {}{}", s(&a["kind"]), s(&a["name"]), if a["is_admin"] == true { "  (Verwaltung)" } else { "" }), ""),
+        Command::Account(Account::List) => list(&call("account_list", json!({}))?["accounts"], |a| format!("{:<8} {}{}", s(&a["kind"]), s(&a["name"]), match (a["disabled"] == true, a["is_admin"] == true) { (true, _) => "  (gesperrt)", (_, true) => "  (Verwaltung)", _ => "" }), ""),
+        Command::Account(Account::Edit { account, name, email, admin }) => {
+            call("account_update", json!({"account": account, "name": name, "email": email, "is_admin": admin}))?;
+            format!("{account} geändert")
+        }
+        Command::Account(Account::Password { account }) => {
+            call("account_password", json!({"account": account, "password": read_line()?}))?;
+            format!("Das Passwort von {account} ist neu gesetzt")
+        }
+        Command::Account(Account::Enable { account }) => {
+            call("account_enable", json!({"account": account}))?;
+            format!("{account} kann sich wieder anmelden")
+        }
+        Command::Group(Group::List) => list(
+            &call("group_list", json!({}))?["groups"],
+            |g| {
+                let names: Vec<&str> = g["members"].as_array().map(|m| m.iter().map(|p| s(&p["name"])).collect()).unwrap_or_default();
+                format!("{}{}: {}", s(&g["name"]), if g["external"] == true { " (Anmeldedienst)" } else { "" }, if names.is_empty() { "niemand".into() } else { names.join(", ") })
+            },
+            "Noch keine Gruppen",
+        ),
+        Command::Group(Group::Add { name }) => {
+            call("group_create", json!({"name": name}))?;
+            format!("Gruppe „{name}“ angelegt")
+        }
+        Command::Group(Group::Rename { group, name }) => {
+            call("group_rename", json!({"group": group, "name": name}))?;
+            format!("Die Gruppe heißt jetzt „{name}“")
+        }
+        Command::Group(Group::Delete { group }) => {
+            call("group_delete", json!({"group": group}))?;
+            format!("Gruppe „{group}“ gelöscht")
+        }
+        Command::Group(Group::Join { group, account }) => {
+            call("group_member_add", json!({"group": group, "account": account}))?;
+            format!("{account} gehört jetzt zu „{group}“")
+        }
+        Command::Group(Group::Leave { group, account }) => {
+            call("group_member_remove", json!({"group": group, "account": account}))?;
+            format!("{account} gehört nicht mehr zu „{group}“")
+        }
+        Command::Whoami => {
+            let me = call("whoami", json!({}))?;
+            let empty = Vec::new();
+            let groups: Vec<&str> = me["groups"].as_array().unwrap_or(&empty).iter().map(s).collect();
+            let mut text = format!("{}{} an {}", s(&me["name"]), if me["is_admin"] == true { " (Verwaltung)" } else { "" }, client.url);
+            if !groups.is_empty() {
+                text += &format!("\nGruppen: {}", groups.join(", "));
+            }
+            text
+        }
         Command::Account(Account::Person { name, email, admin }) => {
             call("account_create", json!({"kind": "person", "name": name, "email": email, "password": read_line()?, "is_admin": admin}))?;
             format!("{name} kann sich jetzt anmelden")

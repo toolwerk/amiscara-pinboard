@@ -579,7 +579,7 @@ pub fn search(ctx: &Ctx, a: SearchArgs) -> Result<Value> {
     let like = format!("%{}%", q.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_"));
     let mut stmt = ctx.tx.prepare(
         "SELECT n.id, n.title, n.done, b.id, b.title FROM notes n JOIN boards b ON b.id = n.board_id AND b.deleted_at IS NULL
-         JOIN members m ON m.board_id = b.id AND m.account_id = ?1
+         JOIN access m ON m.board_id = b.id AND m.account_id = ?1
          WHERE n.deleted_at IS NULL AND (n.title LIKE ?2 ESCAPE '\\' OR n.body LIKE ?2 ESCAPE '\\')
          ORDER BY n.done, n.title LIKE ?2 ESCAPE '\\' DESC, n.updated_at DESC LIMIT 30",
     )?;
@@ -590,7 +590,7 @@ pub fn search(ctx: &Ctx, a: SearchArgs) -> Result<Value> {
         })?
         .collect::<rusqlite::Result<_>>()?;
     let mut stmt = ctx.tx.prepare(
-        "SELECT b.id, b.title FROM boards b JOIN members m ON m.board_id = b.id AND m.account_id = ?1
+        "SELECT b.id, b.title FROM boards b JOIN access m ON m.board_id = b.id AND m.account_id = ?1
          WHERE b.deleted_at IS NULL AND b.title LIKE ?2 ESCAPE '\\' ORDER BY b.title LIMIT 10",
     )?;
     let boards: Vec<Value> = stmt
@@ -613,7 +613,7 @@ pub fn due_list(ctx: &Ctx, a: DueArgs) -> Result<Value> {
     };
     let mut stmt = ctx.tx.prepare(
         "SELECT n.id, n.title, n.due, b.id, b.title FROM notes n JOIN boards b ON b.id = n.board_id AND b.deleted_at IS NULL
-         JOIN members m ON m.board_id = b.id AND m.account_id = ?1
+         JOIN access m ON m.board_id = b.id AND m.account_id = ?1
          WHERE n.deleted_at IS NULL AND NOT n.done AND n.due <= ?2 ORDER BY n.due, n.id",
     )?;
     let notes: Vec<Value> = stmt

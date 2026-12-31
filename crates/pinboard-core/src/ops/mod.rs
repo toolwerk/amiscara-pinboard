@@ -3,6 +3,7 @@
 
 pub mod accounts;
 pub mod boards;
+pub mod groups;
 pub mod notes;
 
 use serde::Deserialize;
@@ -82,11 +83,21 @@ pub static OPS: &[OpSpec] = &[
     op!("due_list", Read, notes::DueArgs, notes::due_list, "Listet offene Zettel mit Fälligkeit bis zu einem Tag (until als JJJJ-MM-TT, Vorgabe heute in UTC), älteste zuerst."),
     op!("history", Read, boards::HistoryArgs, boards::history, "Zeigt den Verlauf eines Boards, neueste Änderung zuerst: wer, über welchen Weg, was."),
     op!("undo", Write, boards::UndoArgs, boards::undo, "Nimmt die letzte eigene Änderung auf einem Board zurück oder mit change eine bestimmte aus history. Geht nicht, wenn dieselben Zettel danach geändert wurden."),
-    op!("member_list", Read, boards::BoardArgs, boards::members, "Zeigt, wer auf ein Board zugreifen darf."),
-    op!("member_set", Write, boards::MemberArgs, boards::member_set, "Gibt einem Konto ein Recht auf ein Board: read, edit oder manage. account ist Id, Name oder E-Mail-Adresse. Braucht manage."),
-    op!("member_remove", Destructive, boards::MemberRemoveArgs, boards::member_remove, "Nimmt einem Konto den Zugriff auf ein Board. Braucht manage."),
+    op!("member_list", Read, boards::BoardArgs, boards::members, "Zeigt, mit welchen Konten und Gruppen ein Board geteilt ist."),
+    op!("member_set", Write, boards::MemberArgs, boards::member_set, "Gibt einem Konto (account) oder einer Gruppe (group) ein Recht auf ein Board: read, edit oder manage. Es gilt immer das höchste Recht. Braucht manage."),
+    op!("member_remove", Destructive, boards::MemberRemoveArgs, boards::member_remove, "Nimmt einem Konto (account) oder einer Gruppe (group) das Recht auf ein Board. Braucht manage."),
+    op!("whoami", Read, Nothing, accounts::whoami, "Zeigt das eigene Konto: Name, Gruppen und ob es zur Verwaltung gehört."),
+    op!("group_list", Read, Nothing, groups::list, "Listet die Gruppen mit ihren Mitgliedern. external=true: aus dem Anmeldedienst."),
+    op!("group_create", Write, groups::CreateArgs, groups::create, "Legt eine Gruppe an, nur für die Verwaltung."),
+    op!("group_rename", Write, groups::RenameArgs, groups::rename, "Benennt eine Gruppe um, nur für die Verwaltung."),
+    op!("group_delete", Destructive, groups::GroupArgs, groups::delete, "Löscht eine Gruppe samt ihren Rechten auf Boards, nur für die Verwaltung. Boards und Konten bleiben."),
+    op!("group_member_add", Write, groups::MemberArgs, groups::member_add, "Nimmt ein Konto in eine Gruppe auf, nur für die Verwaltung."),
+    op!("group_member_remove", Destructive, groups::MemberArgs, groups::member_remove, "Nimmt ein Konto aus einer Gruppe, nur für die Verwaltung."),
     op!("account_list", Read, Nothing, accounts::list, "Listet die Konten: Personen und Dienste (KI, Skripte)."),
     op!("account_create", Write, accounts::CreateArgs, accounts::create, "Legt ein Konto an, nur für die Verwaltung. kind person braucht E-Mail-Adresse und Passwort, kind service meldet sich nur mit Token an.", true),
+    op!("account_update", Write, accounts::UpdateArgs, accounts::update, "Ändert Name, E-Mail-Adresse oder Verwaltung (is_admin) eines Kontos, nur für die Verwaltung."),
+    op!("account_enable", Write, accounts::AccountArgs, accounts::enable, "Hebt die Sperre eines Kontos auf, nur für die Verwaltung."),
+    op!("account_password", Write, accounts::ResetArgs, accounts::password_reset, "Setzt das Passwort einer Person neu, nur für die Verwaltung.", true),
     op!("account_disable", Destructive, accounts::AccountArgs, accounts::disable, "Sperrt ein Konto, nur für die Verwaltung. Sitzungen und Token gelten sofort nicht mehr."),
     op!("password_change", Write, accounts::PasswordArgs, accounts::password, "Ändert das eigene Passwort.", true),
     op!("token_create", Write, accounts::TokenArgs, accounts::token_create, "Erzeugt ein Token für das eigene Konto oder, als Verwaltung, für einen Dienst. Das Token erscheint nur einmal.", true),

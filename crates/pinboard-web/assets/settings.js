@@ -1,5 +1,5 @@
 // Settings: look, access and trash.
-import { h, icon, api, toast, dialog, confirmDialog, timeText, face } from './ui.js';
+import { h, icon, api, toast, menu, ask, dialog, confirmDialog, timeText, face } from './ui.js';
 import { app, page, loadBoards } from './app.js';
 
 const card = (title, action, ...rows) => h('section', { class: 'admin-card' }, h('div', { class: 'admin-card-head flex items-center gap-3' }, h('h2', { class: 'pb-card-title flex-1' }, title), action), rows);
@@ -40,24 +40,72 @@ function showToken(token) {
     h('div', {}, h('h3', { class: 'pb-side-title' }, 'Auf der Command Line'), h('div', { class: 'pb-secret' }, `export PINBOARD_URL=${location.origin} PINBOARD_TOKEN=${token}`))));
 }
 
+const crumb = (text) => [{ text: 'Einstellungen', href: '/einstellungen/darstellung', icon: 'settings' }, { text }];
+const button = (text, onclick) => h('button', { type: 'button', class: 'btn btn-sm', onclick }, text);
+const more = (label, entries) => h('button', { type: 'button', class: 'btn btn-ghost btn-square btn-sm', 'aria-label': label, 'aria-haspopup': 'menu', onclick: (e) => menu(e.currentTarget, entries) }, icon('ellipsis'));
+const newPassword = (name) => field(name, 'Neues Passwort', 'password', 'new-password', 'Mindestens 10 Zeichen');
+
+const newToken = (account, again) => formDialog(account ? `Token für ${account.name}` : 'Token anlegen', field('name', 'Wofür?', 'text', 'off', 'Zum Beispiel „Laptop“'), 'Token anlegen', async (v) => {
+  const made = await api('token_create', { name: v.name, account: account?.id });
+  await again();
+  showToken(made.token);
+});
+const tokenRow = (t, again) => h('div', { class: 'pb-row px-5' }, h('div', {}, t.name, h('small', {}, `${t.account}, ${t.prefix}, ${t.last_used_at ? `zuletzt ${timeText(t.last_used_at)}` : 'noch nie benutzt'}`)),
+  button('Widerrufen', () => confirmDialog('Token widerrufen', `„${t.name}“ gilt danach sofort nicht mehr.`, 'Widerrufen', async () => { await api('token_revoke', { token: t.id }); await again(); })));
+
+/** The own account. */
 async function access() {
+  const [me, { tokens }] = await Promise.all([api('whoami'), api('token_list')]);
+  const own = tokens.filter((t) => t.account_id === me.id);
+  page(crumb('Mein Zugang'), h('div', { class: 'pb-cards' },
+    card('Angemeldet als', app.me.has_password ? button('Passwort ändern', () => formDialog('Passwort ändern', [field('current', 'Bisheriges Passwort', 'password', 'current-password'), newPassword('new')], 'Passwort ändern', async (v) => { await api('password_change', v); toast('Passwort geändert'); })) : null,
+      h('div', { class: 'pb-row px-5' }, face(me, true), h('div', {}, me.name, h('small', {}, [me.email, me.is_admin ? 'Verwaltung' : null, me.groups.length ? `Gruppen: ${me.groups.join(', ')}` : 'in keiner Gruppe'].filter(Boolean).join(', '))))),
+    card('Meine Token', button('Token anlegen', () => newToken(null, access)), own.length ? own.map((t) => tokenRow(t, access)) : h('p', { class: 'pb-hint p-5' }, 'Ein Token brauchst du für Command Line, MCP und Skripte. Es arbeitet mit deinem Konto und deinen Rechten.'))));
+}
+
+function lock(a, again) {
+  return a.disabled ? { icon: 'rotate-ccw', text: 'Sperre aufheben', run: async () => { await api('account_enable', { account: a.id }); await again(); } }
+    : { icon: 'ban', text: 'Konto sperren', run: () => confirmDialog('Konto sperren', `${a.name} kommt danach nicht mehr hinein, auch nicht mit einem Token. Boards und Zettel bleiben. Die Sperre lässt sich aufheben.`, 'Konto sperren', async () => { await api('account_disable', { account: a.id }); await again(); }) };
+}
+
+async function people() {
+  const all = (await api('account_list')).accounts.filter((a) => a.kind === 'person');
+  const change = (a) => { formDialog('Person ändern', [field('name', 'Name', 'text', 'off'), field('email', 'E-Mail-Adresse', 'email', 'off')], 'Speichern', async (v) => { await api('account_update', { account: a.id, ...v }); await people(); }); document.getElementById('name').value = a.name; document.getElementById('email').value = a.email || ''; };
+  const row = (a) => h('div', { class: 'pb-row px-5' }, face(a, true), h('div', {}, a.name, h('small', {}, [a.disabled ? 'gesperrt' : null, a.email, a.is_admin ? 'Verwaltung' : null, a.external ? 'über den Anmeldedienst' : null, a.groups.length ? `Gruppen: ${a.groups.join(', ')}` : null].filter(Boolean).join(', '))),
+    more(`Aktionen für ${a.name}`, [
+      a.disabled ? null : { icon: 'pencil', text: 'Name und Adresse', run: () => change(a) },
+      a.disabled || !a.email ? null : { icon: 'key-round', text: 'Passwort neu setzen', run: () => formDialog(`Passwort für ${a.name}`, newPassword('password'), 'Passwort setzen', async (v) => { await api('account_password', { account: a.id, ...v }); toast(`Das Passwort von ${a.name} ist neu gesetzt`); }) },
+      a.disabled || a.id === app.me.id ? null : { icon: 'users', text: a.is_admin ? 'Verwaltung beenden' : 'Zur Verwaltung machen', sub: a.is_admin ? null : 'Darf Konten und Gruppen verwalten', run: async () => { await api('account_update', { account: a.id, is_admin: !a.is_admin }); await people(); } },
+      a.id === app.me.id ? null : lock(a, people),
+    ]));
+  page(crumb('Personen'), h('div', { class: 'pb-cards' }, card('Personen', button('Person anlegen', () => formDialog('Person anlegen', [field('name', 'Name', 'text', 'off'), field('email', 'E-Mail-Adresse', 'email', 'off'), field('password', 'Erstes Passwort', 'password', 'new-password', 'Mindestens 10 Zeichen')], 'Person anlegen', async (v) => { await api('account_create', { kind: 'person', ...v }); await people(); })), all.map(row)),
+    h('p', { class: 'pb-hint' }, 'Jede Person bekommt eine eigene Übersicht. Fremde Boards sieht sie erst, wenn jemand sie mit ihr oder ihrer Gruppe teilt. Das gilt auch für die Verwaltung.')));
+}
+
+async function groups() {
+  const [{ groups: all }, { accounts }] = await Promise.all([api('group_list'), api('account_list')]);
+  const one = (g) => {
+    const rest = accounts.filter((a) => !a.disabled && !g.members.some((m) => m.id === a.id));
+    return card(g.name, g.external ? h('span', { class: 'pb-hint' }, 'aus dem Anmeldedienst') : null,
+      g.members.map((m) => h('div', { class: 'pb-row px-5' }, face(m, true), h('div', {}, m.name), m.external ? null
+        : h('button', { type: 'button', class: 'btn btn-ghost btn-square btn-sm', 'aria-label': `${m.name} aus „${g.name}“ nehmen`, onclick: async () => { await api('group_member_remove', { group: g.id, account: m.id }); await groups(); } }, icon('x')))),
+      h('div', { class: 'pb-row px-5' }, h('div', {}, rest.length ? h('select', { class: 'select w-full', 'aria-label': `Jemanden in „${g.name}“ aufnehmen`, onchange: async (e) => { if (!e.target.value) return; await api('group_member_add', { group: g.id, account: e.target.value }); await groups(); } },
+        h('option', { value: '' }, 'Jemanden aufnehmen'), rest.map((a) => h('option', { value: a.id }, a.kind === 'service' ? `${a.name} (Dienst)` : a.name))) : h('span', { class: 'pb-hint' }, 'Alle sind dabei.')),
+      more(`Aktionen für „${g.name}“`, [
+        g.external ? null : { icon: 'pencil', text: 'Umbenennen', run: () => ask('Gruppe umbenennen', 'Name', g.name, 'Speichern', async (name) => { await api('group_rename', { group: g.id, name }); await groups(); }) },
+        { icon: 'trash-2', text: 'Gruppe löschen', run: () => confirmDialog('Gruppe löschen', `Wer nur über „${g.name}“ auf ein Board kam, verliert den Zugriff. Boards und Konten bleiben.${g.external ? ' Bei der nächsten Anmeldung eines Mitglieds entsteht die Gruppe neu, ohne Rechte.' : ''}`, 'Gruppe löschen', async () => { await api('group_delete', { group: g.id }); await groups(); }) },
+      ])));
+  };
+  page(crumb('Gruppen'), h('div', { class: 'pb-cards' }, h('div', { class: 'pb-actions' }, h('p', { class: 'pb-hint flex-1' }, 'Ein Board teilst du mit einer Gruppe wie mit einer Person. Es gilt immer das höchste Recht.'),
+    button('Gruppe anlegen', () => ask('Gruppe anlegen', 'Name', '', 'Gruppe anlegen', async (name) => { await api('group_create', { name }); await groups(); }))), all.map(one), all.length ? null : h('p', { class: 'pb-hint' }, 'Noch keine Gruppen.')));
+}
+
+async function services() {
   const [{ accounts }, { tokens }] = await Promise.all([api('account_list'), api('token_list')]);
-  const admin = app.me.is_admin;
-  const newToken = (account) => formDialog(account ? `Token für ${account.name}` : 'Token anlegen', field('name', 'Wofür?', 'text', 'off', 'Zum Beispiel „Laptop“'), 'Token anlegen', async (v) => {
-    const made = await api('token_create', { name: v.name, account: account?.id });
-    await access();
-    showToken(made.token);
-  });
-  const accountRow = (a) => h('div', { class: 'pb-row px-5' }, face(a, true), h('div', {}, a.name, h('small', {}, a.kind === 'service' ? 'Dienst' : [a.email, a.is_admin ? 'Verwaltung' : null].filter(Boolean).join(', ') || 'Person')),
-    admin && a.kind === 'service' ? h('button', { type: 'button', class: 'btn btn-sm', onclick: () => newToken(a) }, 'Token') : null,
-    admin && a.id !== app.me.id ? h('button', { type: 'button', class: 'btn btn-ghost btn-square btn-sm', 'aria-label': `${a.name} sperren`, onclick: () => confirmDialog('Konto sperren', `${a.name} kann sich danach nicht mehr anmelden. Alle Token des Kontos gelten nicht mehr.`, 'Konto sperren', async () => { await api('account_disable', { account: a.id }); await access(); }) }, icon('ban')) : null);
-  page([{ text: 'Einstellungen', href: '/einstellungen/darstellung', icon: 'settings' }, { text: 'Zugänge' }], h('div', { class: 'pb-cards' },
-    card('Konten', admin ? h('div', { class: 'pb-actions' },
-      h('button', { type: 'button', class: 'btn btn-sm', onclick: () => formDialog('KI oder Skript anlegen', field('name', 'Name', 'text', 'off', 'So erscheint der Dienst im Verlauf. Danach bekommt er ein Token und auf jedem Board ein eigenes Recht.'), 'Dienst anlegen', async (v) => { await api('account_create', { kind: 'service', ...v }); await access(); }) }, 'Dienst'),
-      h('button', { type: 'button', class: 'btn btn-sm', onclick: () => formDialog('Person anlegen', [field('name', 'Name', 'text', 'off'), field('email', 'E-Mail-Adresse', 'email', 'off'), field('password', 'Erstes Passwort', 'password', 'new-password', 'Mindestens 10 Zeichen')], 'Person anlegen', async (v) => { await api('account_create', { kind: 'person', ...v }); await access(); }) }, 'Person')) : null, accounts.map(accountRow)),
-    card('Token', h('button', { type: 'button', class: 'btn btn-sm', onclick: () => newToken(null) }, 'Eigenes Token'), tokens.length ? tokens.map((t) => h('div', { class: 'pb-row px-5' }, h('div', {}, t.name, h('small', {}, `${t.account}, ${t.prefix}, ${t.last_used_at ? `zuletzt ${timeText(t.last_used_at)}` : 'noch nie benutzt'}`)),
-      h('button', { type: 'button', class: 'btn btn-sm', onclick: () => confirmDialog('Token widerrufen', `„${t.name}“ gilt danach sofort nicht mehr.`, 'Widerrufen', async () => { await api('token_revoke', { token: t.id }); await access(); }) }, 'Widerrufen'))) : h('p', { class: 'pb-hint p-5' }, 'Ein Token brauchst du für Command Line, MCP und Skripte.')),
-    app.me.has_password ? card('Passwort', h('button', { type: 'button', class: 'btn btn-sm', onclick: () => formDialog('Passwort ändern', [field('current', 'Bisheriges Passwort', 'password', 'current-password'), field('new', 'Neues Passwort', 'password', 'new-password', 'Mindestens 10 Zeichen')], 'Passwort ändern', async (v) => { await api('password_change', v); toast('Passwort geändert'); }) }, 'Ändern')) : null));
+  const all = accounts.filter((a) => a.kind === 'service'), theirs = tokens.filter((t) => all.some((a) => a.id === t.account_id));
+  page(crumb('Dienste'), h('div', { class: 'pb-cards' }, card('KI und Skripte', button('Dienst anlegen', () => formDialog('KI oder Skript anlegen', field('name', 'Name', 'text', 'off', 'So erscheint der Dienst im Verlauf. Danach bekommt er ein Token und auf jedem Board ein eigenes Recht.'), 'Dienst anlegen', async (v) => { await api('account_create', { kind: 'service', ...v }); await services(); })),
+    all.length ? all.map((a) => h('div', { class: 'pb-row px-5' }, face(a, true), h('div', {}, a.name, h('small', {}, a.disabled ? 'gesperrt' : a.groups.length ? `Gruppen: ${a.groups.join(', ')}` : 'Dienst')), a.disabled ? null : button('Token', () => newToken(a, services)), more(`Aktionen für ${a.name}`, [lock(a, services)]))) : h('p', { class: 'pb-hint p-5' }, 'Noch keine Dienste.')),
+  card('Token der Dienste', null, theirs.length ? theirs.map((t) => tokenRow(t, services)) : h('p', { class: 'pb-hint p-5' }, 'Noch keine Token.'))));
 }
 
 async function trash() {
@@ -66,4 +114,4 @@ async function trash() {
     h('button', { type: 'button', class: 'btn btn-sm', onclick: async () => { await api('board_restore', { id: b.id }); await loadBoards(); await trash(); toast(`„${b.title}“ ist wieder da`); } }, 'Wiederherstellen'))) : h('p', { class: 'pb-hint' }, 'Der Papierkorb ist leer.'))));
 }
 
-export const settingsPage = (name) => ({ zugaenge: access, papierkorb: trash }[name] || look)();
+export const settingsPage = (name) => ({ zugaenge: access, papierkorb: trash, ...(app.me.is_admin ? { personen: people, gruppen: groups, dienste: services } : {}) }[name] || look)();

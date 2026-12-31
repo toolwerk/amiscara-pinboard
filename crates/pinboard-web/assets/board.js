@@ -1,5 +1,5 @@
 // The board: surface with columns and loose notes, dragging, menus.
-import { h, icon, noteIcon, api, toast, menu, closeMenu, dialog, confirmDialog, ask, face, dateText, today, timeText, roleSelect, CHANNELS, COLORS } from './ui.js';
+import { h, icon, noteIcon, api, toast, menu, closeMenu, dialog, confirmDialog, ask, face, dateText, today, timeText, roleSelect, ROLES, CHANNELS, COLORS } from './ui.js';
 import { app, crumbs, go, home, loadBoards } from './app.js';
 import { openNote } from './note.js';
 import { facePicker } from './face.js';
@@ -387,19 +387,24 @@ async function showHistory() {
 }
 
 async function share() {
-  const manage = board.role === 'manage', body = h('div', {});
-  const accounts = manage ? (await api('account_list')).accounts : [];
-  dialog(`„${board.title}“ teilen`, body, h('p', { class: 'pb-hint mt-4' }, 'Rechte gelten für das ganze Board. Neue Unterboards übernehmen sie, danach haben sie eigene.'));
+  const manage = board.role === 'manage', body = h('div', {}), id = board.id;
+  const [accounts, groups] = manage ? await Promise.all([api('account_list').then((r) => r.accounts.filter((a) => !a.disabled)), api('group_list').then((r) => r.groups)]) : [[], []];
+  dialog(`„${board.title}“ teilen`, body, h('p', { class: 'pb-hint mt-4' }, 'Rechte gelten für das ganze Board, bei Person und Gruppe zählt das höhere. Neue Unterboards übernehmen sie, danach haben sie eigene.'));
   const fill = async () => {
-    const { members } = await api('member_list', { board: board.id });
-    const rest = accounts.filter((a) => !members.some((m) => m.id === a.id));
-    const set = (account, role) => api('member_set', { board: board.id, account, role }).finally(() => { fill(); reload(); });
-    body.replaceChildren(h('div', {}, members.map((m) => h('div', { class: 'pb-row' }, face(m, true), h('div', {}, m.name, h('small', {}, m.kind === 'service' ? 'Dienst, eigenes Token' : 'Person')),
-      manage ? [roleSelect(m.role, `Recht für ${m.name}`, (r) => set(m.id, r)), h('button', { type: 'button', class: 'btn btn-ghost btn-square btn-sm', 'aria-label': `${m.name} den Zugriff nehmen`, onclick: () => api('member_remove', { board: board.id, account: m.id }).finally(() => { fill(); reload(); }) }, icon('x'))]
-        : h('span', { class: 'pb-hint' }, { read: 'Lesen', edit: 'Bearbeiten', manage: 'Verwalten' }[m.role]))),
-    manage && rest.length ? h('div', { class: 'pb-row' }, h('div', {}, h('select', { class: 'select w-full', 'aria-label': 'Konto hinzufügen', onchange: (e) => e.target.value && set(e.target.value, 'edit') },
-      h('option', { value: '' }, 'Konto hinzufügen'), rest.map((a) => h('option', { value: a.id }, a.kind === 'service' ? `${a.name} (Dienst)` : a.name))))) : null));
-    if (manage && !rest.length && accounts.length < 2) body.append(h('p', { class: 'pb-hint' }, 'Weitere Konten legt die Verwaltung unter Einstellungen, Zugänge an.'));
+    const shared = await api('member_list', { board: id });
+    const after = () => { fill(); reload(); };
+    const row = (key, m, picture, sub) => h('div', { class: 'pb-row' }, picture, h('div', {}, m.name, h('small', {}, sub)),
+      manage ? [roleSelect(m.role, `Recht für ${m.name}`, (role) => api('member_set', { board: id, [key]: m.id, role }).finally(after)),
+        h('button', { type: 'button', class: 'btn btn-ghost btn-square btn-sm', 'aria-label': `${m.name} das Recht nehmen`, onclick: () => api('member_remove', { board: id, [key]: m.id }).finally(after) }, icon('x'))]
+        : h('span', { class: 'pb-hint' }, ROLES[m.role]));
+    const left = { group: groups.filter((g) => !shared.groups.some((s) => s.id === g.id)), account: accounts.filter((a) => !shared.members.some((m) => m.id === a.id)) };
+    const add = (title, key, name) => left[key].length ? h('optgroup', { label: title }, left[key].map((x) => h('option', { value: `${key} ${x.id}` }, name(x)))) : null;
+    body.replaceChildren(
+      ...shared.groups.map((g) => row('group', g, h('span', { class: 'pb-face is-single is-group', 'aria-hidden': 'true' }, icon('users')), g.people.length ? `Gruppe: ${g.people.map((p) => p.name).join(', ')}` : 'Gruppe, noch ohne Mitglieder')),
+      ...shared.members.map((m) => row('account', m, face(m, true), m.kind === 'service' ? 'Dienst, eigenes Token' : 'Person')),
+      manage && (left.group.length || left.account.length) ? h('div', { class: 'pb-row' }, h('div', {}, h('select', { class: 'select w-full', 'aria-label': 'Person oder Gruppe hinzufügen', onchange: (e) => { const [key, who] = e.target.value.split(' '); if (who) api('member_set', { board: id, [key]: who, role: 'edit' }).finally(after); } },
+        h('option', { value: '' }, 'Person oder Gruppe hinzufügen'), add('Gruppen', 'group', (g) => g.name), add('Personen und Dienste', 'account', (a) => (a.kind === 'service' ? `${a.name} (Dienst)` : a.name))))) : '');
+    if (manage && accounts.length < 2 && !groups.length) body.append(h('p', { class: 'pb-hint' }, 'Personen und Gruppen legt die Verwaltung unter Einstellungen an.'));
   };
   await fill();
 }

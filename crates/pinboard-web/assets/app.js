@@ -45,7 +45,7 @@ function renderMenu() {
     h('span', { class: 'flex-1' }),
     h('button', { type: 'button', class: 'rail-user cursor-pointer', 'aria-label': `Benutzermenü, ${app.me.name}`, onclick: (e) => menu(e.currentTarget, [
       { title: app.me.name },
-      { icon: 'key-round', text: 'Passwort und Token', run: () => go('/einstellungen/zugaenge') },
+      { icon: 'key-round', text: 'Mein Zugang', run: () => go('/einstellungen/zugaenge') },
       { icon: 'log-out', text: 'Abmelden', run: async () => { await fetch('/api/logout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); location.href = '/anmelden'; } },
     ]) }, face({ name: app.me.name }, true)));
 
@@ -58,13 +58,14 @@ function renderMenu() {
   const trees = forest(app.boards);
   const again = (id) => { renderMenu(); document.querySelector(`#subnav-groups [data-branch="${id}"] .pb-twist`)?.focus(); };
   const groups = area === 'settings'
-    ? [group('', [item('/einstellungen/darstellung', 'palette', 'Darstellung'), item('/einstellungen/zugaenge', 'key-round', 'Zugänge'), item('/einstellungen/papierkorb', 'trash-2', 'Papierkorb')])]
+    ? [group('', [item('/einstellungen/darstellung', 'palette', 'Darstellung'), item('/einstellungen/zugaenge', 'key-round', 'Mein Zugang'), item('/einstellungen/papierkorb', 'trash-2', 'Papierkorb')]),
+      app.me.is_admin ? group('Verwaltung', [item('/einstellungen/personen', 'user', 'Personen'), item('/einstellungen/gruppen', 'users', 'Gruppen'), item('/einstellungen/dienste', 'sparkles', 'Dienste')]) : null]
     : [group('', navTree(trees.filter((t) => t.board.own), link, again)), group('Mit mir geteilt', navTree(trees.filter((t) => !t.board.own), link, again))];
   $('subnav').replaceChildren(
     h('div', { class: 'sn-head flex h-12 shrink-0 items-center gap-1 px-4' }, h('span', { id: 'subnav-title', class: 'flex-1 text-lg font-semibold tracking-tight' }, area === 'settings' ? 'Einstellungen' : 'Boards')),
     h('nav', { id: 'subnav-groups', class: 'sn-groups min-h-0 flex-1 overflow-y-auto px-2 pb-3', 'aria-label': area === 'settings' ? 'Einstellungen' : 'Boards' }, groups,
       area === 'settings' ? null : h('ul', { class: 'menu w-full p-0' }, h('li', {}, h('button', { type: 'button', onclick: newBoard }, icon('plus', 'size-4'), 'Board anlegen')))),
-    h('div', { class: 'sn-foot mx-4 mb-3 text-[11px] text-base-content/40' }, `Version ${document.body.dataset.version}`));
+    h('div', { class: 'sn-foot mx-4 mb-3 text-[11px] text-base-content/40' }, h('div', {}, `${app.me.name}${app.me.is_admin ? ', Verwaltung' : ''}`), `Version ${document.body.dataset.version}`));
 }
 
 export const home = () => app.boards.find((b) => b.own && !b.parent_id) || app.boards.find((b) => b.own) || app.boards[0];

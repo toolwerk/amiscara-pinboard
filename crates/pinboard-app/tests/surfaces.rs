@@ -81,7 +81,7 @@ async fn mcp_offers_every_operation_without_secrets() {
     assert_eq!(names, expected);
     // Exactly these three are left out, and nobody adds one by accident.
     let secret: Vec<&str> = ops::OPS.iter().filter(|o| o.secret).map(|o| o.name).collect();
-    assert_eq!(secret, ["account_create", "password_change", "token_create"]);
+    assert_eq!(secret, ["account_create", "account_password", "password_change", "token_create"]);
 
     let (_, a) = mcp(&s, &s.token, "tools/call", json!({"name": "note_create", "arguments": {"board": "Übersicht", "title": "Idee"}})).await;
     assert_ne!(a["result"]["isError"], json!(true), "{a}");
@@ -166,7 +166,7 @@ async fn the_command_line_manages_columns_rights_and_accounts() {
     ok(cli(&s, Command::Column(cli::Column::Rename { board: "P".into(), column: "später".into(), title: "Irgendwann".into() })).await);
     assert!(ok(cli(&s, Command::Show { board: "P".into() }).await).contains("Irgendwann (0)"));
     ok(cli(&s, Command::Account(cli::Account::Service { name: "KI".into() })).await);
-    ok(cli(&s, Command::Member(cli::Member::Set { board: "P".into(), account: "KI".into(), role: cli::Right::Edit })).await);
+    ok(cli(&s, Command::Member(cli::Member::Set { board: "P".into(), who: "KI".into(), role: cli::Right::Edit, group: false })).await);
     assert!(ok(cli(&s, Command::Member(cli::Member::List { board: "P".into() })).await).contains("edit     KI"));
     assert!(ok(cli(&s, Command::Token(cli::Token::Create { name: "t".into(), account: Some("KI".into()) })).await).starts_with("pin_"));
     ok(cli(&s, Command::DeleteBoard { board: "P".into() }).await);
@@ -190,7 +190,7 @@ async fn a_change_arrives_at_once_and_only_with_access() {
     };
     let (url, t, b) = (s.url.clone(), token.clone(), board.clone());
     assert!(tokio::task::spawn_blocking(move || open(url, b, t)).await.unwrap().is_err(), "no access, no stream");
-    cli(&s, Command::Member(cli::Member::Set { board: "P".into(), account: "KI".into(), role: cli::Right::Read })).await.unwrap();
+    cli(&s, Command::Member(cli::Member::Set { board: "P".into(), who: "KI".into(), role: cli::Right::Read, group: false })).await.unwrap();
     let (url, b) = (s.url.clone(), board.clone());
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
@@ -212,7 +212,7 @@ async fn a_change_arrives_at_once_and_only_with_access() {
     cli(&s, Command::NewBoard { title: "Q".into(), parent: Some("P".into()), arrangement: None }).await.unwrap();
     wait("Q");
     // Without the right the stream ends with the next change, unread.
-    cli(&s, Command::Member(cli::Member::Remove { board: "P".into(), account: "KI".into() })).await.unwrap();
+    cli(&s, Command::Member(cli::Member::Remove { board: "P".into(), who: "KI".into(), group: false })).await.unwrap();
     let rest = rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
     assert_eq!(rest, "END");
 }

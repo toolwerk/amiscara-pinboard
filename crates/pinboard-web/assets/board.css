@@ -35,6 +35,7 @@
 .pb-face { width: 30px; height: 30px; margin-left: -8px; border-radius: 50%; border: 2px solid var(--color-base-100); display: grid; place-items: center; font-size: 11px; font-weight: 600; color: #fff; background: #1F4F9C; flex: none; }
 .pb-face[data-kind=service] { background: #5B4A9E; }
 .pb-face.is-single { margin: 0; }
+.pb-face.is-group { background: #0F766E; }
 .pb-surface { position: relative; flex: 1; min-height: 0; overflow: auto; }
 .pb-page:not(.is-narrow) .pb-surface { cursor: grab; scrollbar-width: none; user-select: none; -webkit-user-select: none; }
 .pb-page .pb-surface.is-panning, .is-panning * { cursor: grabbing !important; }
@@ -194,5 +195,5 @@ button.pb-twist { cursor: pointer; } button.pb-twist:hover { background: color-m
 .pb-writing { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; color: var(--n-ink); }
 .pb-note.is-touched { outline: 3px solid var(--color-primary); outline-offset: 2px; }
 .pb-conflict { display: flex; flex-direction: column; gap: 8px; }
-.pb-conflict pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 200px; overflow: auto; font: inherit; font-size: var(--text-sm); padding: 10px 12px; border-radius: 8px; background: var(--color-base-100); color: var(--color-base-content); }
+.pb-conflict pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 200px; overflow: auto; font: inherit; font-size: var(--text-sm); padding: 10px 12px; border-radius: 8px; background: var(--color-base-200); color: var(--color-base-content); }
 @media (prefers-reduced-motion: reduce) { .pb-cursor { transition: none; } }
