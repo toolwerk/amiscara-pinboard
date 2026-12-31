@@ -4,6 +4,12 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-31
+
+### Hinzugefügt
+
+- Vollbild: nur die Tafel, ohne Menü und Kopfleiste
+
 ## [0.1.3] - 2026-12-31
 
 ### Hinzugefügt

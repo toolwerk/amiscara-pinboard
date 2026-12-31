@@ -19,7 +19,7 @@ try { percent = clamp(Number(localStorage.getItem(KEY)) || 100); } catch { /* st
 /** Board and arrangement → the point at the upper left corner of the window. */
 const places = new Map();
 
-let surface = null, world, canvas, origin, label, panning = false;
+let surface = null, world, canvas, origin, label, fullButton, panning = false;
 
 /** The factor, for turning lengths on the screen into places on the board. */
 export const zoom = () => percent / 100;
@@ -105,16 +105,48 @@ function fit() {
   look({ x: b.left - (room.w / zoom() - w) / 2, y: b.top - (room.h / zoom() - height) / 2 });
 }
 
+// ---- full screen: only the board, without menu and top bar
+const root = document.documentElement;
+const isFull = () => 'full' in root.dataset;
+
+function showFull(on) {
+  if (on) root.dataset.full = '';
+  else delete root.dataset.full;
+  nameFull();
+}
+
+function nameFull() {
+  if (!fullButton) return;
+  const text = isFull() ? 'Vollbild verlassen' : 'Vollbild';
+  fullButton.setAttribute('aria-label', text);
+  fullButton.title = text;
+  fullButton.replaceChildren(icon(isFull() ? 'minimize-2' : 'maximize-2'));
+}
+
+export function setFull(on) {
+  if (on === isFull()) return;
+  showFull(on);
+  // Where the browser gives no full screen, the board still fills the page.
+  if (on) root.requestFullscreen?.().catch(() => {});
+  else if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+}
+// Escape and the browser's own ways out.
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) showFull(false); });
+addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && isFull() && !document.fullscreenElement && !document.querySelector('dialog[open], .pb-menu')) setFull(false);
+});
+
 export function viewTools() {
   const step = (name, text, next) => h('button', { type: 'button', class: 'btn btn-ghost btn-square btn-sm', 'aria-label': text, title: text, onclick: () => setZoom(next()) }, icon(name));
   label = h('span', {}, `${percent} %`);
   return [
     step('zoom-out', 'Verkleinern', () => STEPS.findLast((s) => s < percent) ?? MIN),
     h('button', { type: 'button', class: 'btn btn-ghost btn-sm pb-zoom', 'aria-label': 'Zoom wählen', 'aria-haspopup': 'menu', onclick: (e) => menu(e.currentTarget, [
-      { icon: 'maximize-2', text: 'Alles zeigen', run: fit }, { line: true },
+      { icon: 'layout-grid', text: 'Alles zeigen', run: fit }, { line: true },
       ...[25, 50, 75, 100, 125, 150, 200].map((p) => ({ text: `${p} %`, checked: p === percent, run: () => setZoom(p) })),
     ]) }, label),
     step('zoom-in', 'Vergrößern', () => STEPS.find((s) => s > percent) ?? MAX),
+    fullButton = h('button', { type: 'button', class: 'btn btn-ghost btn-square btn-sm', onclick: () => setFull(!isFull()) }, icon(isFull() ? 'minimize-2' : 'maximize-2')),
   ];
 }
 
@@ -150,6 +182,7 @@ function pan(e) {
 
 /** Takes over a surface that is in the page, and shows the same part again. */
 export function openView(next) {
+  resized.disconnect();
   surface = next;
   world = surface.firstElementChild;
   canvas = world.firstElementChild;
@@ -157,6 +190,8 @@ export function openView(next) {
   // First time: the corner of the board, or the notes if they lie elsewhere.
   const start = (low, size) => (low < 0 || low * zoom() > size / 2 ? low - 24 : 0);
   look(known || { x: start(b.left, surface.clientWidth), y: start(b.top, surface.clientHeight) });
+  resized.observe(surface);
+  nameFull();
   surface.addEventListener('scroll', remember, { passive: true });
   surface.addEventListener('pointerdown', pan);
   // Ctrl or Cmd with the wheel; a pinch on a track pad arrives the same way.
@@ -171,11 +206,12 @@ export function openView(next) {
 export function closeView() {
   const stage = surface?.closest('.admin-stage');
   for (const name of ['--pb-grow', '--pb-x', '--pb-y']) stage?.style.removeProperty(name);
+  resized.disconnect();
   surface = null;
   panning = false;
 }
 
-addEventListener('resize', () => {
+const resized = new ResizeObserver(() => {
   if (!surface?.isConnected) return;
   const at = places.get(surface.dataset.view);
   layout();

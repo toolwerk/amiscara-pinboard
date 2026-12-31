@@ -3,6 +3,7 @@
 import { h, icon, noteIcon, api, toast, menu, closeMenu, dialog, dateText, today, face } from './ui.js';
 import { boardPage, refreshBoard, leaveBoard } from './board.js';
 import { settingsPage } from './settings.js';
+import { setFull } from './view.js';
 
 const $ = (id) => document.getElementById(id);
 export const app = { me: null, boards: [], page: '' };
@@ -109,6 +110,7 @@ async function route() {
   leaveBoard();
   $('nav').checked = false;
   const path = location.pathname;
+  if (path !== '/' && !path.startsWith('/board/')) setFull(false);
   renderMenu();
   try {
     if (path.startsWith('/einstellungen/')) await settingsPage(path.split('/')[2]);

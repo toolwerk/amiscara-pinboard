@@ -153,6 +153,11 @@ dialog.modal { color: var(--color-base-content); }
 .pb-access-brand { display: flex; align-items: center; justify-content: center; gap: 12px; margin-bottom: 20px; font-size: 22px; font-weight: 600; }
 .pb-area { min-height: 220px; font-family: ui-monospace, monospace; font-size: 13px; line-height: 1.5; }
 
+/* ---- full screen: the board alone; on a board in a board the way back stays */
+[data-full] :is(.drawer-side, .admin-topbar, .pb-head-info, .pb-head-actions, .pb-head:not(.is-nested)) { display: none !important; }
+[data-full] #stage { border: 0; border-radius: 0; margin: 0; }
+[data-full] .pb-head { padding: 1rem 1rem 0; }
+
 /* ---- small screens: one column at a time instead of a surface */
 .pb-tabs { display: flex; gap: 6px; overflow-x: auto; padding: 14px 16px 0; } .pb-tabs .btn { flex: none; min-height: 44px; }
 .is-narrow .pb-head { padding: 1rem 1rem 0; } .is-narrow .pb-head-info { flex-basis: 100%; order: 3; }

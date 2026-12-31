@@ -75,7 +75,8 @@ function render() {
   const edit = canEdit();
   const canvas = h('div', { class: 'pb-canvas' });
   const surface = h('div', { class: 'pb-surface', 'data-board': board.id, 'data-view': `${board.id} ${board.arrangement}` }, narrow.matches ? canvas : h('div', { class: 'pb-world' }, canvas));
-  const head = h('div', { class: 'pb-head' }, crumbs([...parents(), { text: board.title }]), h('h1', { class: 'sr-only' }, board.title),
+  const above = parents();
+  const head = h('div', { class: `pb-head${above.length ? ' is-nested' : ''}` }, crumbs([...above, { text: board.title }]), h('h1', { class: 'sr-only' }, board.title),
     h('div', { class: 'pb-head-info' }, h('span', {}, `${board.done} von ${board.total} erledigt${edit ? '' : ', nur lesen'}`)),
     h('div', { class: 'pb-head-actions' },
       narrow.matches ? null : h('div', { class: 'pb-faces', 'aria-label': `${board.members.length} mit Zugriff` }, board.members.slice(0, 4).map((m) => face(m)), board.members.length > 4 ? h('span', { class: 'pb-face' }, `+${board.members.length - 4}`) : null),
