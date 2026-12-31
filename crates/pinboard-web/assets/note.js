@@ -4,11 +4,13 @@ import { facePicker, readImage } from './face.js';
 import { current, changeRow, swatches, setOpened } from './board.js';
 import { write, writers } from './live.js';
 import { linkRows, refreshLists } from './links.js';
+import { canDictate, listen, weave, NOTHING } from './speech.js';
+import { single } from './quick.js';
 
 export async function openNote(id, { reload, fresh = false }) {
   // `base` is the text the writing began with, `draft` what stands in the
   // field, `clash` the text somebody else has saved in between.
-  let note, d, editing = false, base = '', draft = '', clash = null;
+  let note, d, editing = false, base = '', draft = '', clash = null, voice = null;
   const box = h('div', { class: 'modal-box pb-note-box' });
 
   const change = async (args) => { await api('note_update', { note: id, ...args }); await load(); };
@@ -20,7 +22,51 @@ export async function openNote(id, { reload, fresh = false }) {
     write(on ? id : null);
     render();
   }
+  /** Writes what is said into the open text, where the cursor stands. */
+  function dictate() {
+    const area = box.querySelector('.pb-area'), button = box.querySelector('.pb-dictate'), status = box.querySelector('.pb-voice');
+    const before = area.value.slice(0, area.selectionStart), after = area.value.slice(area.selectionEnd);
+    let any = false;
+    const show = (text) => {
+      button.setAttribute('aria-pressed', String(Boolean(voice)));
+      button.lastChild.textContent = voice ? 'Diktat beenden' : 'Diktieren';
+      status.textContent = text;
+    };
+    voice = listen({ long: true, privacy: box.querySelector('.pb-privacy'),
+      heard: (said) => {
+        any = true;
+        const { text, caret } = weave(before, said, after);
+        area.value = draft = text;
+        area.setSelectionRange(caret, caret);
+        if (!after) area.scrollTop = area.scrollHeight;
+      },
+      ended: (trouble) => { voice = null; show(trouble || (any ? '' : NOTHING)); area.focus(); } });
+    show('Ich höre zu. „Neue Zeile“, „neuer Absatz“, „Punkt“ und „Komma“ verstehe ich als Zeichen.');
+    area.focus();
+  }
+  /** Ends it at once; what is in the field stays. */
+  function hush() {
+    if (!voice) return;
+    voice.abort();
+    voice = null;
+    const button = box.querySelector('.pb-dictate');
+    if (!button) return;
+    button.setAttribute('aria-pressed', 'false');
+    button.lastChild.textContent = 'Diktieren';
+    box.querySelector('.pb-voice').textContent = '';
+  }
+  /** From the finished text: a new paragraph at its end. */
+  function dictateMore() {
+    edit(true);
+    if (draft.trim()) draft = `${draft.trimEnd()}\n\n`;
+    const area = box.querySelector('.pb-area');
+    area.value = draft;
+    area.setSelectionRange(draft.length, draft.length);
+    dictate();
+  }
+
   async function save() {
+    hush();
     try {
       await api('note_update', { note: id, body: draft, expected_body: base });
     } catch (e) {
@@ -69,17 +115,19 @@ export async function openNote(id, { reload, fresh = false }) {
   }
 
   function render() {
+    hush();
     const board = current(), may = board && board.role !== 'read';
     box.style.setProperty('--paper', `var(--n-${note.color})`);
     const title = h('textarea', { class: 'pb-title', 'aria-label': 'Titel', rows: 1, maxlength: 200, onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } }, onchange: (e) => e.target.value.trim() && change({ title: e.target.value }) }, note.title);
     title.readOnly = !may;
     const text = h('div', { class: 'pb-body' });
     if (editing) {
-      const area = h('textarea', { class: 'textarea w-full pb-area', 'aria-label': 'Text in Markdown', value: draft, oninput: (e) => { draft = e.target.value; } });
+      const area = h('textarea', { class: 'textarea w-full pb-area', 'aria-label': 'Text in Markdown', value: draft, oninput: (e) => { hush(); draft = e.target.value; } });
       if (clash !== null) text.append(clashBox());
       area.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) save(); });
       text.append(area, h('p', { class: 'pb-hint' }, 'Markdown. „- [ ] Text“ wird zur Checkliste. Bilder kannst du einfügen oder hineinziehen.'),
-        h('div', { class: 'pb-actions' }, h('button', { type: 'button', class: 'btn btn-primary btn-sm', onclick: save }, 'Speichern'), h('button', { type: 'button', class: 'btn btn-sm', onclick: () => edit(false) }, 'Abbrechen')));
+        h('div', { class: 'pb-actions' }, h('button', { type: 'button', class: 'btn btn-primary btn-sm', onclick: save }, 'Speichern'),
+          canDictate ? h('button', { type: 'button', class: 'btn btn-sm pb-mic pb-dictate', 'aria-pressed': 'false', onclick: () => (voice ? voice.stop() : dictate()) }, noteIcon('mic', 'size-4'), h('span', {}, 'Diktieren')) : null, h('button', { type: 'button', class: 'btn btn-sm', onclick: () => edit(false) }, 'Abbrechen')), ...(canDictate ? [h('p', { class: 'pb-hint pb-voice', role: 'status' }), h('p', { class: 'pb-hint pb-privacy' })] : []));
     } else if (note.body) {
       // The only HTML from outside; the server has cleaned it.
       text.innerHTML = note.body_html;
@@ -96,6 +144,7 @@ export async function openNote(id, { reload, fresh = false }) {
         may && !editing ? h('div', { class: 'pb-actions' },
           h('button', { type: 'button', class: `btn btn-sm${note.done ? '' : ' btn-primary'}`, onclick: done }, icon(note.done ? 'rotate-ccw' : 'check'), note.done ? 'Wieder öffnen' : 'Auf erledigt setzen'),
           h('button', { type: 'button', class: 'btn btn-sm', onclick: () => { edit(true); box.querySelector('.pb-area').focus(); } }, icon('pencil'), 'Text bearbeiten'),
+          canDictate ? h('button', { type: 'button', class: 'btn btn-sm', title: 'Text diktieren (D)', onclick: dictateMore }, noteIcon('mic', 'size-4'), 'Text diktieren') : null,
           h('button', { type: 'button', class: 'btn btn-sm', onclick: () => file.click() }, icon('image'), 'Bild'),
           note.child ? null : h('button', { type: 'button', class: 'btn btn-sm', onclick: async () => { await api('note_to_board', { note: id }); await load(); } }, icon('square-kanban'), 'In Board verwandeln')) : null),
       h('aside', { class: 'pb-note-side' }, h('div', { class: 'pb-actions' }, h('h2', { class: 'pb-side-title flex-1' }, 'Eigenschaften'), closeButton()),
@@ -136,8 +185,9 @@ export async function openNote(id, { reload, fresh = false }) {
   await load();
   setOpened({ changed, people });
   if (current() && current().role !== 'read') refreshLists();
-  d = modal(box, () => { setOpened(null); if (editing) write(null); if (location.search) history.replaceState(null, '', location.pathname); reload(); });
+  d = modal(box, () => { hush(); setOpened(null); if (editing) write(null); if (location.search) history.replaceState(null, '', location.pathname); reload(); });
   d.addEventListener('paste', (e) => { const f = [...e.clipboardData.files].find((x) => x.type.startsWith('image/')); if (f && current()?.role !== 'read') { e.preventDefault(); addImage(f); } });
+  d.addEventListener('keydown', (e) => { if (e.key.toLowerCase() === 'd' && canDictate && !editing && single(e) && !document.querySelector('.pb-menu') && [...document.querySelectorAll('dialog[open]')].at(-1) === d && current()?.role !== 'read') { e.preventDefault(); dictateMore(); } });
   d.addEventListener('dragover', (e) => e.preventDefault());
   d.addEventListener('drop', (e) => { e.preventDefault(); if (current()?.role !== 'read' && e.dataTransfer.files[0]) addImage(e.dataTransfer.files[0]); });
   if (fresh) box.querySelector('.pb-title').select();

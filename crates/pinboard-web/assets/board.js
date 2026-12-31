@@ -5,7 +5,8 @@ import { openNote } from './note.js';
 import { facePicker } from './face.js';
 import { boardPicker } from './tree.js';
 import { linkMarks, boardRepo } from './links.js';
-import { quickNote, keys, canDictate } from './quick.js';
+import { quickNote, keys } from './quick.js';
+import { canDictate } from './speech.js';
 import { follow, unfollow, others, isHere, writers, drawMice } from './live.js';
 import { zoom, boardPoint, placeInView, viewTools, openView, closeView, isPanning } from './view.js';
 

@@ -200,6 +200,7 @@ button.pb-twist { cursor: pointer; } button.pb-twist:hover { background: color-m
 @media (prefers-reduced-motion: reduce) { .pb-cursor { transition: none; } }
 
 /* ---- new note by title */
+.pb-voice:empty, .pb-privacy:empty { display: none; }
 .pb-quick { display: flex; gap: 8px; } .pb-quick .input { flex: 1; min-width: 0; }
 .pb-mic[aria-pressed="true"] { background: var(--color-error); border-color: var(--color-error); color: var(--color-error-content); animation: pb-listen 1.4s ease-in-out infinite; }
 @keyframes pb-listen { 50% { box-shadow: 0 0 0 6px color-mix(in oklab, var(--color-error) 30%, transparent); } }

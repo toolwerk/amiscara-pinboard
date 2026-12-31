@@ -4,6 +4,12 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unreleased]
 
+## [0.4.3] - 2026-12-31
+
+### Hinzugefügt
+
+- Auch den Text eines Zettels diktieren: Knopf „Text diktieren“ oder Taste `D` im offenen Zettel. Das Gesagte landet an der Schreibmarke, „neue Zeile“, „neuer Absatz“, „Punkt“ und „Komma“ werden zu Zeichen
+
 ## [0.4.2] - 2026-12-31
 
 ### Hinzugefügt
