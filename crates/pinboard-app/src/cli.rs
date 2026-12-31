@@ -20,7 +20,7 @@ impl Client {
 
     pub fn from_env() -> Result<Self, String> {
         let token = std::env::var("PINBOARD_TOKEN").map_err(|_| {
-            "PINBOARD_TOKEN fehlt. Ein Token gibt es in der Web-Oberfläche unter Einstellungen, Zugänge.".to_owned()
+            "PINBOARD_TOKEN fehlt. Ein Token gibt es in der Web-Oberfläche unter Einstellungen, Mein Zugang.".to_owned()
         })?;
         Ok(Self::new(&std::env::var("PINBOARD_URL").unwrap_or_else(|_| "http://127.0.0.1:8080".into()), &token))
     }

@@ -4,6 +4,30 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-31
+
+### Hinzugefügt
+
+- Live-Zusammenarbeit: Änderungen erscheinen sofort. Man sieht, wer auf der Tafel ist, wo die Mauszeiger sind und wer gerade an einem Text schreibt
+- Schreiben zwei am selben Text, wird nichts überschrieben: Beide Fassungen stehen nebeneinander zur Auswahl
+- Gruppen, hier angelegt oder aus Keycloak übernommen. Boards lassen sich mit Personen und Gruppen teilen
+- Verwaltung im Browser für Personen, Gruppen und Dienste: anlegen, ändern, sperren und entsperren, Passwort neu setzen
+- Jede neue Person bekommt eine eigene Übersicht
+- Nextcloud: Zettel als Aufgabe, als ganztägiger Termin oder als beides, Abgleich in beide Richtungen
+- GitHub: Zettel mit Issues verknüpfen oder ein ganzes Board mit einem Repo verbinden, Abgleich in beide Richtungen
+- Boards als Baum zum Auf- und Zuklappen in der Navigation und in den Auswahldialogen
+- Zettel im Browser mit einem vorhandenen Board verknüpfen und den Verweis wieder lösen
+- Command Line: eigene Befehle für alle Vorgänge, darunter Spalten, Rechte, Gruppen, Konten, Token und Papierkorb. `pinboard whoami` zeigt das eigene Konto
+
+### Geändert
+
+- Am Handy sind Titelbilder höher und zeigen das ganze Bild im Format 16:9
+- Heißen mehrere Boards gleich, ist mit dem Titel das eigene gemeint
+
+### Hinweise
+
+- Im Datenordner liegt neu die Datei `pinboard.key`. Sie gehört in jede Sicherung: Ohne sie sind die Zugänge zu Nextcloud und GitHub nicht mehr lesbar
+
 ## [0.1.4] - 2026-12-31
 
 ### Hinzugefügt

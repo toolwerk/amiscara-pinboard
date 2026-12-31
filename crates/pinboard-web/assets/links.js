@@ -1,0 +1,108 @@
+// Links to Nextcloud and GitHub: on a card, in the dialog of a note, for a
+// whole board and the page with the own connections.
+import { h, icon, api, toast, menu, dialog, confirmDialog } from './ui.js';
+
+const KINDS = { task: ['list-checks', 'Aufgabe'], event: ['calendar-days', 'Termin'], issue: ['code-xml', 'Issue'] };
+const label = (l) => (l.kind === 'issue' ? `Issue${l.number ? ` ${l.number}` : ''}` : KINDS[l.kind][1]);
+const state = (l, note) => l.error || (l.state === 'ok' ? null : l.kind === 'event' && !note.due ? 'wartet auf eine Fälligkeit' : 'wird abgeglichen');
+
+/** Small signs on a card. */
+export const linkMarks = (n) => n.links.map((l) => h('span', { title: `${label(l)} in ${l.place}${l.error ? `: ${l.error}` : ''}` },
+  icon(l.error ? 'triangle-alert' : KINDS[l.kind][0], 'size-3.5'), l.kind === 'issue' && l.number ? `#${l.number}` : label(l)));
+
+export function linkRows(note, may, again) {
+  const rows = note.links.map((l) => h('div', { class: 'pb-row' }, icon(KINDS[l.kind][0]), h('div', {}, label(l), h('small', {}, `${l.place}, über ${l.account}`), state(l, note) ? h('small', { class: l.error ? 'text-error' : '' }, state(l, note)) : null),
+    l.url ? h('a', { class: 'btn btn-ghost btn-square btn-sm', href: l.url, target: '_blank', rel: 'noopener noreferrer', 'aria-label': `${label(l)} bei GitHub öffnen` }, icon('external-link')) : null,
+    may ? h('button', { type: 'button', class: 'btn btn-ghost btn-square btn-sm', 'aria-label': `Verknüpfung mit ${label(l)} lösen`, onclick: () => {
+      const run = async () => { await api('link_remove', { link: l.id }); await again(); };
+      if (l.kind === 'issue') return run();
+      confirmDialog('Verknüpfung lösen', `${l.kind === 'task' ? 'Die Aufgabe' : 'Der Termin'} verschwindet damit aus Nextcloud. Der Zettel bleibt.`, 'Verknüpfung lösen', run);
+    } }, icon('unlink')) : null));
+  const open = Object.keys(KINDS).filter((k) => !note.links.some((l) => l.kind === k));
+  if (may && open.length) {
+    rows.push(h('button', { type: 'button', class: 'btn btn-sm', 'aria-haspopup': 'menu', onclick: (e) => menu(e.currentTarget, open.map((k) => ({ icon: KINDS[k][0],
+      text: { task: 'Aufgabe in Nextcloud', event: 'Termin in Nextcloud', issue: 'Issue bei GitHub' }[k], sub: k === 'event' && !note.due ? 'Braucht eine Fälligkeit' : null, run: () => link(note, k, again) }))) }, icon('link'), 'Verknüpfen'));
+  }
+  return rows;
+}
+
+const field = (id, text, input, hint) => h('div', { class: 'fieldset' }, h('label', { class: 'fieldset-legend', for: id }, text), input, hint ? h('p', { class: 'label' }, hint) : null);
+const foot = (text) => h('div', { class: 'pb-actions' }, h('span', { class: 'flex-1' }), h('button', { type: 'submit', class: 'btn btn-primary' }, text));
+
+async function own(kind) {
+  return (await api('connection_list')).connections.filter((c) => c.own && c.kind === kind);
+}
+function nothing(kind) {
+  dialog(`Noch keine Verbindung zu ${kind === 'github' ? 'GitHub' : 'Nextcloud'}`, h('p', {}, 'Verbinde zuerst dein Konto. Danach kannst du Zettel verknüpfen.'),
+    h('div', { class: 'pb-actions mt-4' }, h('span', { class: 'flex-1' }), h('a', { class: 'btn btn-primary', href: '/einstellungen/verbindungen' }, 'Zu den Verbindungen')));
+}
+/** Repositories to choose from, and any other to type. */
+function repoInput(connections, value = '') {
+  const names = [...new Set(connections.flatMap((c) => c.targets.map((t) => t.name)))];
+  return [h('input', { class: 'input w-full', id: 'repo', required: true, value, placeholder: 'besitzer/name', list: 'repos', autocomplete: 'off', spellcheck: 'false' }), h('datalist', { id: 'repos' }, names.map((n) => h('option', { value: n })))];
+}
+const which = (all) => (all.length > 1 ? field('connection', 'Verbindung', h('select', { class: 'select w-full', id: 'connection' }, all.map((c) => h('option', { value: c.id }, `${c.name}${c.username ? `, ${c.username}` : ''}`)))) : null);
+const chosen = (all) => document.getElementById('connection')?.value || all[0].id;
+
+async function link(note, kind, again) {
+  const all = await own(kind === 'issue' ? 'github' : 'nextcloud');
+  if (!all.length) return nothing(kind === 'issue' ? 'github' : 'nextcloud');
+  let d;
+  const make = async (args) => { await api('link_create', { note: note.id, kind, ...args }); d?.close(); await again(); };
+  if (kind === 'issue') {
+    const number = h('input', { class: 'input w-full', id: 'issue', type: 'number', min: 1 });
+    d = dialog('Mit einem Issue verknüpfen', h('form', { class: 'pb-cards', onsubmit: async (e) => { e.preventDefault(); await make({ connection: chosen(all), target: document.getElementById('repo').value, ...(number.value ? { issue: Number(number.value) } : {}) }); } },
+      which(all), field('repo', 'Repo', repoInput(all, note.repo || '')), field('issue', 'Nummer eines vorhandenen Issues', number, 'Leer: Aus dem Zettel wird ein neues Issue. In einem öffentlichen Repo liest es jeder.'), foot('Verknüpfen')));
+    return;
+  }
+  const fits = all.flatMap((c) => c.targets.filter((t) => t[kind === 'task' ? 'tasks' : 'events']).map((t) => ({ connection: c.id, target: t.id, name: t.name, at: c.name })));
+  if (!fits.length) { toast(kind === 'task' ? 'In deiner Nextcloud gibt es keine Aufgabenliste. Leg dort eine an und prüfe dann die Verbindung neu.' : 'In deiner Nextcloud gibt es keinen Kalender, in den du schreiben darfst.', true); return; }
+  if (fits.length === 1) return make({ connection: fits[0].connection, target: fits[0].target });
+  d = dialog(kind === 'task' ? 'In welche Aufgabenliste?' : 'In welchen Kalender?', fits.map((f) => h('div', { class: 'pb-row' }, h('div', {}, f.name, h('small', {}, f.at)), h('button', { type: 'button', class: 'btn btn-sm', onclick: () => make({ connection: f.connection, target: f.target }) }, 'Verknüpfen'))));
+}
+
+/** A whole board with a repository. */
+export async function boardRepo(board, again) {
+  const now = board.repo, all = await own('github');
+  if (!all.length && !now) return nothing('github');
+  const create = h('input', { type: 'checkbox', class: 'checkbox', checked: now?.create_issues || false });
+  const d = dialog('Mit GitHub-Repo verbinden', h('form', { class: 'pb-cards', onsubmit: async (e) => {
+    e.preventDefault();
+    await api('board_repo_set', { board: board.id, connection: chosen(all), repo: document.getElementById('repo').value, create_issues: create.checked });
+    d.close(); toast('Verbunden. Offene Issues erscheinen gleich als Zettel.'); await again();
+  } },
+  now ? h('p', { class: now.error ? 'text-error' : 'pb-hint' }, now.error || (now.imported ? `Verbunden mit ${now.repo}, über ${now.account}.` : `${now.repo} wird gerade eingelesen.`)) : null,
+  all.length ? [which(all), field('repo', 'Repo', repoInput(all, now?.repo || ''), 'Alle offenen Issues werden zu Zetteln. Änderungen gehen danach in beide Richtungen.'),
+    h('label', { class: 'flex gap-3' }, create, h('span', {}, 'Neue Zettel auch als Issue anlegen', h('small', { class: 'pb-hint block' }, 'Etwa eine Minute nach der letzten Änderung. In einem öffentlichen Repo liest sie jeder.')))] : null,
+  h('div', { class: 'pb-actions' }, now ? h('button', { type: 'button', class: 'btn', onclick: async () => { await api('board_repo_remove', { board: board.id }); d.close(); toast('Verbindung gelöst. Zettel und Issues bleiben.'); await again(); } }, 'Verbindung lösen') : null,
+    h('span', { class: 'flex-1' }), all.length ? h('button', { type: 'submit', class: 'btn btn-primary' }, now ? 'Speichern' : 'Verbinden') : null)));
+}
+
+// ---- the own connections
+let timer;
+export async function connectionsPage(show, card) {
+  clearTimeout(timer);
+  const { connections } = await api('connection_list');
+  const again = () => connectionsPage(show, card);
+  const add = (kind) => {
+    const cloud = kind === 'nextcloud', input = (id, type, extra = {}) => h('input', { class: 'input w-full', id, type, required: true, autocomplete: 'off', spellcheck: 'false', ...extra });
+    const d = dialog(cloud ? 'Nextcloud verbinden' : 'GitHub verbinden', h('form', { class: 'pb-cards', onsubmit: async (e) => {
+      e.preventDefault();
+      const v = (id) => document.getElementById(id)?.value;
+      await api('connection_create', { kind, secret: v('secret'), ...(cloud ? { url: v('url'), username: v('user') } : {}) });
+      d.close(); await again();
+    } }, cloud ? [field('url', 'Adresse', input('url', 'url', { placeholder: 'https://cloud.example.org' })), field('user', 'Benutzername', input('user', 'text')),
+      field('secret', 'App-Passwort', input('secret', 'password', { autocomplete: 'new-password' }), 'In Nextcloud unter Einstellungen, Sicherheit, „Neues App-Passwort erstellen“. Nicht dein normales Passwort.')]
+      : field('secret', 'Token', input('secret', 'password', { autocomplete: 'new-password' }), 'Bei GitHub unter Settings, Developer settings, Fine-grained tokens: die Repos auswählen und bei „Issues“ Read and write erlauben.'), foot('Verbinden')));
+  };
+  const row = (c) => h('div', { class: 'pb-row px-5' }, icon(c.kind === 'github' ? 'code-xml' : 'cloud', 'size-5'), h('div', {}, c.name, h('small', {}, [c.username, c.own ? null : `Dienst ${c.account}`].filter(Boolean).join(', ')),
+    h('small', { class: c.error ? 'text-error' : '' }, c.error || (c.state === 'new' ? 'wird geprüft' : c.kind === 'github' ? `${c.targets.length} Repos gefunden` : c.targets.map((t) => t.name).join(', ') || 'keine Kalender gefunden'))),
+  h('button', { type: 'button', class: 'btn btn-ghost btn-square btn-sm', 'aria-label': `Aktionen für ${c.name}`, 'aria-haspopup': 'menu', onclick: (e) => menu(e.currentTarget, [
+    { icon: 'refresh-cw', text: 'Neu prüfen', sub: c.kind === 'github' ? 'Liest auch die Repos neu ein' : 'Liest auch die Kalender neu ein', run: async () => { await api('connection_check', { connection: c.id }); await again(); } },
+    { icon: 'unplug', text: 'Verbindung entfernen', run: () => confirmDialog('Verbindung entfernen', 'Alle Verknüpfungen darüber enden, das Passwort wird gelöscht. Aufgaben, Termine und Issues bleiben dort, wo sie sind.', 'Entfernen', async () => { await api('connection_remove', { connection: c.id }); await again(); }) },
+  ]) }, icon('ellipsis')));
+  show(h('div', { class: 'pb-cards' }, card('Verbindungen', h('div', { class: 'pb-actions' }, h('button', { type: 'button', class: 'btn btn-sm', onclick: () => add('nextcloud') }, 'Nextcloud'), h('button', { type: 'button', class: 'btn btn-sm', onclick: () => add('github') }, 'GitHub')),
+    connections.length ? connections.map(row) : h('p', { class: 'pb-hint p-5' }, 'Verbinde dein Konto bei Nextcloud oder GitHub, um Zettel mit Aufgaben, Terminen und Issues zu verknüpfen.')),
+  h('p', { class: 'pb-hint' }, 'Eine Verbindung gehört dir allein. Zettel, die du darüber verknüpfst, können alle mit Schreibrecht auf dem Board ändern, und diese Änderungen gehen mit deinem Konto hinaus.')));
+  if (connections.some((c) => c.state === 'new')) timer = setTimeout(() => { if (location.pathname === '/einstellungen/verbindungen' && !document.querySelector('dialog[open]')) again(); }, 1500);
+}

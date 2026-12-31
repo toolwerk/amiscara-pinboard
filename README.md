@@ -4,7 +4,7 @@ Kanban-Board und Notizzettel auf einer großen Tafel. Zettel hängen frei oder s
 
 ![Board mit drei Spalten und freien Zetteln](docs/bilder/board-hell.png)
 
-**Stand:** Version 0.1.4, erster lauffähiger Container. Was noch kommt, steht im [Umsetzungsplan](docs/umsetzungsplan.md).
+**Stand:** Version 0.4.0. Was noch kommt, steht im [Umsetzungsplan](docs/umsetzungsplan.md).
 
 ## Was es kann
 
@@ -13,7 +13,10 @@ Kanban-Board und Notizzettel auf einer großen Tafel. Zettel hängen frei oder s
 - Icon oder Titelbild für jeden Zettel
 - Zettel in ein Board verwandeln; der Zettel zeigt dann „n von y erledigt“
 - Erledigt-Haken an jedem Zettel. Gibt es eine Spalte für Erledigtes, wandert er dorthin
-- Mehrere Personen, Rechte pro Board: Lesen, Bearbeiten, Verwalten
+- Mehrere Personen gleichzeitig auf einer Tafel, mit Mauszeigern und Schutz vor gegenseitigem Überschreiben
+- Boards mit Personen und Gruppen teilen, Rechte pro Board: Lesen, Bearbeiten, Verwalten
+- [Nextcloud](docs/verbindungen.md#nextcloud): Zettel als Aufgabe oder Termin, in beide Richtungen
+- [GitHub](docs/verbindungen.md#github): Zettel als Issue, oder ein ganzes Board mit einem Repo, in beide Richtungen
 - Anmeldung mit Passwort oder wahlweise über [Keycloak](docs/keycloak.md)
 - Eigene Zugänge für KI und Skripte, mit Token und eigenen Rechten
 - Verlauf mit Rückgängig für jede Änderung, egal woher sie kam
@@ -45,16 +48,17 @@ Hinter einem Reverse Proxy mit HTTPS `PINBOARD_PUBLIC_URL` auf die öffentliche 
 
 **Neue Version einspielen:** `git pull`, `scripts/toolwerk-dist.sh`, dann `docker compose up -d --build`. Die Daten bleiben, die Datenbank wird beim Start angepasst.
 
-**Sicherung:** Alle Daten liegen im Volume unter `/data`. Container anhalten, Volume kopieren, wieder starten.
+**Sicherung:** Alle Daten liegen im Volume unter `/data`, auch der Schlüssel `pinboard.key` für die Verbindungen. Container anhalten, Volume kopieren, wieder starten.
 
 **Passwort vergessen:** `docker compose exec -T pinboard pinboard reset-password name@example.org`, das neue Passwort kommt über die Standardeingabe.
 
 ## Command Line
 
-Das Programm im Container ist zugleich die Command Line. Ein Token gibt es unter Einstellungen, Zugänge.
+Das Programm im Container ist zugleich die Command Line. Ein Token gibt es unter Einstellungen, Mein Zugang. Die Command Line arbeitet mit dem Konto, zu dem das Token gehört.
 
 ```sh
 export PINBOARD_URL=https://pinboard.example.org PINBOARD_TOKEN=pin_…
+pinboard whoami
 pinboard boards
 pinboard add "Lampe tauschen" --board Dorfkino --due 2027-01-08
 pinboard move 48 --column "In Arbeit"
@@ -66,13 +70,13 @@ pinboard undo Dorfkino
 
 ## MCP
 
-Für eine KI unter Einstellungen, Zugänge einen Dienst mit Token anlegen und ihn auf den gewünschten Boards freigeben. Dann zum Beispiel:
+Für eine KI unter Einstellungen, Dienste einen Dienst mit Token anlegen und ihn auf den gewünschten Boards freigeben. Dann zum Beispiel:
 
 ```sh
 claude mcp add --transport http pinboard https://pinboard.example.org/mcp --header "Authorization: Bearer pin_…"
 ```
 
-Konten, Token und Passwörter lassen sich über MCP bewusst nicht anlegen oder ändern.
+Konten, Token, Passwörter und Verbindungen lassen sich über MCP bewusst nicht anlegen.
 
 ## Entwickeln
 
@@ -88,6 +92,7 @@ Ohne Zugriff auf Toolwerk UI laufen die Tests mit `PINBOARD_WITHOUT_TOOLWERK=1`.
 - [Architektur](docs/architektur.md)
 - [Umsetzungsplan](docs/umsetzungsplan.md)
 - [Keycloak](docs/keycloak.md)
+- [Nextcloud und GitHub](docs/verbindungen.md)
 - [Mockups](docs/mockups/README.md)
 - [Logo](docs/logo/README.md)
 

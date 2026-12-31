@@ -4,7 +4,7 @@
 import { h } from './ui.js';
 import { boardPoint, zoom } from './view.js';
 
-let source = null, key = null, own = null, watched = null, retry, handler = null, writing = null;
+let asleep = false, source = null, key = null, own = null, watched = null, retry, handler = null, writing = null;
 let people = [];
 /** Browser tab → its place on the board. */
 const mice = new Map();
@@ -25,7 +25,7 @@ export function write(note) { writing = note; send({ writes: note }); }
 
 /** Follows a board. `on` gets change(event), people() and again() after a gap. */
 export function follow(board, on) {
-  if (watched === board && source) { handler = on; return; }
+  if (watched === board && source && !asleep) { handler = on; return; }
   unfollow();
   watched = board;
   handler = on;
@@ -59,6 +59,7 @@ function open(gap) {
 export function unfollow() {
   clearTimeout(retry);
   source?.close();
+  asleep = false;
   source = key = own = watched = handler = writing = null;
   people = []; mice.clear();
 }
@@ -95,4 +96,18 @@ document.addEventListener('pointermove', (e) => {
   const tell = () => { if (!document.querySelector('.pb-world')) return; last = Date.now(); const { x, y } = boardPoint(e.clientX, e.clientY); send({ at: [x, y] }); };
   if (Date.now() - last > 90) tell();
   else later = setTimeout(tell, 90);
+});
+
+// A browser holds only six connections to a server without HTTP/2. Tabs in
+// the background give theirs back, and their person is not „here“ then.
+let sleep;
+document.addEventListener('visibilitychange', () => {
+  clearTimeout(sleep);
+  if (document.hidden) {
+    // Who is in the middle of writing stays.
+    sleep = setTimeout(() => { if (!source || writing) return; asleep = true; clearTimeout(retry); source.close(); key = null; people = []; mice.clear(); }, 20000);
+  } else if (asleep) {
+    asleep = false;
+    if (watched) open(true);
+  }
 });

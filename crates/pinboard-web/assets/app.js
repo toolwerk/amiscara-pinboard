@@ -58,7 +58,7 @@ function renderMenu() {
   const trees = forest(app.boards);
   const again = (id) => { renderMenu(); document.querySelector(`#subnav-groups [data-branch="${id}"] .pb-twist`)?.focus(); };
   const groups = area === 'settings'
-    ? [group('', [item('/einstellungen/darstellung', 'palette', 'Darstellung'), item('/einstellungen/zugaenge', 'key-round', 'Mein Zugang'), item('/einstellungen/papierkorb', 'trash-2', 'Papierkorb')]),
+    ? [group('', [item('/einstellungen/darstellung', 'palette', 'Darstellung'), item('/einstellungen/zugaenge', 'key-round', 'Mein Zugang'), item('/einstellungen/verbindungen', 'plug-zap', 'Verbindungen'), item('/einstellungen/papierkorb', 'trash-2', 'Papierkorb')]),
       app.me.is_admin ? group('Verwaltung', [item('/einstellungen/personen', 'user', 'Personen'), item('/einstellungen/gruppen', 'users', 'Gruppen'), item('/einstellungen/dienste', 'sparkles', 'Dienste')]) : null]
     : [group('', navTree(trees.filter((t) => t.board.own), link, again)), group('Mit mir geteilt', navTree(trees.filter((t) => !t.board.own), link, again))];
   $('subnav').replaceChildren(

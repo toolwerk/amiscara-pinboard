@@ -1,0 +1,49 @@
+# Nextcloud und GitHub
+
+Jede Person verbindet ihr eigenes Konto unter Einstellungen, Verbindungen. Danach lassen sich Zettel verknüpfen: im geöffneten Zettel unter „Verknüpft“.
+
+Der Abgleich läuft in beide Richtungen. Änderungen aus dem Pinboard gehen nach wenigen Sekunden hinaus, Änderungen von dort kommen spätestens nach einer Minute an. Das Pinboard muss dafür nicht aus dem Internet erreichbar sein, es braucht nur selbst Zugang zu den Diensten.
+
+**Wenn beide Seiten dasselbe ändern:** Titel, Text, erledigt und Fälligkeit werden einzeln verglichen. Nur wenn beide Seiten dasselbe Feld geändert haben, gilt die Fassung von dort. Die aus dem Pinboard steht im Verlauf, mit „Zurück“ gilt sie wieder.
+
+**Wer was darf:** Eine Verbindung gehört einer Person, nur sie kann darüber verknüpfen. Einen verknüpften Zettel ändern können alle mit Schreibrecht auf dem Board, und das geht mit dem Konto der Person hinaus, der die Verbindung gehört.
+
+Bilder bleiben im Pinboard.
+
+## Nextcloud
+
+1. In Nextcloud unter Einstellungen, Sicherheit ein App-Passwort erstellen.
+2. Im Pinboard Adresse, Benutzername und App-Passwort eintragen.
+
+| | Aufgabe | Termin |
+|---|---|---|
+| Wohin | Liste, die Aufgaben aufnimmt | Kalender |
+| Abgeglichen | Titel, Text, erledigt, Fälligkeit | Titel, Text, Tag |
+| Ohne Fälligkeit | bleibt, ohne Datum | wartet, bis der Zettel ein Datum hat |
+
+- Termine sind ganztägig. Wer in Nextcloud eine Uhrzeit, einen Ort oder eine Erinnerung einträgt, behält sie, auch wenn der Tag sich im Pinboard ändert.
+- Wird der Zettel gelöscht oder die Verknüpfung gelöst, verschwinden Aufgabe und Termin aus Nextcloud. Mit „Rückgängig“ kommen sie wieder.
+- Wird der Eintrag in Nextcloud gelöscht, bleibt der Zettel und die Verknüpfung endet.
+- Getestet mit Nextcloud 32. Andere Server mit CalDAV sind nicht vorgesehen.
+
+## GitHub
+
+1. Bei GitHub ein „Fine-grained token“ anlegen, die Repos auswählen und bei „Issues“ Lesen und Schreiben erlauben.
+2. Im Pinboard das Token eintragen.
+
+- **Einzelner Zettel:** Wird zu einem neuen Issue oder hängt sich an ein vorhandenes. Erledigt heißt geschlossen.
+- **Ganzes Board:** Board-Optionen, „Mit GitHub-Repo verbinden“. Alle offenen Issues werden zu Zetteln, neue kommen dazu. Pull Requests nicht.
+- **Neue Zettel als Issue** gibt es nur, wenn das beim Verbinden angehakt ist. In einem öffentlichen Repo liest sie jeder. Ein Zettel wird erst zum Issue, wenn er einen eigenen Titel hat und eine Minute lang nicht geändert wurde.
+- Wird ein Zettel gelöscht, bleibt das Issue offen und kommt nicht wieder herein.
+- Labels, Kommentare und Zuständige werden nicht abgeglichen.
+
+## Command Line
+
+```sh
+pinboard connect nextcloud https://cloud.example.org name   # App-Passwort über die Standardeingabe
+pinboard connect github                                     # Token über die Standardeingabe
+pinboard connect list
+pinboard sync 48 task
+pinboard sync 48 issue --target besitzer/repo
+pinboard repo set Software besitzer/repo
+```

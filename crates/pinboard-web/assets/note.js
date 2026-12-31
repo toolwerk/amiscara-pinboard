@@ -3,6 +3,7 @@ import { h, icon, noteIcon, api, toast, modal, closeButton, dateText } from './u
 import { facePicker, readImage } from './face.js';
 import { current, changeRow, swatches, setOpened } from './board.js';
 import { write, writers } from './live.js';
+import { linkRows } from './links.js';
 
 export async function openNote(id, { reload, fresh = false }) {
   // `base` is the text the writing began with, `draft` what stands in the
@@ -108,6 +109,7 @@ export async function openNote(id, { reload, fresh = false }) {
           may ? row('Farbe', swatches(note.color, (color) => change({ color }))) : null,
           may ? row('Icon oder Bild', h('button', { type: 'button', class: 'btn btn-sm', onclick: () => facePicker(note, load) }, note.icon ? noteIcon(note.icon) : icon('image'), note.icon || note.cover ? 'Ändern' : 'Wählen')) : null,
           note.child?.accessible ? row(h('span', {}, 'Board', h('small', {}, `${note.child.done} von ${note.child.total} erledigt`)), h('a', { class: 'btn btn-sm', href: `/board/${note.child.id}` }, 'Öffnen')) : null),
+        may || note.links.length ? h('div', {}, h('h2', { class: 'pb-side-title' }, 'Verknüpft'), linkRows({ ...note, repo: board?.repo?.repo }, may, load)) : null,
         h('div', {}, h('h2', { class: 'pb-side-title' }, 'Verlauf'), h('ul', { class: 'pb-changes' }, note.history.map((c) => changeRow(c, () => load().catch(() => d.close()))))),
         may ? h('div', { class: 'pb-actions' }, h('button', { type: 'button', class: 'btn btn-sm', onclick: async () => { await api('note_delete', { note: id }); d.close(); toast(`„${note.title}“ gelöscht`, false, { text: 'Rückgängig', run: async () => { await api('undo', { board: note.board_id }); reload(); } }); } }, icon('trash-2'), 'Zettel löschen')) : null));
     people();
@@ -121,7 +123,8 @@ export async function openNote(id, { reload, fresh = false }) {
     el.textContent = names.length ? `${names.join(', ')} schreibt gerade an diesem Text.` : '';
   }
   async function changed(e) {
-    if (e.note !== id || box.contains(document.activeElement) && document.activeElement.matches('.pb-title')) return;
+    if (e.note ? e.note !== id : !note.links.length || editing) return;
+    if (box.contains(document.activeElement) && document.activeElement.matches('.pb-title, input, select')) return;
     const fresh = await api('note_get', { note: id }).catch(() => null);
     if (!fresh) { if (!editing) d?.close(); return; }
     if (editing) { if (fresh.body !== base && clash === null) hint('Der Text wurde gerade von jemand anderem geändert. Beim Speichern siehst du beide.'); return; }

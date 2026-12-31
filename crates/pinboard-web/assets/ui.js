@@ -130,7 +130,7 @@ export function dateText(iso) {
   return d.toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' });
 }
 export const timeText = (iso) => new Date(iso).toLocaleString('de-DE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-export const CHANNELS = { web: 'im Browser', api: 'über die API', cli: 'über die Command Line', mcp: 'per MCP' };
+export const CHANNELS = { web: 'im Browser', api: 'über die API', cli: 'über die Command Line', mcp: 'per MCP', nextcloud: 'aus Nextcloud', github: 'von GitHub' };
 export const COLORS = { yellow: 'Gelb', blue: 'Blau', green: 'Grün', pink: 'Rosa', white: 'Weiß' };
 export const ROLES = { read: 'Lesen', edit: 'Bearbeiten', manage: 'Verwalten' };
 export const roleSelect = (value, label, change) => h('select', { class: 'select w-auto', 'aria-label': label, onchange: (e) => change(e.target.value) },

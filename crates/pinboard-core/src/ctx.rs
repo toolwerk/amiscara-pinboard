@@ -54,6 +54,7 @@ pub struct Ctx<'a> {
     pub(crate) moved: RefCell<Vec<String>>,
     pub(crate) event: RefCell<Option<Event>>,
     pub(crate) vault: Option<&'a Vault>,
+    pub(crate) ask: std::cell::Cell<bool>,
 }
 
 /// A change that has happened, for everybody who watches.
@@ -68,6 +69,8 @@ pub struct Event {
     pub kind: String,
     pub channel: &'static str,
     pub summary: String,
+    /// Other services are to be asked now, not only told
+    pub ask: bool,
 }
 
 /// Counters that must not stop or be part of an undo.
@@ -81,12 +84,12 @@ pub(crate) fn nudge(conn: &Connection, boards: &[String]) -> Result<Event> {
         conn.execute("UPDATE boards SET version = version + 1 WHERE id = ?1", [b])?;
     }
     Ok(Event { boards: boards.to_vec(), board: boards.first().cloned().unwrap_or_default(), note: None, account: String::new(), name: String::new(),
-        kind: String::new(), channel: "sync", summary: String::new() })
+        kind: String::new(), channel: "sync", summary: String::new(), ask: false })
 }
 
 impl<'a> Ctx<'a> {
     pub fn new(tx: &'a Transaction<'a>, who: &'a Principal, op: &'static str) -> Self {
-        Self { tx, who, op, touched: RefCell::default(), change: RefCell::default(), moved: RefCell::default(), event: RefCell::default(), vault: None }
+        Self { tx, who, op, touched: RefCell::default(), change: RefCell::default(), moved: RefCell::default(), event: RefCell::default(), vault: None, ask: std::cell::Cell::new(false) }
     }
 
     /// The role on a board that exists; without one the board is unknown.
@@ -155,7 +158,7 @@ impl<'a> Ctx<'a> {
     /// Starts the comparison with other services now.
     pub(crate) fn wake(&self) {
         *self.event.borrow_mut() = Some(Event { boards: Vec::new(), board: String::new(), note: None, account: self.who.id.clone(), name: self.who.name.clone(),
-            kind: self.who.kind.clone(), channel: "wake", summary: String::new() });
+            kind: self.who.kind.clone(), channel: "wake", summary: String::new(), ask: true });
     }
 
     pub(crate) fn vault(&self) -> Result<&Vault> {
@@ -209,6 +212,7 @@ impl<'a> Ctx<'a> {
             kind: self.who.kind.clone(),
             channel: self.who.channel.as_str(),
             summary: change.summary,
+            ask: self.ask.get(),
         });
         Ok(())
     }

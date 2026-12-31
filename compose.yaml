@@ -1,6 +1,6 @@
 services:
   pinboard:
-    image: amiscara-pinboard:0.1.4
+    image: amiscara-pinboard:0.4.0
     build: .
     restart: unless-stopped
     ports:
@@ -15,6 +15,7 @@ services:
       PINBOARD_OIDC_NAME: ${PINBOARD_OIDC_NAME:-Keycloak}
       PINBOARD_OIDC_ROLE: ${PINBOARD_OIDC_ROLE:-}
       PINBOARD_OIDC_ADMIN_ROLE: ${PINBOARD_OIDC_ADMIN_ROLE:-}
+      PINBOARD_OIDC_GROUPS: ${PINBOARD_OIDC_GROUPS:-groups}
     volumes:
       - pinboard:/data
     read_only: true

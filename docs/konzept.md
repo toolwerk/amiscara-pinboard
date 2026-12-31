@@ -15,9 +15,11 @@ Mit **Vorschlag** markierte Punkte sind so gebaut oder geplant, aber noch nicht 
 | Verschachtelung | Ein Zettel kann selbst ein Board sein und zeigt „n von y erledigt“ |
 | Inhalt eines Zettels | Markdown, Checklisten, Bilder, Fälligkeitsdatum |
 | Erledigt | Jeder Zettel lässt sich unabhängig von Spalten auf erledigt setzen. Gibt es eine Spalte für Erledigtes, wandert er automatisch dorthin |
-| Zusammenarbeit | Mehrere Personen auf derselben Tafel, Rechte pro Board |
+| Zusammenarbeit | Mehrere Personen auf derselben Tafel, Rechte pro Board für Personen und Gruppen |
+| Verwaltung | Legt Personen und Gruppen an. Fremde Boards sieht auch sie nur, wenn sie geteilt sind |
 | KI | Arbeitet per MCP direkt mit, mit eigenem Zugang und eigenen Rechten |
-| Nextcloud, GitHub | Nur am Server. GitHub in beide Richtungen |
+| Nextcloud, GitHub | Nur am Server, beide in beide Richtungen |
+| Beide Seiten ändern dasselbe | Es gilt die Fassung aus Nextcloud oder GitHub, die aus dem Pinboard steht im Verlauf und kommt mit „Zurück“ wieder (**Vorschlag**) |
 | Oberfläche | Theming von Anfang an, Grundlage Toolwerk UI |
 
 ## Anordnungen
@@ -40,6 +42,5 @@ Mit **Vorschlag** markierte Punkte sind so gebaut oder geplant, aber noch nicht 
 ## Offene Fragen
 
 - Fühlt sich das gemischte Board richtig an?
-- GitHub in beide Richtungen: Wer gewinnt, wenn Zettel und Issue gleichzeitig geändert werden?
 - Stufe 2: Wie kommt ein Board aus der iCloud auf den Server?
 - Markenrecherche und Domain

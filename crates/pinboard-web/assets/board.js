@@ -4,6 +4,7 @@ import { app, crumbs, go, home, loadBoards } from './app.js';
 import { openNote } from './note.js';
 import { facePicker } from './face.js';
 import { boardPicker } from './tree.js';
+import { linkMarks, boardRepo } from './links.js';
 import { follow, unfollow, others, isHere, writers, drawMice } from './live.js';
 import { zoom, boardPoint, placeInView, viewTools, openView, closeView, isPanning } from './view.js';
 
@@ -30,6 +31,7 @@ export function leaveBoard() { board = null; drag = null; unfollow(); closeView(
 async function changed(e) {
   if (!board) return;
   await refreshBoard().catch(() => {});
+  if (e.channel === 'sync') opened?.changed(e);
   if (e.account === app.me.id && e.channel === 'web') return;
   if (e.note) {
     opened?.changed(e);
@@ -121,7 +123,7 @@ function render() {
   const surface = h('div', { class: 'pb-surface', 'data-board': board.id, 'data-view': `${board.id} ${board.arrangement}` }, narrow.matches ? canvas : h('div', { class: 'pb-world' }, canvas));
   const above = parents();
   const head = h('div', { class: `pb-head${above.length ? ' is-nested' : ''}` }, crumbs([...above, { text: board.title }]), h('h1', { class: 'sr-only' }, board.title),
-    h('div', { class: 'pb-head-info' }, h('span', {}, `${board.done} von ${board.total} erledigt${edit ? '' : ', nur lesen'}`)),
+    h('div', { class: 'pb-head-info' }, h('span', {}, `${board.done} von ${board.total} erledigt${edit ? '' : ', nur lesen'}`), board.repo ? h('span', { class: board.repo.error ? 'text-error' : '', title: board.repo.error }, board.repo.error ? `GitHub: ${board.repo.repo}, Abgleich gestört` : `GitHub: ${board.repo.repo}`) : null),
     h('div', { class: 'pb-head-actions' },
       narrow.matches && !others().length ? null : facesEl(),
       h('button', { type: 'button', class: 'btn btn-sm', onclick: share }, icon('users'), 'Teilen'),
@@ -224,7 +226,7 @@ function noteEl(n) {
     n.child && !child ? h('p', { class: 'pb-text' }, 'Zeigt auf ein Board, auf das du keinen Zugriff hast.') : null,
     h('div', { class: 'pb-foot' }, h('div', { class: 'pb-meta' },
       n.due ? h('span', { class: !n.done && n.due < today() ? 'is-late' : '' }, icon('calendar', 'size-3.5'), !n.done && n.due < today() ? `überfällig, ${dateText(n.due)}` : dateText(n.due)) : null,
-      n.checklist ? h('span', {}, icon('list-checks', 'size-3.5'), `${n.checklist.done} von ${n.checklist.total}`) : null,
+      n.checklist ? h('span', {}, icon('list-checks', 'size-3.5'), `${n.checklist.done} von ${n.checklist.total}`) : null, linkMarks(n),
       writers(n.id).length ? writingEl(writers(n.id)) : null),
     h('button', { type: 'button', class: 'pb-check', disabled: !edit, 'aria-pressed': String(n.done), 'aria-label': n.done ? `„${n.title}“ wieder öffnen` : `„${n.title}“ auf erledigt setzen`, onclick: () => act('note_done', { note: n.id, done: !n.done }) }, h('span', {}, n.done ? icon('check', 'size-3') : null))));
   const show = () => openNote(n.id, { reload });
@@ -366,6 +368,7 @@ function options(anchor) {
   menu(anchor, [
     ...(canEdit() ? [{ title: 'Anordnung' }, ...kinds.map(([v, text, sub]) => ({ text, sub, checked: board.arrangement === v, run: () => set(v) })), { line: true },
       { icon: 'pencil', text: 'Board umbenennen', run: () => ask('Board umbenennen', 'Titel', board.title, 'Speichern', (title) => act('board_update', { board: board.id, title })) }] : []),
+    board.role === 'manage' ? { icon: 'code-xml', text: board.repo ? 'GitHub-Repo' : 'Mit GitHub-Repo verbinden', sub: board.repo ? (board.repo.error ? 'Der Abgleich klappt gerade nicht' : board.repo.repo) : null, run: () => boardRepo(board, reload) } : null,
     { icon: 'history', text: 'Verlauf', run: showHistory },
     board.role === 'manage' ? { icon: 'trash-2', text: 'Board löschen', run: () => confirmDialog('Board löschen', `„${board.title}“ kommt in den Papierkorb. Dort kannst du es wiederherstellen.`, 'Board löschen', async () => {
       const parent = parents().at(-1)?.href;

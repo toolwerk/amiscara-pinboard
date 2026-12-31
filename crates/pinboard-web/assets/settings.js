@@ -1,6 +1,7 @@
 // Settings: look, access and trash.
 import { h, icon, api, toast, menu, ask, dialog, confirmDialog, timeText, face } from './ui.js';
 import { app, page, loadBoards } from './app.js';
+import { connectionsPage } from './links.js';
 
 const card = (title, action, ...rows) => h('section', { class: 'admin-card' }, h('div', { class: 'admin-card-head flex items-center gap-3' }, h('h2', { class: 'pb-card-title flex-1' }, title), action), rows);
 const row = (label, sub, control) => h('div', { class: 'settings-row border-t border-base-300' }, h('div', {}, h('span', { class: 'settings-row-label' }, label), sub ? h('span', { class: 'settings-row-desc' }, sub) : null), h('div', { class: 'settings-row-control' }, control));
@@ -114,4 +115,4 @@ async function trash() {
     h('button', { type: 'button', class: 'btn btn-sm', onclick: async () => { await api('board_restore', { id: b.id }); await loadBoards(); await trash(); toast(`„${b.title}“ ist wieder da`); } }, 'Wiederherstellen'))) : h('p', { class: 'pb-hint' }, 'Der Papierkorb ist leer.'))));
 }
 
-export const settingsPage = (name) => ({ zugaenge: access, papierkorb: trash, ...(app.me.is_admin ? { personen: people, gruppen: groups, dienste: services } : {}) }[name] || look)();
+export const settingsPage = (name) => ({ zugaenge: access, verbindungen: () => connectionsPage((...content) => page(crumb('Verbindungen'), ...content), card), papierkorb: trash, ...(app.me.is_admin ? { personen: people, gruppen: groups, dienste: services } : {}) }[name] || look)();

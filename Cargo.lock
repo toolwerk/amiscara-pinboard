@@ -1269,7 +1269,7 @@ checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 
 [[package]]
 name = "pinboard-app"
-version = "0.1.4"
+version = "0.4.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -1288,7 +1288,7 @@ dependencies = [
 
 [[package]]
 name = "pinboard-core"
-version = "0.1.4"
+version = "0.4.0"
 dependencies = [
  "ammonia",
  "argon2",
@@ -1307,7 +1307,7 @@ dependencies = [
 
 [[package]]
 name = "pinboard-mcp"
-version = "0.1.4"
+version = "0.4.0"
 dependencies = [
  "axum",
  "pinboard-core",
@@ -1319,7 +1319,7 @@ dependencies = [
 
 [[package]]
 name = "pinboard-sync"
-version = "0.1.4"
+version = "0.4.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -1334,7 +1334,7 @@ dependencies = [
 
 [[package]]
 name = "pinboard-web"
-version = "0.1.4"
+version = "0.4.0"
 dependencies = [
  "axum",
  "base64 0.22.1",

@@ -7,26 +7,40 @@ Ein Rust-Programm, eine SQLite-Datei. Kein weiterer Dienst.
 | `pinboard-core` | Datenmodell, Regeln, Rechte, Verlauf. Kennt weder HTTP noch MCP |
 | `pinboard-web` | Seiten, Dateien der Oberfläche, Sitzungen, REST-API |
 | `pinboard-mcp` | MCP über Streamable HTTP unter `/mcp` |
+| `pinboard-sync` | Abgleich mit Nextcloud (CalDAV) und GitHub im Hintergrund |
 | `pinboard-app` | Das Programm `pinboard`: Server und Command Line |
 
 ## Eine Tabelle für alle Vorgänge
 
 Jeder Vorgang steht einmal in `ops::OPS`: Name, Beschreibung, Schema der Angaben, Funktion. Daraus entstehen die REST-API (`POST /api/v1/<vorgang>`), die MCP-Werkzeuge und `pinboard call`. Die Web-Oberfläche nutzt dieselbe API. So kann keine Bedienung mehr oder weniger als die andere, und Rechte werden an genau einer Stelle geprüft.
 
-Ausnahme: Konten anlegen, Token anlegen und Passwörter ändern sind als `secret` markiert und erscheinen nicht in MCP. Eine KI soll sich keine weiteren Zugänge verschaffen können. Die Beschreibung der API liegt unter `/api/openapi.json`.
+Ausnahme: Konten, Token und Verbindungen anlegen und Passwörter ändern sind als `secret` markiert und erscheinen nicht in MCP. Eine KI soll sich keine weiteren Zugänge verschaffen können. Die Beschreibung der API liegt unter `/api/openapi.json`.
 
 ## Verlauf und gleichzeitige Änderungen
 
 Der Server ist maßgeblich. Jede Änderung läuft in einer Transaktion und legt den Stand davor und danach in `changes` ab. Rückgängig stellt den Stand davor wieder her und ist selbst ein Eintrag im Verlauf.
 
-`boards.version` zählt bei jeder Änderung hoch, auch in den Elternboards. Die Oberfläche fragt alle vier Sekunden mit der bekannten Version nach und bekommt meist nur „unverändert“.
+`boards.version` zählt bei jeder Änderung hoch, auch in den Elternboards. Der Browser hält unter `/api/live` einen Strom (Server-Sent Events) offen. Der Kern meldet jede Änderung, egal ob aus Browser, Command Line, MCP oder Abgleich, und die Oberfläche holt sich den neuen Stand. Anwesenheit und Mauszeiger laufen über denselben Strom und werden nicht gespeichert. Vor jeder gemeldeten Änderung wird das Recht neu geprüft. Reißt der Strom ab, fragt die Oberfläche alle vier Sekunden nach.
 
-**Entscheidung für 0.1:** Änderungsprotokoll statt CRDT. Es ist einfacher, lässt sich nachvollziehen und reicht, solange alle mit dem Server verbunden sind. Ändern zwei Personen gleichzeitig denselben Text, gewinnt die spätere Änderung, die frühere steht im Verlauf. Für Apps, die offline arbeiten (Stufe 2), muss diese Entscheidung neu geprüft werden.
+**Entscheidung:** Änderungsprotokoll statt CRDT. Es ist einfacher, lässt sich nachvollziehen und reicht, solange alle mit dem Server verbunden sind. Beim Speichern eines Textes schickt der Browser mit, von welcher Fassung er ausging (`expected_body`). Steht dort inzwischen eine andere, wird nichts geschrieben und beide Fassungen stehen zur Auswahl. Für Apps, die offline arbeiten (Stufe 2), muss diese Entscheidung neu geprüft werden.
+
+## Rechte
+
+Ein Board ist mit Konten (`members`) und Gruppen (`board_groups`) geteilt. Die Sicht `access` liefert je Konto das höchste Recht, alle Abfragen benutzen nur sie. Gruppen aus Keycloak werden bei jeder Anmeldung neu gesetzt. Mindestens eine Person verwaltet jedes Board selbst, nicht nur über eine Gruppe.
+
+## Abgleich mit Nextcloud und GitHub
+
+Die Vorgänge schreiben nur auf, was verknüpft sein soll. Mit den Diensten spricht ein eigener Thread: kurz nach einer Änderung im Pinboard und einmal pro Minute für Änderungen dort. Das Pinboard muss dafür nicht aus dem Internet erreichbar sein.
+
+Zu jeder Verknüpfung ist der Stand beider Seiten nach dem letzten Abgleich gespeichert. Verglichen wird jedes Feld einzeln (Titel, Text, erledigt, Fälligkeit). Hat sich eine Seite geändert, gilt sie. Haben sich beide geändert, gilt der andere Dienst, weil die Fassung aus dem Pinboard im Verlauf bleibt. Die Regel steht in `pinboard-core/src/sync.rs`.
+
+Der Abgleich handelt im Namen des Kontos, dem die Verbindung gehört. Darf es das Board nicht mehr bearbeiten, geht nichts mehr hinaus und nichts mehr herein. Einträge in Nextcloud werden zeilenweise geändert, damit Uhrzeit, Ort und Erinnerungen bleiben. Bilder bleiben im Pinboard.
 
 ## Sicherheit
 
 - Passwörter mit Argon2id, Token und Sitzungen nur als Prüfsumme gespeichert
 - Keycloak über OpenID Connect mit Code, PKCE, `state` und `nonce`. Das ID-Token kommt direkt vom Dienst über HTTPS, unverschlüsselte Adressen werden abgelehnt
+- Passwörter und Token für Nextcloud und GitHub mit XChaCha20-Poly1305 verschlüsselt. Der Schlüssel liegt in `pinboard.key` neben der Datenbank, nicht in ihr. Sie werden nur über HTTPS gesendet, Umleitungen werden nicht verfolgt
 - Cookie `HttpOnly` und `SameSite`, bei HTTPS `Secure`. Schreibende Anfragen aus dem Browser prüfen die Herkunft
 - Inhaltsrichtlinie ohne Skripte und Stile im Dokument, keine Dateien von fremden Servern
 - Markdown wird auf dem Server zu bereinigtem HTML

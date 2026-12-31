@@ -15,23 +15,34 @@
 - [x] Anmeldung über Keycloak, wahlweise
 - [x] Logo
 - [ ] Im Alltag ausprobieren und die gemischte Anordnung verfeinern
+- [x] Boards als Baum, vollständige Command Line
+
+### M2 Live-Zusammenarbeit
+
+- [x] Änderungen sofort zeigen statt alle vier Sekunden nachfragen
+- [x] Sehen, wer gerade auf der Tafel ist
+- [x] Hinweis, wenn zwei Personen denselben Text bearbeiten
+
+### Gruppen und Verwaltung
+
+- [x] Gruppen, lokal und aus Keycloak
+- [x] Personen, Gruppen und Dienste im Browser verwalten
+
+### M3 Nextcloud
+
+- [x] Zettel als Aufgabe, als Kalendereintrag oder als beides (CalDAV)
+
+### M4 GitHub
+
+- [x] Zettel mit einem Issue verknüpfen, beide Richtungen
+- [x] Regel für gleichzeitige Änderungen
+- [x] Ganzes Board mit einem Repo verbinden
+- [ ] Mit einem echten Repo ausprobieren
+
+### Später in Stufe 1
+
 - [ ] Fertiges Image veröffentlichen
-
-### M2 Live-Zusammenarbeit (0.2)
-
-- [ ] Änderungen sofort zeigen statt alle vier Sekunden nachfragen
-- [ ] Sehen, wer gerade auf der Tafel ist
-- [ ] Hinweis, wenn zwei Personen denselben Text bearbeiten
-
-### M3 Nextcloud (0.3)
-
-- [ ] Zettel als Aufgabe, als Kalendereintrag oder als beides (CalDAV)
-
-### M4 GitHub (0.4)
-
-- [ ] Zettel mit einem Issue verknüpfen, beide Richtungen
-- [ ] Regel für gleichzeitige Änderungen
-- [ ] Ganzes Board mit einem Repo verbinden
+- [ ] Oberfläche auf Englisch
 
 ## Stufe 2: Apps
 

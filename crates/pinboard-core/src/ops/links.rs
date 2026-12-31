@@ -352,6 +352,7 @@ pub fn board_repo_set(ctx: &Ctx, a: BoardRepoArgs) -> Result<Value> {
            connection_id = ?2, repo = ?3, create_issues = ?4, error = NULL",
         params![board, connection, repo, a.create_issues, util::now()],
     )?;
+    ctx.ask.set(true);
     ctx.change_final(&board, None, format!("Board mit {repo} verbunden{}", if a.create_issues { ", neue Zettel werden zu Issues" } else { "" }));
     Ok(json!({"ok": true}))
 }

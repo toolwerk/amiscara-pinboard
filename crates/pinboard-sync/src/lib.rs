@@ -59,7 +59,7 @@ pub fn start(core: Arc<Core>) -> std::io::Result<Handle> {
     let (tx, rx) = channel();
     let tell = Mutex::new(tx.clone());
     core.watch(move |event| {
-        let signal = if event.channel == "wake" { Signal::All } else { Signal::Soon };
+        let signal = if event.ask { Signal::All } else { Signal::Soon };
         let _ = tell.lock().unwrap_or_else(PoisonError::into_inner).send(signal);
     });
     let thread = std::thread::Builder::new().name("sync".into()).spawn(move || run(&core, &rx))?;
