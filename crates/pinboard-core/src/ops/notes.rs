@@ -246,6 +246,9 @@ pub struct UpdateArgs {
     pub title: Option<String>,
     /// Markdown
     pub body: Option<String>,
+    /// Der Text, von dem die Änderung ausgeht. Steht dort inzwischen ein
+    /// anderer, wird nichts geändert und es kommt conflict zurück
+    pub expected_body: Option<String>,
     pub color: Option<String>,
     /// JJJJ-MM-TT, leer nimmt das Datum weg
     pub due: Option<String>,
@@ -265,6 +268,12 @@ pub fn update(ctx: &Ctx, a: UpdateArgs) -> Result<Value> {
     }
     if let Some(b) = &a.body {
         check_body(b)?;
+        if let Some(expected) = &a.expected_body {
+            let now: String = ctx.tx.query_row("SELECT body FROM notes WHERE id = ?1", [a.note], |r| r.get(0))?;
+            if now != *expected && now != *b {
+                return Err(CoreError::Conflict("Der Text wurde inzwischen von jemand anderem geändert.".into()));
+            }
+        }
         ctx.tx.execute("UPDATE notes SET body = ?2 WHERE id = ?1", params![a.note, b])?;
         parts.push("Text");
     }
@@ -368,6 +377,7 @@ pub fn mv(ctx: &Ctx, a: MoveArgs) -> Result<Value> {
             }
             ctx.tx.execute("UPDATE notes SET board_id = ?2, column_id = NULL, prev_column = NULL WHERE id = ?1", params![a.note, target])?;
             ctx.tx.execute("UPDATE boards SET version = version + 1 WHERE id = ?1", [&target])?;
+            ctx.moved.borrow_mut().push(target.clone());
             board = target;
         }
     }

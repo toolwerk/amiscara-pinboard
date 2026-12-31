@@ -1,13 +1,46 @@
 // One note, open: text, checklist, images, links and history.
 import { h, icon, noteIcon, api, toast, modal, closeButton, dateText } from './ui.js';
 import { facePicker, readImage } from './face.js';
-import { current, changeRow, swatches } from './board.js';
+import { current, changeRow, swatches, setOpened } from './board.js';
+import { write, writers } from './live.js';
 
 export async function openNote(id, { reload, fresh = false }) {
-  let note, d, editing = false;
+  // `base` is the text the writing began with, `draft` what stands in the
+  // field, `clash` the text somebody else has saved in between.
+  let note, d, editing = false, base = '', draft = '', clash = null;
   const box = h('div', { class: 'modal-box pb-note-box' });
 
   const change = async (args) => { await api('note_update', { note: id, ...args }); await load(); };
+
+  function edit(on) {
+    editing = on;
+    clash = null;
+    if (on) base = draft = note.body;
+    write(on ? id : null);
+    render();
+  }
+  async function save() {
+    try {
+      await api('note_update', { note: id, body: draft, expected_body: base });
+    } catch (e) {
+      if (e.code !== 'conflict') throw e;
+      note = await api('note_get', { note: id });
+      clash = note.body;
+      return render();
+    }
+    editing = false;
+    write(null);
+    await load();
+  }
+  /** Both texts, and a choice. Nothing is lost: the other one stays in the history. */
+  function clashBox() {
+    return h('div', { class: 'pb-conflict', role: 'alert' }, h('p', {}, h('strong', {}, 'Der Text wurde inzwischen geändert.'), ' Deiner steht noch im Feld und ist nicht gespeichert. So lautet der andere:'),
+      h('pre', {}, clash || '(leer)'),
+      h('div', { class: 'pb-actions' },
+        h('button', { type: 'button', class: 'btn btn-sm', onclick: () => { draft = `${draft}\n\n${clash}`; base = clash; clash = null; render(); } }, 'Beide untereinander'),
+        h('button', { type: 'button', class: 'btn btn-sm', onclick: () => { base = clash; save(); } }, 'Meinen speichern'),
+        h('button', { type: 'button', class: 'btn btn-sm', onclick: () => edit(false) }, 'Den anderen behalten')));
+  }
 
   async function load() {
     note = await api('note_get', { note: id });
@@ -17,61 +50,89 @@ export async function openNote(id, { reload, fresh = false }) {
   // The n-th box of the rendered list is the n-th „- [ ]“ of the text.
   function toggleItem(index) {
     let i = -1;
-    return change({ body: note.body.replace(/^(\s*(?:[-*+]|\d+[.)])\s+\[)([ xX])(\])/gm, (all, a, mark, b) => (++i === index ? a + (mark === ' ' ? 'x' : ' ') + b : all)) });
+    const before = note.body;
+    return api('note_update', { note: id, expected_body: before, body: before.replace(/^(\s*(?:[-*+]|\d+[.)])\s+\[)([ xX])(\])/gm, (all, a, mark, b) => (++i === index ? a + (mark === ' ' ? 'x' : ' ') + b : all)) }).finally(load);
   }
 
   async function addImage(file) {
-    await api('image_add', { note: id, ...await readImage(file) });
-    await load();
+    const made = await api('image_add', { note: id, ...await readImage(file) });
+    if (!editing) return load();
+    // The picture stands at the end of the saved text; the open one gets it too.
+    note = await api('note_get', { note: id });
+    const at = note.body.lastIndexOf('![');
+    if (at >= 0 && note.body.includes(made.url)) {
+      draft = `${draft.trimEnd()}\n\n${note.body.slice(at)}`.trim();
+      if (note.body.slice(0, at).trim() === base.trim()) base = note.body;
+    }
+    render();
   }
 
   function render() {
-    const board = current(), edit = board && board.role !== 'read';
+    const board = current(), may = board && board.role !== 'read';
     box.style.setProperty('--paper', `var(--n-${note.color})`);
     const title = h('textarea', { class: 'pb-title', 'aria-label': 'Titel', rows: 1, maxlength: 200, onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } }, onchange: (e) => e.target.value.trim() && change({ title: e.target.value }) }, note.title);
-    title.readOnly = !edit;
+    title.readOnly = !may;
     const text = h('div', { class: 'pb-body' });
     if (editing) {
-      const area = h('textarea', { class: 'textarea w-full pb-area', 'aria-label': 'Text in Markdown', value: note.body });
-      const save = async () => { editing = false; await change({ body: area.value }); };
+      const area = h('textarea', { class: 'textarea w-full pb-area', 'aria-label': 'Text in Markdown', value: draft, oninput: (e) => { draft = e.target.value; } });
+      if (clash !== null) text.append(clashBox());
       area.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) save(); });
       text.append(area, h('p', { class: 'pb-hint' }, 'Markdown. „- [ ] Text“ wird zur Checkliste. Bilder kannst du einfügen oder hineinziehen.'),
-        h('div', { class: 'pb-actions' }, h('button', { type: 'button', class: 'btn btn-primary btn-sm', onclick: save }, 'Speichern'), h('button', { type: 'button', class: 'btn btn-sm', onclick: () => { editing = false; render(); } }, 'Abbrechen')));
+        h('div', { class: 'pb-actions' }, h('button', { type: 'button', class: 'btn btn-primary btn-sm', onclick: save }, 'Speichern'), h('button', { type: 'button', class: 'btn btn-sm', onclick: () => edit(false) }, 'Abbrechen')));
     } else if (note.body) {
       // The only HTML from outside; the server has cleaned it.
       text.innerHTML = note.body_html;
-      text.querySelectorAll('input[type=checkbox]').forEach((c, i) => { c.disabled = !edit; c.addEventListener('change', () => toggleItem(i)); });
+      text.querySelectorAll('input[type=checkbox]').forEach((c, i) => { c.disabled = !may; c.addEventListener('change', () => toggleItem(i)); });
       text.querySelectorAll('a[href^="http"]').forEach((a) => { a.target = '_blank'; a.rel = 'noopener noreferrer'; });
-    } else text.append(h('p', { class: 'pb-hint' }, edit ? 'Noch kein Text.' : 'Kein Text.'));
+    } else text.append(h('p', { class: 'pb-hint' }, may ? 'Noch kein Text.' : 'Kein Text.'));
 
     const file = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/gif,image/webp', hidden: true, onchange: (e) => addImage(e.target.files[0]) });
     const column = board?.columns.find((c) => c.id === note.column_id);
     const row = (label, control) => h('div', { class: 'pb-row' }, h('div', {}, label), control);
     const done = async () => { await api('note_done', { note: id, done: !note.done }); await load(); };
     box.replaceChildren(
-      h('div', { class: 'pb-note-main' }, h('div', { class: 'pb-hint' }, `Zettel ${note.id}, ${board?.title || ''}${column && board.arrangement !== 'free' ? ` / ${column.title}` : ''}${note.done ? ', erledigt' : ''}`), note.cover ? h('img', { class: 'pb-cover-large', src: `/bilder/${note.cover}`, alt: 'Titelbild' }) : null, title, text, file,
-        edit && !editing ? h('div', { class: 'pb-actions' },
+      h('div', { class: 'pb-note-main' }, h('div', { class: 'pb-hint' }, `Zettel ${note.id}, ${board?.title || ''}${column && board.arrangement !== 'free' ? ` / ${column.title}` : ''}${note.done ? ', erledigt' : ''}`), note.cover ? h('img', { class: 'pb-cover-large', src: `/bilder/${note.cover}`, alt: 'Titelbild' }) : null, title, h('p', { class: 'pb-hint pb-others', role: 'status', hidden: true }), text, file,
+        may && !editing ? h('div', { class: 'pb-actions' },
           h('button', { type: 'button', class: `btn btn-sm${note.done ? '' : ' btn-primary'}`, onclick: done }, icon(note.done ? 'rotate-ccw' : 'check'), note.done ? 'Wieder öffnen' : 'Auf erledigt setzen'),
-          h('button', { type: 'button', class: 'btn btn-sm', onclick: () => { editing = true; render(); box.querySelector('.pb-area').focus(); } }, icon('pencil'), 'Text bearbeiten'),
+          h('button', { type: 'button', class: 'btn btn-sm', onclick: () => { edit(true); box.querySelector('.pb-area').focus(); } }, icon('pencil'), 'Text bearbeiten'),
           h('button', { type: 'button', class: 'btn btn-sm', onclick: () => file.click() }, icon('image'), 'Bild'),
           note.child ? null : h('button', { type: 'button', class: 'btn btn-sm', onclick: async () => { await api('note_to_board', { note: id }); await load(); } }, icon('square-kanban'), 'In Board verwandeln')) : null),
       h('aside', { class: 'pb-note-side' }, h('div', { class: 'pb-actions' }, h('h2', { class: 'pb-side-title flex-1' }, 'Eigenschaften'), closeButton()),
         h('div', {},
-          row('Fällig', edit ? h('input', { type: 'date', class: 'input w-auto', 'aria-label': 'Fällig', value: note.due || '', onchange: (e) => change({ due: e.target.value }) }) : note.due ? dateText(note.due) : 'kein Datum'),
-          edit && board && board.arrangement !== 'free' && board.columns.length ? row('Spalte', h('select', { class: 'select w-auto', 'aria-label': 'Spalte', onchange: async (e) => {
+          row('Fällig', may ? h('input', { type: 'date', class: 'input w-auto', 'aria-label': 'Fällig', value: note.due || '', onchange: (e) => change({ due: e.target.value }) }) : note.due ? dateText(note.due) : 'kein Datum'),
+          may && board && board.arrangement !== 'free' && board.columns.length ? row('Spalte', h('select', { class: 'select w-auto', 'aria-label': 'Spalte', onchange: async (e) => {
             const c = board.columns.find((x) => x.id === note.column_id);
             await api('note_move', e.target.value ? { note: id, column: e.target.value } : { note: id, x: (c?.x || 0) + 290, y: (c?.y || 0) + 60 });
             await load();
           } }, h('option', { value: '', selected: !note.column_id }, board.arrangement === 'columns' ? 'Ohne Spalte' : 'Frei auf der Tafel'), board.columns.map((c) => h('option', { value: c.id, selected: c.id === note.column_id }, c.title)))) : null,
-          edit ? row('Farbe', swatches(note.color, (color) => change({ color }))) : null,
-          edit ? row('Icon oder Bild', h('button', { type: 'button', class: 'btn btn-sm', onclick: () => facePicker(note, load) }, note.icon ? noteIcon(note.icon) : icon('image'), note.icon || note.cover ? 'Ändern' : 'Wählen')) : null,
+          may ? row('Farbe', swatches(note.color, (color) => change({ color }))) : null,
+          may ? row('Icon oder Bild', h('button', { type: 'button', class: 'btn btn-sm', onclick: () => facePicker(note, load) }, note.icon ? noteIcon(note.icon) : icon('image'), note.icon || note.cover ? 'Ändern' : 'Wählen')) : null,
           note.child?.accessible ? row(h('span', {}, 'Board', h('small', {}, `${note.child.done} von ${note.child.total} erledigt`)), h('a', { class: 'btn btn-sm', href: `/board/${note.child.id}` }, 'Öffnen')) : null),
         h('div', {}, h('h2', { class: 'pb-side-title' }, 'Verlauf'), h('ul', { class: 'pb-changes' }, note.history.map((c) => changeRow(c, () => load().catch(() => d.close()))))),
-        edit ? h('div', { class: 'pb-actions' }, h('button', { type: 'button', class: 'btn btn-sm', onclick: async () => { await api('note_delete', { note: id }); d.close(); toast(`„${note.title}“ gelöscht`, false, { text: 'Rückgängig', run: async () => { await api('undo', { board: note.board_id }); reload(); } }); } }, icon('trash-2'), 'Zettel löschen')) : null));
+        may ? h('div', { class: 'pb-actions' }, h('button', { type: 'button', class: 'btn btn-sm', onclick: async () => { await api('note_delete', { note: id }); d.close(); toast(`„${note.title}“ gelöscht`, false, { text: 'Rückgängig', run: async () => { await api('undo', { board: note.board_id }); reload(); } }); } }, icon('trash-2'), 'Zettel löschen')) : null));
+    people();
   }
 
+  /** Who else writes here, without touching the field. */
+  function people() {
+    const names = writers(id), el = box.querySelector('.pb-others');
+    if (!el) return;
+    el.hidden = !names.length;
+    el.textContent = names.length ? `${names.join(', ')} schreibt gerade an diesem Text.` : '';
+  }
+  async function changed(e) {
+    if (e.note !== id || box.contains(document.activeElement) && document.activeElement.matches('.pb-title')) return;
+    const fresh = await api('note_get', { note: id }).catch(() => null);
+    if (!fresh) { if (!editing) d?.close(); return; }
+    if (editing) { if (fresh.body !== base && clash === null) hint('Der Text wurde gerade von jemand anderem geändert. Beim Speichern siehst du beide.'); return; }
+    note = fresh;
+    render();
+  }
+  const hint = (text) => { const p = box.querySelector('.pb-others'); p.hidden = false; p.textContent = text; };
+
   await load();
-  d = modal(box, () => { if (location.search) history.replaceState(null, '', location.pathname); reload(); });
+  setOpened({ changed, people });
+  d = modal(box, () => { setOpened(null); if (editing) write(null); if (location.search) history.replaceState(null, '', location.pathname); reload(); });
   d.addEventListener('paste', (e) => { const f = [...e.clipboardData.files].find((x) => x.type.startsWith('image/')); if (f && current()?.role !== 'read') { e.preventDefault(); addImage(f); } });
   d.addEventListener('dragover', (e) => e.preventDefault());
   d.addEventListener('drop', (e) => { e.preventDefault(); if (current()?.role !== 'read' && e.dataTransfer.files[0]) addImage(e.dataTransfer.files[0]); });

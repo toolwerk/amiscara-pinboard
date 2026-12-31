@@ -4,6 +4,8 @@ import { h, icon, noteIcon, api, toast, menu, closeMenu, dialog, dateText, today
 import { boardPage, refreshBoard, leaveBoard } from './board.js';
 import { settingsPage } from './settings.js';
 import { setFull } from './view.js';
+import { connected } from './live.js';
+import { forest, navTree, reveal } from './tree.js';
 
 const $ = (id) => document.getElementById(id);
 export const app = { me: null, boards: [], page: '' };
@@ -50,12 +52,14 @@ function renderMenu() {
   const link = (b) => {
     const href = `/board/${b.id}`;
     const active = path === href || (path === '/' && b.id === home()?.id);
-    return h('li', {}, h('a', { href, class: active ? 'menu-active' : '', 'aria-current': active ? 'page' : null }, b.icon ? noteIcon(b.icon, 'size-4') : icon(b.id === home()?.id ? 'layout-grid' : 'square-kanban', 'size-4'),
-      h('span', { class: 'sn-label' }, b.title), h('span', { class: 'badge badge-sm badge-ghost ml-auto tabular-nums' }, `${b.done}/${b.total}`)));
+    return h('a', { href, class: active ? 'menu-active' : '', 'aria-current': active ? 'page' : null }, b.icon ? noteIcon(b.icon, 'size-4') : icon(b.id === home()?.id ? 'layout-grid' : 'square-kanban', 'size-4'),
+      h('span', { class: 'sn-label' }, b.title), h('span', { class: 'badge badge-sm badge-ghost ml-auto tabular-nums' }, `${b.done}/${b.total}`));
   };
+  const trees = forest(app.boards);
+  const again = (id) => { renderMenu(); document.querySelector(`#subnav-groups [data-branch="${id}"] .pb-twist`)?.focus(); };
   const groups = area === 'settings'
     ? [group('', [item('/einstellungen/darstellung', 'palette', 'Darstellung'), item('/einstellungen/zugaenge', 'key-round', 'Zugänge'), item('/einstellungen/papierkorb', 'trash-2', 'Papierkorb')])]
-    : [group('', app.boards.filter((b) => b.own).map(link)), group('Mit mir geteilt', app.boards.filter((b) => !b.own).map(link))];
+    : [group('', navTree(trees.filter((t) => t.board.own), link, again)), group('Mit mir geteilt', navTree(trees.filter((t) => !t.board.own), link, again))];
   $('subnav').replaceChildren(
     h('div', { class: 'sn-head flex h-12 shrink-0 items-center gap-1 px-4' }, h('span', { id: 'subnav-title', class: 'flex-1 text-lg font-semibold tracking-tight' }, area === 'settings' ? 'Einstellungen' : 'Boards')),
     h('nav', { id: 'subnav-groups', class: 'sn-groups min-h-0 flex-1 overflow-y-auto px-2 pb-3', 'aria-label': area === 'settings' ? 'Einstellungen' : 'Boards' }, groups,
@@ -111,6 +115,7 @@ async function route() {
   $('nav').checked = false;
   const path = location.pathname;
   if (path !== '/' && !path.startsWith('/board/')) setFull(false);
+  if (path.startsWith('/board/')) reveal(app.boards, decodeURIComponent(path.slice(7)));
   renderMenu();
   try {
     if (path.startsWith('/einstellungen/')) await settingsPage(path.split('/')[2]);
@@ -181,7 +186,9 @@ $('theme-toggle').addEventListener('click', () => { window.pinboardLook.set({ th
 new MutationObserver(themeButton).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
 // Others work on the same board: look for changes while the page is seen.
-setInterval(() => { if (!document.hidden) refreshBoard().catch(() => {}); }, 4000);
+// The stream tells it at once; asking is for the time without one.
+setInterval(() => { if (!document.hidden && !connected()) refreshBoard().catch(() => {}); }, 4000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshBoard().catch(() => {}); });
 
 (async () => {
   $('menu-open').append(icon('menu', 'size-5'));

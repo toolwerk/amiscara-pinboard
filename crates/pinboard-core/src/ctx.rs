@@ -49,6 +49,23 @@ pub struct Ctx<'a> {
     op: &'static str,
     touched: RefCell<Vec<Touch>>,
     change: RefCell<Option<Change>>,
+    /// Boards that look different after this operation.
+    pub(crate) moved: RefCell<Vec<String>>,
+    pub(crate) event: RefCell<Option<Event>>,
+}
+
+/// A change that has happened, for everybody who watches.
+#[derive(Debug, Clone)]
+pub struct Event {
+    /// The board of the change and all others that show it.
+    pub boards: Vec<String>,
+    pub board: String,
+    pub note: Option<i64>,
+    pub account: String,
+    pub name: String,
+    pub kind: String,
+    pub channel: &'static str,
+    pub summary: String,
 }
 
 /// Counters that must not stop or be part of an undo.
@@ -56,7 +73,7 @@ const NOT_COMPARED: [&str; 2] = ["version", "updated_at"];
 
 impl<'a> Ctx<'a> {
     pub fn new(tx: &'a Transaction<'a>, who: &'a Principal, op: &'static str) -> Self {
-        Self { tx, who, op, touched: RefCell::default(), change: RefCell::default() }
+        Self { tx, who, op, touched: RefCell::default(), change: RefCell::default(), moved: RefCell::default(), event: RefCell::default() }
     }
 
     /// The role on a board that exists; without one the board is unknown.
@@ -149,11 +166,22 @@ impl<'a> Ctx<'a> {
                     Value::Array(rows).to_string(), change.undoable, util::now()],
         )?;
         // The board and the boards that show its progress on a note.
-        self.tx.execute(
+        let mut stmt = self.tx.prepare(
             "UPDATE boards SET version = version + 1 WHERE id = ?1
-             OR id IN (SELECT board_id FROM notes WHERE child_board_id = ?1 AND deleted_at IS NULL)",
-            [&change.board],
+             OR id IN (SELECT board_id FROM notes WHERE child_board_id = ?1 AND deleted_at IS NULL) RETURNING id",
         )?;
+        let mut boards: Vec<String> = stmt.query_map([&change.board], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+        boards.append(&mut self.moved.borrow_mut());
+        *self.event.borrow_mut() = Some(Event {
+            boards,
+            board: change.board,
+            note: change.note,
+            account: self.who.id.clone(),
+            name: self.who.name.clone(),
+            kind: self.who.kind.clone(),
+            channel: self.who.channel.as_str(),
+            summary: change.summary,
+        });
         Ok(())
     }
 

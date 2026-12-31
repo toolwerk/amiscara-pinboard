@@ -43,7 +43,7 @@ export async function api(op, args = {}) {
     throw new Error('Der Server antwortet nicht. Bitte versuch es noch einmal.');
   }
   if (r.status === 401) { location.href = '/anmelden'; }
-  if (!r.ok) throw new Error(body.error.message);
+  if (!r.ok) throw Object.assign(new Error(body.error.message), { code: body.error.code });
   return body;
 }
 

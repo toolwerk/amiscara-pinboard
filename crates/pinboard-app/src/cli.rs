@@ -56,6 +56,78 @@ impl Arrangement {
     }
 }
 
+#[derive(Clone, Copy, ValueEnum)]
+pub enum Right {
+    Read,
+    Edit,
+    Manage,
+}
+
+#[derive(Subcommand)]
+pub enum Trash {
+    List,
+    /// id aus `trash list`
+    Restore { id: String },
+}
+
+#[derive(Subcommand)]
+pub enum Column {
+    Add {
+        board: String,
+        title: String,
+        /// Erledigte Zettel wandern in diese Spalte
+        #[arg(long)]
+        done: bool,
+    },
+    Rename { board: String, column: String, title: String },
+    /// Macht die Spalte zur Spalte für Erledigtes, mit --off wieder zu einer gewöhnlichen
+    Done {
+        board: String,
+        column: String,
+        #[arg(long)]
+        off: bool,
+    },
+    /// Löscht die Spalte, ihre Zettel bleiben
+    Delete { board: String, column: String },
+}
+
+#[derive(Subcommand)]
+pub enum Member {
+    List { board: String },
+    /// Gibt oder ändert ein Recht
+    Set { board: String, account: String, #[arg(value_enum)] role: Right },
+    Remove { board: String, account: String },
+}
+
+#[derive(Subcommand)]
+pub enum Account {
+    List,
+    /// Legt eine Person an. Liest das erste Passwort von der Standardeingabe
+    Person {
+        name: String,
+        email: String,
+        #[arg(long)]
+        admin: bool,
+    },
+    /// Legt einen Dienst an, etwa für eine KI oder ein Skript
+    Service { name: String },
+    Disable { account: String },
+}
+
+#[derive(Subcommand)]
+pub enum Token {
+    List,
+    /// Erzeugt ein Token und zeigt es einmal
+    Create {
+        name: String,
+        /// Konto eines Dienstes; ohne Angabe das eigene
+        #[arg(long)]
+        account: Option<String>,
+    },
+    /// id aus `token list`
+    Revoke { id: String },
+}
+
 #[derive(Subcommand)]
 pub enum Command {
     /// Listet die Boards mit Fortschritt
@@ -148,6 +220,35 @@ pub enum Command {
     History { board: String },
     /// Nimmt die letzte eigene Änderung zurück oder eine bestimmte aus dem Verlauf
     Undo { board: String, #[arg(long)] change: Option<i64> },
+    /// Lässt einen Zettel auf ein vorhandenes Board zeigen, ohne --board löst es den Verweis
+    Link {
+        note: i64,
+        #[arg(long)]
+        board: Option<String>,
+    },
+    /// Listet die Icons für Zettel
+    Icons,
+    /// Benennt ein Board um
+    RenameBoard { board: String, title: String },
+    /// Legt ein Board in den Papierkorb
+    DeleteBoard { board: String },
+    /// Papierkorb: Boards ansehen und wiederherstellen
+    #[command(subcommand)]
+    Trash(Trash),
+    /// Spalten eines Boards
+    #[command(subcommand)]
+    Column(Column),
+    /// Wer auf ein Board zugreifen darf
+    #[command(subcommand)]
+    Member(Member),
+    /// Konten, nur für die Verwaltung
+    #[command(subcommand)]
+    Account(Account),
+    /// Token für Command Line, MCP und Skripte
+    #[command(subcommand)]
+    Token(Token),
+    /// Ändert das eigene Passwort. Liest zwei Zeilen von der Standardeingabe: bisheriges und neues
+    Password,
     /// Listet alle Vorgänge für `call`
     Ops,
     /// Ruft einen beliebigen Vorgang auf, Angaben und Antwort als JSON
@@ -218,6 +319,26 @@ fn list(value: &Value, line: impl Fn(&Value) -> String, none: &str) -> String {
     match value.as_array() {
         Some(rows) if !rows.is_empty() => rows.iter().map(line).collect::<Vec<_>>().join("\n"),
         _ => none.to_owned(),
+    }
+}
+
+/// One line without its end: passwords never stand on the command line.
+fn read_line() -> Result<String, String> {
+    let mut line = String::new();
+    std::io::stdin().read_line(&mut line).map_err(|e| e.to_string())?;
+    Ok(line.trim_end_matches(['\r', '\n']).to_owned())
+}
+
+/// The id of a column by its title or id.
+fn column_id(client: &Client, board: &str, column: &str) -> Result<String, String> {
+    let b = client.call("board_get", &json!({"board": board}))?;
+    let empty = Vec::new();
+    let hits: Vec<&Value> = b["columns"].as_array().unwrap_or(&empty).iter()
+        .filter(|c| c["id"] == column || s(&c["title"]).to_lowercase() == column.to_lowercase()).collect();
+    match hits.as_slice() {
+        [one] => Ok(s(&one["id"]).to_owned()),
+        [] => Err(format!("Die Spalte „{column}“ gibt es auf diesem Board nicht.")),
+        _ => Err(format!("„{column}“ passt auf mehrere Spalten.")),
     }
 }
 
@@ -308,6 +429,73 @@ pub fn run(client: &Client, command: Command) -> Result<String, String> {
             )
         }
         Command::Undo { board, change } => format!("Zurückgenommen: {}", s(&call("undo", json!({"board": board, "change": change}))?["undone"])),
+        Command::Link { note, board } => {
+            call("note_link_board", json!({"note": note, "board": board}))?;
+            board.map_or_else(|| format!("Verweis von Zettel {note} gelöst"), |b| format!("Zettel {note} zeigt jetzt auf „{b}“"))
+        }
+        Command::Icons => list(&call("icon_list", json!({}))?["icons"], |i| format!("{:<22} {}", s(&i["name"]), s(&i["label"])), ""),
+        Command::RenameBoard { board, title } => {
+            call("board_update", json!({"board": board, "title": title}))?;
+            format!("Das Board heißt jetzt „{title}“")
+        }
+        Command::DeleteBoard { board } => {
+            call("board_delete", json!({"board": board}))?;
+            format!("„{board}“ liegt im Papierkorb")
+        }
+        Command::Trash(Trash::List) => list(&call("board_trash", json!({}))?["boards"], |b| format!("{}  {}  gelöscht {}", s(&b["id"]), s(&b["title"]), s(&b["deleted_at"])), "Der Papierkorb ist leer"),
+        Command::Trash(Trash::Restore { id }) => {
+            call("board_restore", json!({"id": id}))?;
+            "Board wiederhergestellt".into()
+        }
+        Command::Column(Column::Add { board, title, done }) => {
+            call("column_create", json!({"board": board, "title": title, "marks_done": done}))?;
+            format!("Spalte „{title}“ angelegt")
+        }
+        Command::Column(Column::Rename { board, column, title }) => {
+            call("column_update", json!({"column": column_id(client, &board, &column)?, "title": title}))?;
+            format!("Die Spalte heißt jetzt „{title}“")
+        }
+        Command::Column(Column::Done { board, column, off }) => {
+            call("column_update", json!({"column": column_id(client, &board, &column)?, "marks_done": !off}))?;
+            if off { "Die Spalte ist wieder eine gewöhnliche".into() } else { "Erledigte Zettel wandern jetzt in diese Spalte".into() }
+        }
+        Command::Column(Column::Delete { board, column }) => {
+            call("column_delete", json!({"column": column_id(client, &board, &column)?}))?;
+            format!("Spalte „{column}“ gelöscht. Ihre Zettel sind noch da.")
+        }
+        Command::Member(Member::List { board }) => list(&call("member_list", json!({"board": board}))?["members"], |m| format!("{:<8} {}", s(&m["role"]), s(&m["name"])), ""),
+        Command::Member(Member::Set { board, account, role }) => {
+            let role = match role { Right::Read => "read", Right::Edit => "edit", Right::Manage => "manage" };
+            call("member_set", json!({"board": board, "account": account, "role": role}))?;
+            format!("{account} hat jetzt das Recht {role}")
+        }
+        Command::Member(Member::Remove { board, account }) => {
+            call("member_remove", json!({"board": board, "account": account}))?;
+            format!("{account} hat keinen Zugriff mehr")
+        }
+        Command::Account(Account::List) => list(&call("account_list", json!({}))?["accounts"], |a| format!("{:<8} {}{}", s(&a["kind"]), s(&a["name"]), if a["is_admin"] == true { "  (Verwaltung)" } else { "" }), ""),
+        Command::Account(Account::Person { name, email, admin }) => {
+            call("account_create", json!({"kind": "person", "name": name, "email": email, "password": read_line()?, "is_admin": admin}))?;
+            format!("{name} kann sich jetzt anmelden")
+        }
+        Command::Account(Account::Service { name }) => {
+            call("account_create", json!({"kind": "service", "name": name}))?;
+            format!("Dienst „{name}“ angelegt. Ein Token gibt es mit: pinboard token create NAME --account \"{name}\"")
+        }
+        Command::Account(Account::Disable { account }) => {
+            call("account_disable", json!({"account": account}))?;
+            format!("{account} ist gesperrt")
+        }
+        Command::Token(Token::List) => list(&call("token_list", json!({}))?["tokens"], |t| format!("{}  {}  {}  {}", s(&t["id"]), s(&t["prefix"]), s(&t["account"]), s(&t["name"])), "Keine Token"),
+        Command::Token(Token::Create { name, account }) => s(&call("token_create", json!({"name": name, "account": account}))?["token"]).to_owned(),
+        Command::Token(Token::Revoke { id }) => {
+            call("token_revoke", json!({"token": id}))?;
+            "Token widerrufen".into()
+        }
+        Command::Password => {
+            call("password_change", json!({"current": read_line()?, "new": read_line()?}))?;
+            "Passwort geändert".into()
+        }
         Command::Ops => OPS.iter().map(|o| format!("{:<18} {}", o.name, o.description)).collect::<Vec<_>>().join("\n"),
         Command::Call { op, args } => {
             let args: Value = serde_json::from_str(&args).map_err(|e| format!("Die Angaben sind kein gültiges JSON: {e}"))?;

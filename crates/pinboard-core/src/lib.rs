@@ -21,6 +21,7 @@ use serde_json::Value;
 
 pub use auth::{Channel, Principal};
 use ctx::Ctx;
+pub use ctx::{Event, Role};
 use error::{CoreError, Result};
 use ops::OpSpec;
 
@@ -29,7 +30,10 @@ const SCHEMA_VERSION: i64 = 3;
 pub struct Core {
     conn: Mutex<Connection>,
     failures: Mutex<HashMap<String, (u32, i64)>>,
+    watchers: Mutex<Vec<Watcher>>,
 }
+
+type Watcher = Box<dyn Fn(&Event) + Send>;
 
 impl Core {
     /// Opens the database file and brings the schema up to date.
@@ -64,6 +68,7 @@ impl Core {
         Ok(Self {
             conn: Mutex::new(conn),
             failures: Mutex::default(),
+            watchers: Mutex::default(),
         })
     }
 
@@ -84,14 +89,35 @@ impl Core {
             .ok_or_else(|| CoreError::NotFound(format!("Den Vorgang „{name}“ gibt es nicht.")))?;
         let mut conn = self.db();
         let tx = conn.transaction()?;
-        let out = {
+        let (out, event) = {
             let ctx = Ctx::new(&tx, who, spec.name);
             let out = (spec.run)(&ctx, args)?;
             ctx.write_change()?;
-            out
+            (out, ctx.event.take())
         };
         tx.commit()?;
+        drop(conn);
+        self.tell(event);
         Ok(out)
+    }
+
+    /// Calls `watcher` after every change. It must not wait for anything.
+    pub fn watch(&self, watcher: impl Fn(&Event) + Send + 'static) {
+        self.watchers.lock().unwrap_or_else(PoisonError::into_inner).push(Box::new(watcher));
+    }
+
+    pub(crate) fn tell(&self, event: Option<Event>) {
+        if let Some(event) = event {
+            for w in self.watchers.lock().unwrap_or_else(PoisonError::into_inner).iter() {
+                w(&event);
+            }
+        }
+    }
+
+    /// Whether the account may see the board.
+    pub fn may_read(&self, who: &Principal, board: &str) -> bool {
+        let mut conn = self.db();
+        conn.transaction().is_ok_and(|tx| Ctx::new(&tx, who, "may_read").role(board).is_ok())
     }
 
     /// An image, for accounts that may read its board.

@@ -40,7 +40,7 @@ export function placeInView() {
 /** The rectangle around all notes and columns, in lengths of the board. */
 function bounds() {
   if (canvas.classList.contains('is-row')) return { left: 0, top: 0, right: canvas.offsetWidth, bottom: canvas.offsetHeight };
-  const all = [...canvas.children];
+  const all = [...canvas.children].filter((e) => !e.classList.contains('pb-cursor'));
   if (!all.length) return { left: 0, top: 0, right: 0, bottom: 0 };
   return {
     left: Math.min(...all.map((e) => e.offsetLeft)), top: Math.min(...all.map((e) => e.offsetTop)),

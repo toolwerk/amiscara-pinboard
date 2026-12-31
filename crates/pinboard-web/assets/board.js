@@ -3,9 +3,14 @@ import { h, icon, noteIcon, api, toast, menu, closeMenu, dialog, confirmDialog, 
 import { app, crumbs, go, home, loadBoards } from './app.js';
 import { openNote } from './note.js';
 import { facePicker } from './face.js';
+import { boardPicker } from './tree.js';
+import { follow, unfollow, others, isHere, writers, drawMice } from './live.js';
 import { zoom, boardPoint, placeInView, viewTools, openView, closeView, isPanning } from './view.js';
 
-let board = null, drag = null, tab = null;
+let board = null, drag = null, tab = null, late = false;
+/** The dialog of a note, while it is open. */
+let opened = null;
+export const setOpened = (dialog) => { opened = dialog; };
 const narrow = matchMedia('(max-width: 767px)');
 const stage = document.getElementById('stage');
 const canEdit = () => board.role !== 'read';
@@ -16,9 +21,43 @@ export async function boardPage(id, note) {
   board = await api('board_get', { board: id });
   tab = null;
   render();
+  follow(board.id, { change: changed, people: showPeople, again: () => refreshBoard().catch(() => {}) });
   if (note) openNote(note, { reload });
 }
-export function leaveBoard() { board = null; drag = null; closeView(); }
+export function leaveBoard() { board = null; drag = null; unfollow(); closeView(); }
+
+/** Somebody has changed something, here or on a board that shows this one. */
+async function changed(e) {
+  if (!board) return;
+  await refreshBoard().catch(() => {});
+  if (e.account === app.me.id && e.channel === 'web') return;
+  if (e.note) {
+    opened?.changed(e);
+    const el = stage.querySelector(`.pb-note[data-id="${e.note}"]`);
+    el?.classList.add('is-touched');
+    setTimeout(() => stage.querySelector(`.pb-note[data-id="${e.note}"]`)?.classList.remove('is-touched'), 1800);
+  }
+}
+
+/** Faces and hints change without drawing the board anew. */
+function showPeople() {
+  if (!board) return;
+  stage.querySelector('.pb-faces')?.replaceWith(facesEl());
+  stage.querySelectorAll('.pb-note').forEach((el) => {
+    el.querySelector('.pb-writing')?.remove();
+    const names = writers(Number(el.dataset.id));
+    if (names.length) el.querySelector('.pb-meta')?.append(writingEl(names));
+  });
+  opened?.people();
+}
+const writingEl = (names) => h('span', { class: 'pb-writing' }, icon('pencil', 'size-3.5'), `${names.join(', ')} schreibt`);
+/** All with access; who has the board open comes first and has a ring. */
+function facesEl() {
+  const all = [...board.members].sort((a, b) => isHere(b.id) - isHere(a.id)), here = [...new Set(others().map((p) => p.name))];
+  return h('div', { class: 'pb-faces', role: 'img', 'aria-label': `${board.members.length} mit Zugriff${here.length ? `, gerade hier: ${here.join(', ')}` : ''}`, title: here.length ? `Gerade hier: ${here.join(', ')}` : null },
+    all.slice(0, 4).map((m) => { const el = face(m); el.classList.add(isHere(m.id) ? 'is-here' : 'is-away'); if (isHere(m.id)) el.title = `${m.name}, gerade hier`; return el; }),
+    all.length > 4 ? h('span', { class: 'pb-face' }, `+${all.length - 4}`) : null);
+}
 
 export async function reload() {
   if (!board) return;
@@ -30,7 +69,12 @@ export async function reload() {
   loadBoards();
 }
 export async function refreshBoard() {
-  if (!board || drag || isPanning()) return;
+  if (!board) return;
+  // While something is held, the board stays; it catches up afterwards.
+  if (drag || isPanning()) {
+    if (!late) { late = true; addEventListener('pointerup', () => setTimeout(() => { late = false; refreshBoard().catch(() => {}); }, 300), { once: true }); }
+    return;
+  }
   const id = board.id;
   const fresh = await api('board_get', { board: id, known_version: board.version });
   if (fresh.unchanged || board?.id !== id || drag || isPanning()) return;
@@ -79,7 +123,7 @@ function render() {
   const head = h('div', { class: `pb-head${above.length ? ' is-nested' : ''}` }, crumbs([...above, { text: board.title }]), h('h1', { class: 'sr-only' }, board.title),
     h('div', { class: 'pb-head-info' }, h('span', {}, `${board.done} von ${board.total} erledigt${edit ? '' : ', nur lesen'}`)),
     h('div', { class: 'pb-head-actions' },
-      narrow.matches ? null : h('div', { class: 'pb-faces', 'aria-label': `${board.members.length} mit Zugriff` }, board.members.slice(0, 4).map((m) => face(m)), board.members.length > 4 ? h('span', { class: 'pb-face' }, `+${board.members.length - 4}`) : null),
+      narrow.matches && !others().length ? null : facesEl(),
       h('button', { type: 'button', class: 'btn btn-sm', onclick: share }, icon('users'), 'Teilen'),
       edit && !narrow.matches ? h('button', { type: 'button', class: 'btn btn-primary btn-sm', onclick: () => addNote() }, icon('plus'), 'Zettel anlegen') : null,
       h('button', { type: 'button', class: 'btn btn-square btn-sm', 'aria-label': 'Board-Optionen', 'aria-haspopup': 'menu', onclick: (e) => options(e.currentTarget) }, icon('ellipsis'))));
@@ -108,7 +152,7 @@ function render() {
   }
   stage.replaceChildren(page);
   if (narrow.matches) surface.scrollTo(0, place);
-  else openView(surface);
+  else { openView(surface); drawMice(); }
   if (focus) stage.querySelector(`.pb-note[data-id="${focus}"]`)?.focus({ preventScroll: true });
 }
 const tool = (name, text, run) => h('button', { type: 'button', class: 'btn btn-ghost btn-sm', onclick: run }, icon(name), text);
@@ -180,7 +224,8 @@ function noteEl(n) {
     n.child && !child ? h('p', { class: 'pb-text' }, 'Zeigt auf ein Board, auf das du keinen Zugriff hast.') : null,
     h('div', { class: 'pb-foot' }, h('div', { class: 'pb-meta' },
       n.due ? h('span', { class: !n.done && n.due < today() ? 'is-late' : '' }, icon('calendar', 'size-3.5'), !n.done && n.due < today() ? `überfällig, ${dateText(n.due)}` : dateText(n.due)) : null,
-      n.checklist ? h('span', {}, icon('list-checks', 'size-3.5'), `${n.checklist.done} von ${n.checklist.total}`) : null),
+      n.checklist ? h('span', {}, icon('list-checks', 'size-3.5'), `${n.checklist.done} von ${n.checklist.total}`) : null,
+      writers(n.id).length ? writingEl(writers(n.id)) : null),
     h('button', { type: 'button', class: 'pb-check', disabled: !edit, 'aria-pressed': String(n.done), 'aria-label': n.done ? `„${n.title}“ wieder öffnen` : `„${n.title}“ auf erledigt setzen`, onclick: () => act('note_done', { note: n.id, done: !n.done }) }, h('span', {}, n.done ? icon('check', 'size-3') : null))));
   const show = () => openNote(n.id, { reload });
   el.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target === el) show(); });
@@ -286,6 +331,8 @@ function noteMenu(anchor, n) {
     { icon: n.done ? 'rotate-ccw' : 'check', text: n.done ? 'Wieder öffnen' : 'Auf erledigt setzen', run: () => act('note_done', { note: n.id, done: !n.done }) },
     n.child ? (n.child.accessible ? { icon: 'arrow-up-right', text: 'Board öffnen', run: () => go(`/board/${n.child.id}`) } : null)
       : { icon: 'square-kanban', text: 'In Board verwandeln', run: () => act('note_to_board', { note: n.id }, `„${n.title}“ ist jetzt ein Board`) },
+    n.child ? { icon: 'unlink', text: 'Verweis auf das Board lösen', sub: 'Zettel und Board bleiben', run: () => act('note_link_board', { note: n.id }, `Verweis von „${n.title}“ gelöst`) }
+      : { icon: 'link', text: 'Mit Board verknüpfen', run: () => linkBoard(n) },
     others.length || (n.column_id && board.arrangement === 'mixed') ? { line: true } : null,
     ...others.map((c) => ({ icon: 'arrow-right', text: `Nach „${c.title}“`, run: () => act('note_move', { note: n.id, column: c.id }) })),
     n.column_id && board.arrangement === 'mixed' ? { icon: 'sticky-note', text: 'Frei auf die Tafel', run: () => { const c = board.columns.find((x) => x.id === n.column_id); return act('note_move', { note: n.id, x: c.x + 290, y: c.y + 60 }); } } : null,
@@ -296,11 +343,13 @@ function noteMenu(anchor, n) {
   ]);
 }
 
-function otherBoard(n) {
-  const boards = app.boards.filter((b) => b.id !== board.id && b.role !== 'read' && b.id !== n.child?.id);
-  const d = dialog('Auf ein anderes Board', boards.length ? boards.map((b) => h('div', { class: 'pb-row' }, h('div', {}, b.title),
-    h('button', { type: 'button', class: 'btn btn-sm', onclick: async () => { d.close(); await act('note_move', { note: n.id, board: b.id }, `„${n.title}“ liegt jetzt auf „${b.title}“`); } }, 'Hierhin'))) : h('p', { class: 'pb-hint' }, 'Es gibt kein anderes Board, das du bearbeiten darfst.'));
+function pickBoard(title, args) {
+  const d = dialog(title, boardPicker(app.boards, { ...args, pick: async (b) => { d.close(); await args.pick(b); } }));
 }
+const linkBoard = (n) => pickBoard(`„${n.title}“ mit einem Board verknüpfen`, { button: 'Verknüpfen', none: 'Es gibt noch kein anderes Board.',
+  allowed: (b) => b.id !== board.id, pick: (b) => act('note_link_board', { note: n.id, board: b.id }, `„${n.title}“ zeigt jetzt auf „${b.title}“`) });
+const otherBoard = (n) => pickBoard('Auf ein anderes Board', { button: 'Hierhin', none: 'Es gibt kein anderes Board, das du bearbeiten darfst.',
+  allowed: (b) => b.id !== board.id && b.role !== 'read' && b.id !== n.child?.id, pick: (b) => act('note_move', { note: n.id, board: b.id }, `„${n.title}“ liegt jetzt auf „${b.title}“`) });
 
 function columnMenu(anchor, c) {
   menu(anchor, [

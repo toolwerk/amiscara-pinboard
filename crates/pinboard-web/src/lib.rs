@@ -5,6 +5,7 @@
 //! in with a cookie, everything else with `Authorization: Bearer pin_…`.
 
 pub mod assets;
+pub mod live;
 pub mod oidc;
 
 use std::collections::HashMap;
@@ -33,6 +34,8 @@ pub struct Web {
     pub secure_cookie: bool,
     /// Sign-in with an outside service, if set up
     pub oidc: Option<Arc<oidc::Oidc>>,
+    /// Who is on which board
+    pub hub: live::Hub,
 }
 
 struct ApiError(CoreError);
@@ -319,6 +322,7 @@ pub fn router(web: Web) -> Router {
         .route("/api/login", post(login))
         .route("/api/logout", post(logout))
         .route("/api/me", get(me))
+        .route("/api/live", get(live::stream).post(live::signal))
         .route("/api/v1/{op}", post(call))
         .layer(DefaultBodyLimit::max(MAX_BODY))
         .with_state(web)

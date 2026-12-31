@@ -26,7 +26,7 @@ async fn server() -> Server {
     let made = core.execute(&frank, "token_create", json!({"name": "Test"})).unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
-    let app = pinboard_app::router(core.clone(), false, None);
+    let app = pinboard_app::router(core.clone(), false, None, Default::default());
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
     Server { core, url, token: made["token"].as_str().unwrap().into() }
 }
@@ -97,7 +97,7 @@ async fn mcp_offers_every_operation_without_secrets() {
 }
 
 async fn send(core: &Arc<Core>, request: Request<Body>) -> axum::response::Response {
-    pinboard_app::router(core.clone(), false, None).oneshot(request).await.unwrap()
+    pinboard_app::router(core.clone(), false, None, Default::default()).oneshot(request).await.unwrap()
 }
 
 fn post(path: &str, headers: &[(&str, &str)], body: Value) -> Request<Body> {
@@ -147,4 +147,72 @@ async fn nothing_works_without_signing_in() {
     let bytes = axum::body::to_bytes(r.into_body(), usize::MAX).await.unwrap();
     let doc: Value = serde_json::from_slice(&bytes).unwrap();
     assert_eq!(doc["paths"].as_object().unwrap().len(), ops::OPS.len());
+}
+
+/// What the mouse can do has a command of its own, not only `call`.
+#[test]
+fn every_operation_has_a_command() {
+    let source = include_str!("../src/cli.rs");
+    let missing: Vec<&str> = ops::OPS.iter().map(|o| o.name).filter(|n| !source.contains(&format!("\"{n}\""))).collect();
+    assert!(missing.is_empty(), "{missing:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_command_line_manages_columns_rights_and_accounts() {
+    let s = server().await;
+    let ok = |r: Result<String, String>| r.unwrap();
+    ok(cli(&s, Command::NewBoard { title: "P".into(), parent: None, arrangement: None }).await);
+    ok(cli(&s, Command::Column(cli::Column::Add { board: "P".into(), title: "Später".into(), done: false })).await);
+    ok(cli(&s, Command::Column(cli::Column::Rename { board: "P".into(), column: "später".into(), title: "Irgendwann".into() })).await);
+    assert!(ok(cli(&s, Command::Show { board: "P".into() }).await).contains("Irgendwann (0)"));
+    ok(cli(&s, Command::Account(cli::Account::Service { name: "KI".into() })).await);
+    ok(cli(&s, Command::Member(cli::Member::Set { board: "P".into(), account: "KI".into(), role: cli::Right::Edit })).await);
+    assert!(ok(cli(&s, Command::Member(cli::Member::List { board: "P".into() })).await).contains("edit     KI"));
+    assert!(ok(cli(&s, Command::Token(cli::Token::Create { name: "t".into(), account: Some("KI".into()) })).await).starts_with("pin_"));
+    ok(cli(&s, Command::DeleteBoard { board: "P".into() }).await);
+    let trash = ok(cli(&s, Command::Trash(cli::Trash::List)).await);
+    ok(cli(&s, Command::Trash(cli::Trash::Restore { id: trash.split(' ').next().unwrap().into() })).await);
+    assert!(ok(cli(&s, Command::Boards).await).contains('P'));
+}
+
+/// The stream says who is here and what has changed, and only to people
+/// who may see the board.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_change_arrives_at_once_and_only_with_access() {
+    use std::io::{BufRead, BufReader};
+    let s = server().await;
+    cli(&s, Command::NewBoard { title: "P".into(), parent: None, arrangement: None }).await.unwrap();
+    let board = s.core.execute(&s.core.token(&s.token, Channel::Api).unwrap(), "board_list", json!({})).unwrap()["boards"].as_array().unwrap().iter().find(|b| b["title"] == "P").unwrap()["id"].as_str().unwrap().to_owned();
+    cli(&s, Command::Account(cli::Account::Service { name: "KI".into() })).await.unwrap();
+    let token = cli(&s, Command::Token(cli::Token::Create { name: "t".into(), account: Some("KI".into()) })).await.unwrap();
+    let open = move |url: String, board: String, token: String| {
+        ureq::get(format!("{url}/api/live?board={board}")).header("authorization", format!("Bearer {token}")).call()
+    };
+    let (url, t, b) = (s.url.clone(), token.clone(), board.clone());
+    assert!(tokio::task::spawn_blocking(move || open(url, b, t)).await.unwrap().is_err(), "no access, no stream");
+    cli(&s, Command::Member(cli::Member::Set { board: "P".into(), account: "KI".into(), role: cli::Right::Read })).await.unwrap();
+    let (url, b) = (s.url.clone(), board.clone());
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let response = open(url, b, token).unwrap();
+        for line in BufReader::new(response.into_body().into_reader()).lines().map_while(Result::ok) {
+            if !line.is_empty() && tx.send(line).is_err() {
+                return;
+            }
+        }
+        let _ = tx.send("END".into());
+    });
+    let wait = |text: &str| loop {
+        let line = rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap_or_else(|_| panic!("{text} did not arrive"));
+        if line.contains(text) {
+            return;
+        }
+    };
+    wait("event: people");
+    cli(&s, Command::NewBoard { title: "Q".into(), parent: Some("P".into()), arrangement: None }).await.unwrap();
+    wait("Q");
+    // Without the right the stream ends with the next change, unread.
+    cli(&s, Command::Member(cli::Member::Remove { board: "P".into(), account: "KI".into() })).await.unwrap();
+    let rest = rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
+    assert_eq!(rest, "END");
 }
