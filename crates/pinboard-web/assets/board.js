@@ -215,10 +215,10 @@ function dragNote(e, n, el, show) {
       if (Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < 5) return;
       drag = n;
       closeMenu();
-      el.setPointerCapture(e.pointerId);
       slot.style.height = `${el.offsetHeight}px`;
       el.classList.add('is-drag');
       canvas.append(el);
+      el.setPointerCapture(e.pointerId);
     }
     const o = canvas.getBoundingClientRect();
     el.style.left = `${(box.left + ev.clientX - start.x - o.left) / zoom()}px`;
