@@ -5,7 +5,7 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{Nothing, accounts, groups, notes};
+use super::{Nothing, accounts, groups, links, notes};
 use crate::auth::Principal;
 use crate::ctx::{Ctx, Role};
 use crate::error::{CoreError, Result};
@@ -43,7 +43,8 @@ pub(super) fn find(ctx: &Ctx, board: &str) -> Result<String> {
     let all: Vec<(String, bool)> = stmt.query_map(params![board, ctx.who.id], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
     let own: Vec<&String> = all.iter().filter(|(_, own)| *own).map(|(id, _)| id).collect();
     match (all.as_slice(), own.as_slice()) {
-        ([(one, _)], _) | (_, [one]) => Ok((*one).clone()),
+        ([(one, _)], _) => Ok(one.clone()),
+        (_, [one]) => Ok((*one).clone()),
         ([], _) => Err(CoreError::NotFound(format!("Das Board „{board}“ gibt es nicht."))),
         _ => Err(CoreError::Conflict(format!("„{board}“ passt auf mehrere Boards. Bitte die Id nehmen."))),
     }
@@ -150,7 +151,7 @@ pub fn get(ctx: &Ctx, a: GetArgs) -> Result<Value> {
     let done = notes.iter().filter(|n| n["done"] == true).count();
     Ok(json!({"id": id, "title": title, "arrangement": arrangement, "version": version, "role": role,
               "done": done, "total": notes.len(), "columns": columns, "notes": notes,
-              "members": member_rows(ctx, &id, "access")?}))
+              "members": member_rows(ctx, &id, "access")?, "repo": links::of_board(ctx, &id)?}))
 }
 
 #[derive(Deserialize, JsonSchema)]

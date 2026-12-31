@@ -121,14 +121,17 @@ fn serve(listen: &str, data: &std::path::Path, public_url: &str, oidc: OidcArgs)
             tracing::info!("not set up yet: open the address in the browser and create the first account");
         }
         let hub = pinboard_web::live::Hub::default();
-        let app = pinboard_app::router(core, public_url.starts_with("https://"), oidc, hub.clone());
-        axum::serve(listener, app)
+        let app = pinboard_app::router(core.clone(), public_url.starts_with("https://"), oidc, hub.clone());
+        let sync = pinboard_sync::start(core).map_err(|e| e.to_string())?;
+        let end = axum::serve(listener, app)
             .with_graceful_shutdown(async move {
                 shutdown().await;
                 hub.close();
             })
             .await
-            .map_err(|e| e.to_string())
+            .map_err(|e| e.to_string());
+        sync.stop();
+        end
     })
 }
 

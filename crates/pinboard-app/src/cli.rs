@@ -152,6 +152,44 @@ pub enum Group {
     Leave { group: String, account: String },
 }
 
+#[derive(Clone, Copy, ValueEnum)]
+pub enum LinkKind {
+    Task,
+    Event,
+    Issue,
+}
+
+#[derive(Subcommand)]
+pub enum Connect {
+    List,
+    /// Verbindet eine Nextcloud. Liest das App-Passwort von der Standardeingabe
+    Nextcloud { url: String, username: String },
+    /// Verbindet GitHub. Liest das Token von der Standardeingabe
+    Github {
+        /// Nur für einen eigenen GitHub-Server: Adresse der API
+        #[arg(long)]
+        url: Option<String>,
+    },
+    /// Prüft eine Verbindung neu, id aus `connect list`
+    Check { id: String },
+    Remove { id: String },
+}
+
+#[derive(Subcommand)]
+pub enum Repo {
+    /// Verbindet ein Board mit einem Repo (besitzer/name)
+    Set {
+        board: String,
+        repo: String,
+        #[arg(long)]
+        connection: Option<String>,
+        /// Neue Zettel auch als Issue anlegen. In einem öffentlichen Repo liest sie jeder
+        #[arg(long)]
+        create_issues: bool,
+    },
+    Remove { board: String },
+}
+
 #[derive(Subcommand)]
 pub enum Token {
     List,
@@ -264,6 +302,31 @@ pub enum Command {
         #[arg(long)]
         board: Option<String>,
     },
+    /// Verknüpft einen Zettel mit einer Aufgabe oder einem Termin in Nextcloud oder einem GitHub-Issue
+    Sync {
+        note: i64,
+        #[arg(value_enum)]
+        kind: LinkKind,
+        /// Name des Kalenders oder Repo als besitzer/name
+        #[arg(long)]
+        target: Option<String>,
+        /// Nummer eines vorhandenen Issues
+        #[arg(long)]
+        issue: Option<i64>,
+        /// id aus `connect list`
+        #[arg(long)]
+        connection: Option<String>,
+    },
+    /// Löst eine Verknüpfung, id aus `note`
+    Unsync { link: String },
+    /// Startet den Abgleich mit Nextcloud und GitHub sofort
+    SyncNow,
+    /// Eigene Verbindungen zu Nextcloud und GitHub
+    #[command(subcommand)]
+    Connect(Connect),
+    /// Verbindung eines Boards mit einem GitHub-Repo
+    #[command(subcommand)]
+    Repo(Repo),
     /// Listet die Icons für Zettel
     Icons,
     /// Benennt ein Board um
@@ -420,7 +483,12 @@ pub fn run(client: &Client, command: Command) -> Result<String, String> {
         Command::Note { note } => {
             let n = call("note_get", json!({"note": note}))?;
             let changes = list(&n["history"], |c| format!("  {}  {} ({}): {}", s(&c["at"]), s(&c["account"]), s(&c["channel"]), s(&c["summary"])), "");
-            format!("{}\n\n{}\n\nVerlauf\n{changes}", note_line(&n).trim_start(), s(&n["body"]))
+            let links = list(&n["links"], |l| {
+                let what = match s(&l["kind"]) { "task" => "Aufgabe".into(), "event" => "Termin".into(), _ => l["number"].as_i64().map_or("Issue".into(), |i| format!("Issue {i}")) };
+                format!("  {what} in {}  ({}){}", s(&l["place"]), s(&l["id"]), l["error"].as_str().map(|e| format!("  Fehler: {e}")).unwrap_or_default())
+            }, "");
+            let links = if links.is_empty() { links } else { format!("Verknüpft\n{links}\n\n") };
+            format!("{}\n\n{}\n\n{links}Verlauf\n{changes}", note_line(&n).trim_start(), s(&n["body"]))
         }
         Command::Edit { note, title, body, due, color, icon } => {
             call("note_update", json!({"note": note, "title": title, "body": body, "due": due, "color": color, "icon": icon}))?;
@@ -475,6 +543,53 @@ pub fn run(client: &Client, command: Command) -> Result<String, String> {
         Command::Link { note, board } => {
             call("note_link_board", json!({"note": note, "board": board}))?;
             board.map_or_else(|| format!("Verweis von Zettel {note} gelöst"), |b| format!("Zettel {note} zeigt jetzt auf „{b}“"))
+        }
+        Command::Sync { note, kind, target, issue, connection } => {
+            let kind = match kind { LinkKind::Task => "task", LinkKind::Event => "event", LinkKind::Issue => "issue" };
+            call("link_create", json!({"note": note, "kind": kind, "target": target, "issue": issue, "connection": connection}))?;
+            format!("Zettel {note} ist verknüpft, der Abgleich folgt gleich")
+        }
+        Command::Unsync { link } => {
+            call("link_remove", json!({"link": link}))?;
+            "Verknüpfung gelöst".into()
+        }
+        Command::SyncNow => {
+            call("sync_now", json!({}))?;
+            "Der Abgleich läuft".into()
+        }
+        Command::Connect(Connect::List) => list(
+            &call("connection_list", json!({}))?["connections"],
+            |c| {
+                let empty = Vec::new();
+                let targets: Vec<&str> = c["targets"].as_array().unwrap_or(&empty).iter().map(|t| s(&t["name"])).collect();
+                let state = match s(&c["state"]) { "ok" => targets.join(", "), "new" => "wird geprüft".into(), _ => format!("Fehler: {}", s(&c["error"])) };
+                format!("{}  {}  {}\n    {state}", s(&c["id"]), s(&c["name"]), s(&c["username"]))
+            },
+            "Noch keine Verbindungen",
+        ),
+        Command::Connect(Connect::Nextcloud { url, username }) => {
+            call("connection_create", json!({"kind": "nextcloud", "url": url, "username": username, "secret": read_line()?}))?;
+            "Angelegt. Ob sie geht, zeigt gleich: pinboard connect list".into()
+        }
+        Command::Connect(Connect::Github { url }) => {
+            call("connection_create", json!({"kind": "github", "url": url, "secret": read_line()?}))?;
+            "Angelegt. Ob sie geht, zeigt gleich: pinboard connect list".into()
+        }
+        Command::Connect(Connect::Check { id }) => {
+            call("connection_check", json!({"connection": id}))?;
+            "Die Verbindung wird geprüft".into()
+        }
+        Command::Connect(Connect::Remove { id }) => {
+            call("connection_remove", json!({"connection": id}))?;
+            "Verbindung entfernt. Was schon dort liegt, bleibt dort.".into()
+        }
+        Command::Repo(Repo::Set { board, repo, connection, create_issues }) => {
+            call("board_repo_set", json!({"board": board, "repo": repo, "connection": connection, "create_issues": create_issues}))?;
+            format!("„{board}“ ist mit {repo} verbunden")
+        }
+        Command::Repo(Repo::Remove { board }) => {
+            call("board_repo_remove", json!({"board": board}))?;
+            format!("„{board}“ ist mit keinem Repo mehr verbunden")
         }
         Command::Icons => list(&call("icon_list", json!({}))?["icons"], |i| format!("{:<22} {}", s(&i["name"]), s(&i["label"])), ""),
         Command::RenameBoard { board, title } => {

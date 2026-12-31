@@ -14,6 +14,7 @@ base64.workspace = true
 clap.workspace = true
 pinboard-core.workspace = true
 pinboard-mcp.workspace = true
+pinboard-sync.workspace = true
 pinboard-web.workspace = true
 serde_json.workspace = true
 tokio.workspace = true

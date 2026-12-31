@@ -10,7 +10,9 @@ pub mod ctx;
 pub mod error;
 pub mod icons;
 pub mod ops;
+pub mod sync;
 pub mod util;
+mod vault;
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -24,13 +26,15 @@ use ctx::Ctx;
 pub use ctx::{Event, Role};
 use error::{CoreError, Result};
 use ops::OpSpec;
+use vault::Vault;
 
-const SCHEMA_VERSION: i64 = 4;
+const SCHEMA_VERSION: i64 = 5;
 
 pub struct Core {
     conn: Mutex<Connection>,
     failures: Mutex<HashMap<String, (u32, i64)>>,
     watchers: Mutex<Vec<Watcher>>,
+    pub(crate) vault: Vault,
 }
 
 type Watcher = Box<dyn Fn(&Event) + Send>;
@@ -38,15 +42,15 @@ type Watcher = Box<dyn Fn(&Event) + Send>;
 impl Core {
     /// Opens the database file and brings the schema up to date.
     pub fn open(path: &Path) -> Result<Self> {
-        Self::with(Connection::open(path)?)
+        Self::with(Connection::open(path)?, Vault::open(&path.with_extension("key"))?)
     }
 
     /// A database in memory, for tests.
     pub fn in_memory() -> Result<Self> {
-        Self::with(Connection::open_in_memory()?)
+        Self::with(Connection::open_in_memory()?, Vault::random()?)
     }
 
-    fn with(mut conn: Connection) -> Result<Self> {
+    fn with(mut conn: Connection, vault: Vault) -> Result<Self> {
         conn.busy_timeout(std::time::Duration::from_secs(5))?;
         conn.pragma_update(None, "journal_mode", "WAL")?;
         conn.pragma_update(None, "foreign_keys", "ON")?;
@@ -58,7 +62,7 @@ impl Core {
         }
         // Each step runs once, in order. A released step never changes.
         for (step, sql) in [(1, include_str!("schema.sql")), (2, include_str!("schema-2.sql")), (3, include_str!("schema-3.sql")),
-            (4, include_str!("schema-4.sql"))] {
+            (4, include_str!("schema-4.sql")), (5, include_str!("schema-5.sql"))] {
             if version < step {
                 let tx = conn.transaction()?;
                 tx.execute_batch(sql)?;
@@ -70,6 +74,7 @@ impl Core {
             conn: Mutex::new(conn),
             failures: Mutex::default(),
             watchers: Mutex::default(),
+            vault,
         })
     }
 
@@ -91,7 +96,8 @@ impl Core {
         let mut conn = self.db();
         let tx = conn.transaction()?;
         let (out, event) = {
-            let ctx = Ctx::new(&tx, who, spec.name);
+            let mut ctx = Ctx::new(&tx, who, spec.name);
+            ctx.vault = Some(&self.vault);
             let out = (spec.run)(&ctx, args)?;
             ctx.write_change()?;
             (out, ctx.event.take())

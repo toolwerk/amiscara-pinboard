@@ -17,6 +17,9 @@ pub enum Channel {
     Api,
     Cli,
     Mcp,
+    /// Taken over from there by the comparison
+    Nextcloud,
+    Github,
 }
 
 impl Channel {
@@ -26,6 +29,8 @@ impl Channel {
             Self::Api => "api",
             Self::Cli => "cli",
             Self::Mcp => "mcp",
+            Self::Nextcloud => "nextcloud",
+            Self::Github => "github",
         }
     }
 }
@@ -108,7 +113,7 @@ pub(crate) fn insert_person(conn: &Connection, name: &str, email: &str, password
     Ok(id)
 }
 
-fn principal(conn: &Connection, id: &str, channel: Channel) -> Result<Principal> {
+pub(crate) fn principal(conn: &Connection, id: &str, channel: Channel) -> Result<Principal> {
     conn.query_row(
         "SELECT id, name, kind, is_admin FROM accounts WHERE id = ?1 AND disabled_at IS NULL",
         [id],

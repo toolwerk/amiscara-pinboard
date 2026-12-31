@@ -4,6 +4,7 @@
 pub mod accounts;
 pub mod boards;
 pub mod groups;
+pub mod links;
 pub mod notes;
 
 use serde::Deserialize;
@@ -86,6 +87,15 @@ pub static OPS: &[OpSpec] = &[
     op!("member_list", Read, boards::BoardArgs, boards::members, "Zeigt, mit welchen Konten und Gruppen ein Board geteilt ist."),
     op!("member_set", Write, boards::MemberArgs, boards::member_set, "Gibt einem Konto (account) oder einer Gruppe (group) ein Recht auf ein Board: read, edit oder manage. Es gilt immer das höchste Recht. Braucht manage."),
     op!("member_remove", Destructive, boards::MemberRemoveArgs, boards::member_remove, "Nimmt einem Konto (account) oder einer Gruppe (group) das Recht auf ein Board. Braucht manage."),
+    op!("connection_list", Read, Nothing, links::connection_list, "Listet die eigenen Verbindungen zu Nextcloud und GitHub. targets: Kalender (tasks, events) oder Repos. state: new wird gerade geprüft."),
+    op!("connection_create", Write, links::ConnectionArgs, links::connection_create, "Verbindet das eigene Konto mit Nextcloud (url, username, App-Passwort) oder GitHub (Token). Geprüft wird im Hintergrund, das Ergebnis zeigt connection_list.", true),
+    op!("connection_check", Write, links::ConnectionId, links::connection_check, "Prüft eine Verbindung neu und liest Kalender oder Repos neu ein."),
+    op!("connection_remove", Destructive, links::ConnectionId, links::connection_remove, "Entfernt eine Verbindung samt ihren Verknüpfungen. Aufgaben, Termine und Issues bleiben dort, wo sie sind."),
+    op!("link_create", Write, links::LinkCreateArgs, links::link_create, "Verknüpft einen Zettel in beide Richtungen mit einer Aufgabe (task) oder einem Termin (event) in Nextcloud oder mit einem GitHub-Issue (issue). Titel, Text, Erledigt und Fälligkeit werden abgeglichen; ändern beide Seiten dasselbe Feld, gilt die andere Seite und die Fassung von hier steht im Verlauf."),
+    op!("link_remove", Destructive, links::LinkRemoveArgs, links::link_remove, "Löst eine Verknüpfung (link: Id aus links eines Zettels). Aufgabe und Termin verschwinden aus Nextcloud, ein Issue bleibt."),
+    op!("board_repo_set", Write, links::BoardRepoArgs, links::board_repo_set, "Verbindet ein Board mit einem GitHub-Repo: Offene Issues werden zu Zetteln, mit create_issues neue Zettel zu Issues. Braucht manage."),
+    op!("board_repo_remove", Destructive, boards::BoardArgs, links::board_repo_remove, "Löst die Verbindung eines Boards mit einem Repo. Zettel und Issues bleiben und bleiben einzeln verknüpft."),
+    op!("sync_now", Write, Nothing, links::sync_now, "Startet den Abgleich mit Nextcloud und GitHub sofort."),
     op!("whoami", Read, Nothing, accounts::whoami, "Zeigt das eigene Konto: Name, Gruppen und ob es zur Verwaltung gehört."),
     op!("group_list", Read, Nothing, groups::list, "Listet die Gruppen mit ihren Mitgliedern. external=true: aus dem Anmeldedienst."),
     op!("group_create", Write, groups::CreateArgs, groups::create, "Legt eine Gruppe an, nur für die Verwaltung."),

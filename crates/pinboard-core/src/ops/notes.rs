@@ -22,7 +22,7 @@ fn missing() -> CoreError {
 
 /// The board of a note, if the caller has the right. Without access the
 /// note does not exist for the caller.
-fn board_of(ctx: &Ctx, note: i64, role: Role) -> Result<String> {
+pub(super) fn board_of(ctx: &Ctx, note: i64, role: Role) -> Result<String> {
     let board: Option<String> = ctx.tx.query_row("SELECT board_id FROM notes WHERE id = ?1 AND deleted_at IS NULL", [note], |r| r.get(0)).optional()?;
     let board = board.ok_or_else(missing)?;
     ctx.role(&board).map_err(|_| missing())?;
@@ -30,7 +30,7 @@ fn board_of(ctx: &Ctx, note: i64, role: Role) -> Result<String> {
     Ok(board)
 }
 
-fn title_of(ctx: &Ctx, note: i64) -> Result<String> {
+pub(super) fn title_of(ctx: &Ctx, note: i64) -> Result<String> {
     Ok(ctx.tx.query_row("SELECT title FROM notes WHERE id = ?1", [note], |r| r.get(0))?)
 }
 
@@ -138,6 +138,7 @@ pub(super) fn view(ctx: &Ctx, id: i64) -> Result<Value> {
         }
         None => Value::Null,
     };
+    note["links"] = json!(super::links::of_note(ctx, id)?);
     Ok(note)
 }
 
@@ -156,7 +157,7 @@ pub fn get(ctx: &Ctx, a: NoteArgs) -> Result<Value> {
     Ok(note)
 }
 
-pub(super) fn insert(ctx: &Ctx, board: &str, title: &str, body: &str, color: &str) -> Result<i64> {
+pub(crate) fn insert(ctx: &Ctx, board: &str, title: &str, body: &str, color: &str) -> Result<i64> {
     let title = util::check_text(title, "Der Titel", 200)?;
     // Loose notes fan out a little, so a new one does not cover the last.
     let n: i64 = ctx.tx.query_row("SELECT COUNT(*) FROM notes WHERE board_id = ?1", [board], |r| r.get(0))?;
@@ -313,7 +314,7 @@ pub fn update(ctx: &Ctx, a: UpdateArgs) -> Result<Value> {
 
 /// Puts a note into a column. On a board with a column for finished notes
 /// the place decides whether the note is done.
-fn to_column(ctx: &Ctx, board: &str, note: i64, column: &str, before: Option<i64>) -> Result<String> {
+pub(crate) fn to_column(ctx: &Ctx, board: &str, note: i64, column: &str, before: Option<i64>) -> Result<String> {
     if boards::arrangement(ctx.tx, board)? == "free" {
         return Err(CoreError::Invalid("Dieses Board hat keine Spalten.".into()));
     }

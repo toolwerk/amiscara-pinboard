@@ -21,17 +21,21 @@ dbg_macro = "deny"
 pinboard-core = { path = "crates/pinboard-core" }
 pinboard-web = { path = "crates/pinboard-web" }
 pinboard-mcp = { path = "crates/pinboard-mcp" }
+pinboard-sync = { path = "crates/pinboard-sync" }
 
 ammonia = "4"
 argon2 = { version = "0.5", features = ["std"] }
 axum = "0.8"
 base64 = "0.22"
+# Passwords for other services in the database.
+chacha20poly1305 = "0.10"
 clap = { version = "4", features = ["derive", "env"] }
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 getrandom = "0.3"
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
 # Same MCP crate and features as the other Toolwerk services.
 rmcp = { version = "3.12", default-features = false, features = ["server", "transport-streamable-http-server"] }
+roxmltree = "0.21"
 # SQLite is compiled in: one container, one file, no database service.
 rusqlite = { version = "0.44", features = ["bundled"] }
 schemars = "1"

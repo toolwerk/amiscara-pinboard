@@ -5,12 +5,13 @@
 use std::cell::RefCell;
 
 use rusqlite::types::{Value as Sql, ValueRef};
-use rusqlite::{OptionalExtension, Transaction, params, params_from_iter};
+use rusqlite::{Connection, OptionalExtension, Transaction, params, params_from_iter};
 use serde_json::{Map, Value, json};
 
 use crate::auth::Principal;
 use crate::error::{CoreError, Result};
 use crate::util;
+use crate::vault::Vault;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Role {
@@ -52,6 +53,7 @@ pub struct Ctx<'a> {
     /// Boards that look different after this operation.
     pub(crate) moved: RefCell<Vec<String>>,
     pub(crate) event: RefCell<Option<Event>>,
+    pub(crate) vault: Option<&'a Vault>,
 }
 
 /// A change that has happened, for everybody who watches.
@@ -69,11 +71,22 @@ pub struct Event {
 }
 
 /// Counters that must not stop or be part of an undo.
-const NOT_COMPARED: [&str; 2] = ["version", "updated_at"];
+/// And what the comparison with other services writes.
+const NOT_COMPARED: [&str; 9] = ["version", "updated_at", "remote_id", "url", "etag", "local", "remote", "state", "error"];
+
+/// Boards that look different without a line in the history, such as after
+/// something was created in another service.
+pub(crate) fn nudge(conn: &Connection, boards: &[String]) -> Result<Event> {
+    for b in boards {
+        conn.execute("UPDATE boards SET version = version + 1 WHERE id = ?1", [b])?;
+    }
+    Ok(Event { boards: boards.to_vec(), board: boards.first().cloned().unwrap_or_default(), note: None, account: String::new(), name: String::new(),
+        kind: String::new(), channel: "sync", summary: String::new() })
+}
 
 impl<'a> Ctx<'a> {
     pub fn new(tx: &'a Transaction<'a>, who: &'a Principal, op: &'static str) -> Self {
-        Self { tx, who, op, touched: RefCell::default(), change: RefCell::default(), moved: RefCell::default(), event: RefCell::default() }
+        Self { tx, who, op, touched: RefCell::default(), change: RefCell::default(), moved: RefCell::default(), event: RefCell::default(), vault: None }
     }
 
     /// The role on a board that exists; without one the board is unknown.
@@ -132,6 +145,21 @@ impl<'a> Ctx<'a> {
     /// A row that this operation has just created.
     pub fn created(&self, table: &'static str, id: impl Into<Sql>) {
         self.touched.borrow_mut().push(Touch { table, id: id.into(), before: None });
+    }
+
+    pub(crate) fn nudge(&self, boards: &[String]) -> Result<()> {
+        *self.event.borrow_mut() = Some(nudge(self.tx, boards)?);
+        Ok(())
+    }
+
+    /// Starts the comparison with other services now.
+    pub(crate) fn wake(&self) {
+        *self.event.borrow_mut() = Some(Event { boards: Vec::new(), board: String::new(), note: None, account: self.who.id.clone(), name: self.who.name.clone(),
+            kind: self.who.kind.clone(), channel: "wake", summary: String::new() });
+    }
+
+    pub(crate) fn vault(&self) -> Result<&Vault> {
+        self.vault.ok_or_else(|| CoreError::Internal("no key here".into()))
     }
 
     /// The line in the history.
@@ -197,7 +225,7 @@ impl<'a> Ctx<'a> {
         let parsed: Vec<(&'static str, Sql, &Value)> = rows
             .iter()
             .filter_map(|r| {
-                let table = ["boards", "columns", "notes"].into_iter().find(|t| r["table"] == *t)?;
+                let table = ["boards", "columns", "notes", "links"].into_iter().find(|t| r["table"] == *t)?;
                 let id = match &r["id"] {
                     Value::Number(n) => Sql::Integer(n.as_i64()?),
                     Value::String(s) => Sql::Text(s.clone()),
