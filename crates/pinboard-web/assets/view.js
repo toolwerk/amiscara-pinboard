@@ -140,7 +140,9 @@ function fit() {
   if (w && height) percent = clamp(Math.floor(100 * Math.min((room.w - 40) / w, (room.h - 40) / height)));
   try { localStorage.setItem(KEY, percent); } catch { /* lasts for this page */ }
   layout();
-  look({ x: b.left - (room.w / zoom() - w) / 2, y: b.top - (room.h / zoom() - height) / 2 });
+  // What is too large even so begins at its upper left corner.
+  const gap = (free, size) => Math.max(20, free - size * zoom()) / 2 / zoom();
+  look({ x: b.left - gap(room.w, w), y: b.top - gap(room.h, height) });
 }
 
 // ---- full screen: only the board, without menu and top bar
@@ -221,6 +223,13 @@ function pan(e) {
 
 /** Takes over a surface that is in the page, and shows the same part again. */
 export function openView(next) {
+  if (next === surface) {
+    const at = places.get(surface.dataset.view);
+    nameFull();
+    layout();
+    if (framed || !at) pattern(); else look(at);
+    return;
+  }
   resized.disconnect();
   surface = next;
   world = surface.firstElementChild;

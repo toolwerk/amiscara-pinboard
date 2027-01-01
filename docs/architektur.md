@@ -98,6 +98,16 @@ Die Kopie entsteht mit `VACUUM INTO` über eine eigene Verbindung, der Server ar
 - Wer ein Board nicht sehen darf, erfährt auch nicht, dass es existiert. Das gilt auch für die Verwaltung
 - Container ohne Root und ohne Shell, Dateisystem nur lesbar bis auf `/data`
 
+## Volle Boards
+
+Nach jeder Änderung holt sich die Oberfläche das ganze Board, mit gzip sind das bei 5000 Zetteln rund 200 KB. Teure Arbeit vermeidet sie an drei Stellen:
+
+- **Auslassen:** Ab 250 Zetteln berechnet und zeichnet der Browser nur, was zu sehen ist (`content-visibility`). Für alle anderen steht eine geschätzte Höhe.
+- **Behalten:** Ein Zettel, der noch genauso aussieht, bleibt als Element stehen (`noteEl` und `arrange` in `board.js`). Woraus er gebaut ist, ist sein Schlüssel. Kommt etwas Neues auf den Zettel, das nicht in `board_get` steht, gehört es dort hinein.
+- **Trennen:** Pfeile werden erst alle gemessen und dann alle gezeichnet. Die Lage des Musters wird nicht vererbt, sonst rechnet der Browser bei jeder Bewegung alle Zettel neu.
+
+`scripts/messen.py` misst das nach. Komprimiert werden nur Boards und die Dateien der Oberfläche, denn die Größe einer komprimierten Antwort kann etwas über Geheimnisse darin verraten.
+
 ## Oberfläche
 
 JavaScript-Module ohne Framework und ohne Build-Schritt, eingebettet ins Programm. Bausteine und Schriften kommen aus Toolwerk UI in der Fassung aus `toolwerk-ui.lock.json`. Sie liegen nicht im Repo, der Build prüft ihre Prüfsummen. Eigene Gestaltung gibt es nur für das, was Toolwerk UI nicht hat: Tafel, Zettel und Werkzeugleiste (`assets/board.css`).

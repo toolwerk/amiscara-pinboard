@@ -343,7 +343,7 @@ pub fn link_remove(ctx: &Ctx, a: LinkRemoveArgs) -> Result<Value> {
 
 /// What the surfaces show of the links of a note.
 pub(super) fn of_note(ctx: &Ctx, note: i64) -> Result<Vec<Value>> {
-    let mut stmt = ctx.tx.prepare(
+    let mut stmt = ctx.tx.prepare_cached(
         "SELECT l.id, l.kind, l.target, l.remote_id, l.url, l.state, l.error, a.name, c.name, c.targets, l.comments FROM links l JOIN connections c ON c.id = l.connection_id
          JOIN accounts a ON a.id = c.account_id WHERE l.note_id = ?1 AND l.deleted_at IS NULL AND c.deleted_at IS NULL ORDER BY l.created_at, l.id",
     )?;

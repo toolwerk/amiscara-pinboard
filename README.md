@@ -4,7 +4,7 @@ Kanban-Board und Notizzettel auf einer großen Tafel. Zettel hängen frei oder s
 
 ![Board mit drei Spalten, freien Zetteln und einem Unterboard](docs/bilder/board-hell.png)
 
-**Stand:** Version 0.13.0. Alles im Einzelnen erklärt das [Handbuch](docs/README.md), was noch kommt, steht im [Umsetzungsplan](docs/umsetzungsplan.md).
+**Stand:** Version 0.13.1. Alles im Einzelnen erklärt das [Handbuch](docs/README.md), was noch kommt, steht im [Umsetzungsplan](docs/umsetzungsplan.md).
 
 ## Was es kann
 

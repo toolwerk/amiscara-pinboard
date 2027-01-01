@@ -67,6 +67,8 @@ impl Core {
     }
 
     fn with(mut conn: Connection, vault: Vault) -> Result<Self> {
+        // Reading a board asks the same few things for every note.
+        conn.set_prepared_statement_cache_capacity(64);
         conn.busy_timeout(std::time::Duration::from_secs(5))?;
         conn.pragma_update(None, "journal_mode", "WAL")?;
         conn.pragma_update(None, "foreign_keys", "ON")?;

@@ -56,10 +56,14 @@ function flow(all, title, blocks, name) {
 // ---- the board as it hangs there
 const box = (e) => ({ x: e.offsetLeft, y: e.offsetTop, w: e.offsetWidth, h: e.offsetHeight });
 function boardSheets(all, board) {
-  const from = document.querySelector('#stage .pb-world > .pb-canvas');
+  const from = document.querySelector('#stage .pb-world > .pb-canvas'), large = from.classList.contains('is-large');
+  // On paper nothing is out of view, so everything gets its real size.
+  from.classList.remove('is-large');
   const solid = [...from.children].filter((e) => e.matches('.pb-note, .pb-col, .pb-zone') || e.matches('.pb-arrow.has-label'));
   const part = board.areas.find((a) => String(a.id) === chosen.part);
   const boxes = part ? [{ x: part.x, y: part.y, w: part.w, h: part.h }] : solid.map(box);
+  const copyOf = from.cloneNode(true);
+  from.classList.toggle('is-large', large);
   if (!boxes.length) return;
   const AIR = part ? 4 : 16;
   const x = Math.min(...boxes.map((b) => b.x)) - AIR, y = Math.min(...boxes.map((b) => b.y)) - AIR;
@@ -73,7 +77,7 @@ function boardSheets(all, board) {
     const tile = { x: x - dx + i * pw / s, y: y + j * ph / s, w: pw / s, h: ph / s };
     // Nobody needs an empty sheet.
     if (n > 1 && !boxes.some((b) => b.x < tile.x + tile.w && b.x + b.w > tile.x && b.y < tile.y + tile.h && b.y + b.h > tile.y)) continue;
-    const copy = from.cloneNode(true);
+    const copy = copyOf.cloneNode(true);
     copy.removeAttribute('style');
     copy.querySelectorAll('button:not(.pb-check, .pb-arrow), .pb-cursor, .pb-port, .pb-zone-grip, .pb-arrow:not(.has-label), .pb-line-hit').forEach((e) => e.remove());
     copy.querySelectorAll('[tabindex]').forEach((e) => e.removeAttribute('tabindex'));

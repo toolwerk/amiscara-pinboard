@@ -103,9 +103,7 @@ pub(super) fn follow_done(ctx: &Ctx, note: i64, done: bool, done_column: &str) -
 
 /// A note as the surfaces show it.
 pub(super) fn view(ctx: &Ctx, id: i64) -> Result<Value> {
-    let (mut note, body, child, assignee): (Value, String, Option<String>, Option<String>) = ctx.tx.query_row(
-        "SELECT id, title, body, color, x, y, column_id, pos, done, due, child_board_id, updated_at, board_id, icon, cover_image_id, assignee_id FROM notes WHERE id = ?1",
-        [id],
+    let (mut note, body, child, assignee): (Value, String, Option<String>, Option<String>) = ctx.tx.prepare_cached("SELECT id, title, body, color, x, y, column_id, pos, done, due, child_board_id, updated_at, board_id, icon, cover_image_id, assignee_id FROM notes WHERE id = ?1")?.query_row([id],
         |r| {
             let body: String = r.get(2)?;
             Ok((
@@ -125,13 +123,11 @@ pub(super) fn view(ctx: &Ctx, id: i64) -> Result<Value> {
         // No access or in the trash: say that there is a board, not which.
         Some(c) if ctx.role(&c).is_err() => json!({"accessible": false}),
         Some(c) => {
-            let (title, done, total): (String, i64, i64) = ctx.tx.query_row(
-                "SELECT b.title, (SELECT COUNT(*) FROM notes WHERE board_id = b.id AND deleted_at IS NULL AND done),
-                        (SELECT COUNT(*) FROM notes WHERE board_id = b.id AND deleted_at IS NULL) FROM boards b WHERE b.id = ?1",
-                [&c],
+            let (title, done, total): (String, i64, i64) = ctx.tx.prepare_cached("SELECT b.title, (SELECT COUNT(*) FROM notes WHERE board_id = b.id AND deleted_at IS NULL AND done),
+                        (SELECT COUNT(*) FROM notes WHERE board_id = b.id AND deleted_at IS NULL) FROM boards b WHERE b.id = ?1")?.query_row([&c],
                 |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
             )?;
-            let mut stmt = ctx.tx.prepare(
+            let mut stmt = ctx.tx.prepare_cached(
                 "SELECT (SELECT COUNT(*) FROM notes n WHERE n.column_id = c.id AND n.deleted_at IS NULL AND n.archived_at IS NULL) FROM columns c
                  WHERE c.board_id = ?1 AND c.deleted_at IS NULL ORDER BY c.x, c.id LIMIT 4",
             )?;
@@ -145,7 +141,7 @@ pub(super) fn view(ctx: &Ctx, id: i64) -> Result<Value> {
     note["files"] = json!(draw::file_count(ctx, id)?);
     many::extras(ctx, id, &mut note)?;
     note["assignee"] = match assignee {
-        Some(a) => ctx.tx.query_row("SELECT id, name, kind FROM accounts WHERE id = ?1", [a], |r| Ok(json!({"id": r.get::<_, String>(0)?, "name": r.get::<_, String>(1)?, "kind": r.get::<_, String>(2)?})))?,
+        Some(a) => ctx.tx.prepare_cached("SELECT id, name, kind FROM accounts WHERE id = ?1")?.query_row([a], |r| Ok(json!({"id": r.get::<_, String>(0)?, "name": r.get::<_, String>(1)?, "kind": r.get::<_, String>(2)?})))?,
         None => Value::Null,
     };
     Ok(note)

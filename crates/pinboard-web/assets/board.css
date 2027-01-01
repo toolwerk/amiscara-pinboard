@@ -20,6 +20,12 @@
 [data-surface=kork] { --pb-ground: light-dark(#D2AF85, #2B2119); --pb-dot: light-dark(rgb(80 45 10 / .3), rgb(255 255 255 / .14)); }
 [hidden] { display: none !important; }
 
+/* The pattern follows every movement of the board. Without „inherits“ the
+   browser would compute the style of every single note anew each time. */
+@property --pb-x { syntax: '*'; inherits: false; }
+@property --pb-y { syntax: '*'; inherits: false; }
+@property --pb-grow { syntax: '*'; inherits: false; }
+
 /* ---- page of a board */
 #stage.is-board { overflow: hidden; scrollbar-gutter: auto; background-color: var(--pb-ground); }
 .pb-ground, #stage.is-board { background-image: radial-gradient(var(--pb-dot) 1px, transparent 1px); background-size: calc(24px * var(--pb-grow, 1)) calc(24px * var(--pb-grow, 1)); background-position: var(--pb-x, 0) var(--pb-y, 0); }
@@ -70,10 +76,13 @@
 .is-narrow .pb-note, .pb-note.is-static { touch-action: auto; }
 .pb-note.is-loose { position: absolute; }
 .pb-note.is-drag { position: absolute; z-index: 100; cursor: grabbing; pointer-events: none; margin: 0; transform: none !important; }
-[data-tilt=an] .pb-note.is-loose:nth-of-type(3n) { transform: rotate(-.8deg); }
-[data-tilt=an] .pb-note.is-loose:nth-of-type(3n+1) { transform: rotate(.7deg); }
-[data-tilt=an] .pb-note.is-loose:nth-of-type(3n+2) { transform: rotate(-.4deg); }
+[data-tilt=an] .pb-note.is-loose[data-lean="0"] { transform: rotate(-.8deg); }
+[data-tilt=an] .pb-note.is-loose[data-lean="1"] { transform: rotate(.7deg); }
+[data-tilt=an] .pb-note.is-loose[data-lean="2"] { transform: rotate(-.4deg); }
 .pb-note.is-board { box-shadow: var(--n-shadow), 4px 4px 0 -1px var(--paper), 4px 4px 0 0 var(--n-line), 8px 8px 0 -1px var(--paper), 8px 8px 0 0 var(--n-line); margin-bottom: 8px; }
+/* Out of view nothing is computed or painted. That also cuts off what stands
+   out from a note, such as the handle for arrows, so not under the mouse. */
+.is-large .pb-note:not(:hover, :focus-within, .is-drag) { content-visibility: auto; }
 .pb-note-top { display: flex; align-items: flex-start; gap: 6px; }
 .pb-note h3 { flex: 1; min-width: 0; font-size: 15px; line-height: 20px; font-weight: 600; overflow-wrap: anywhere; }
 .pb-note.is-done h3 { text-decoration: line-through; color: var(--n-ink2); }

@@ -57,3 +57,20 @@ pinboard archive done Gartenhaus --days 7
 pinboard archive auto Gartenhaus 30
 pinboard archive list Gartenhaus --query Holz
 ```
+
+## Wie viele Zettel gehen?
+
+Ausprobiert sind 5000 Zettel auf einem Board. Alles funktioniert, nur nicht mehr überall sofort:
+
+| | 500 | 2000 | 5000 |
+|---|---|---|---|
+| Board öffnen | 0,8 s | 1,4 s | 2,6 s |
+| Tafel verschieben, je Bild | 0,02 s | 0,03 s | 0,04 s |
+| Zettel ablegen | 0,1 s | 0,3 s | 1,6 s |
+| Änderung von jemand anderem zeigen | kaum messbar | 0,2 s | 0,5 s |
+
+Gemessen in Chromium ohne Grafikkarte auf einem kleinen Server, ein gewöhnlicher Rechner ist eher schneller.
+
+- **Bis etwa 2000 Zettel** merkst du kaum etwas davon. Darüber empfehlen sich Archiv und [Unterboards](boards.md#boards-in-boards).
+- Zäh wird zuerst der Blick auf alles: Bei 25 Prozent Zoom sind Tausende Zettel zugleich zu sehen und müssen alle gezeichnet werden.
+- Was im Archiv liegt, zählt nicht mit, und am Handy ist immer nur eine Spalte geladen.

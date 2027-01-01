@@ -255,7 +255,7 @@ pub(super) fn files_of(ctx: &Ctx, note: i64) -> Result<Vec<Value>> {
 }
 
 pub(super) fn file_count(ctx: &Ctx, note: i64) -> Result<i64> {
-    Ok(ctx.tx.query_row("SELECT COUNT(*) FROM files WHERE note_id = ?1 AND deleted_at IS NULL", [note], |r| r.get(0))?)
+    Ok(ctx.tx.prepare_cached("SELECT COUNT(*) FROM files WHERE note_id = ?1 AND deleted_at IS NULL")?.query_row([note], |r| r.get(0))?)
 }
 
 /// A name without a path, for people and for file systems.

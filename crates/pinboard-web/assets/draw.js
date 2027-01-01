@@ -25,13 +25,20 @@ function edge(b, to, gap = 6) {
   const t = Math.min((b.w / 2 + gap) / Math.abs(dx || 1e-6), (b.h / 2 + gap) / Math.abs(dy || 1e-6), 1);
   return { x: b.cx + dx * t, y: b.cy + dy * t };
 }
-const noteAt = (id) => canvas()?.querySelector(`.pb-note[data-id="${id}"]`);
+/** Id → note on the surface; looking for each one in the page takes long. */
+let places = new Map();
+const noteAt = (id) => places.get(id);
 
 const grown = new ResizeObserver(() => drawLines());
 export function useDrawing(next, may, run) {
   board = next; edit = may; act = run;
   grown.disconnect();
+  places = new Map([...canvas()?.querySelectorAll('.pb-note') ?? []].map((e) => [Number(e.dataset.id), e]));
+  titles = new Map(board.notes.map((n) => [n.id, n.title]));
   for (const id of new Set(board.arrows.flatMap((a) => [a.from, a.to]))) { const el = noteAt(id); if (el) grown.observe(el); }
+  // On a large board notes get their real height when they come into view,
+  // and those below them in the column move.
+  if (board.arrows.length) canvas()?.querySelectorAll('.pb-list').forEach((el) => grown.observe(el));
   drawLines();
 }
 
@@ -40,7 +47,7 @@ export function drawLines() {
   const ground = canvas();
   if (!ground || !board) return;
   let layer = ground.querySelector('.pb-lines');
-  if (!board.arrows.length && !line) { layer?.remove(); ground.querySelectorAll('.pb-arrow').forEach((e) => e.remove()); return; }
+  if (!board.arrows.length && !line) { layer?.remove(); strokes.forEach((s) => s.remove()); strokes.clear(); return; }
   if (!layer) {
     layer = svg('svg', { class: 'pb-lines', width: 1, height: 1, 'aria-hidden': 'true' });
     const head = svg('marker', { id: 'pb-head', viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 6, markerHeight: 6, orient: 'auto-start-reverse' });
@@ -48,53 +55,77 @@ export function drawLines() {
     layer.append(head);
     ground.append(layer);
   }
-  layer.querySelectorAll(':scope > path').forEach((p) => p.remove());
-  const stay = new Set();
-  for (const a of board.arrows) {
-    const from = noteAt(a.from), to = noteAt(a.to);
-    if (!from || !to) continue;
-    const f = box(from), t = box(to);
+  // First everything is measured, then everything is written. Taking turns
+  // would make the browser lay out the whole board once per arrow.
+  const boxes = new Map(), boxOf = (id) => { if (!boxes.has(id)) boxes.set(id, box(noteAt(id))); return boxes.get(id); };
+  const shown = board.arrows.filter((a) => noteAt(a.from) && noteAt(a.to)), pairs = new Set(shown.map((a) => `${a.from} ${a.to}`));
+  const start = line && noteAt(line.from) && line.x !== undefined ? edge(boxOf(line.from), line) : null;
+  const lines = shown.map((a) => {
+    const f = boxOf(a.from), t = boxOf(a.to);
     // Two arrows between the same notes lie side by side.
-    const twin = board.arrows.some((o) => o.from === a.to && o.to === a.from), len = Math.hypot(t.cx - f.cx, t.cy - f.cy) || 1;
+    const twin = pairs.has(`${a.to} ${a.from}`), len = Math.hypot(t.cx - f.cx, t.cy - f.cy) || 1;
     const side = twin ? { x: -(t.cy - f.cy) / len * 12, y: (t.cx - f.cx) / len * 12 } : { x: 0, y: 0 };
     const p = edge(f, { x: t.cx, y: t.cy }), q = edge(t, { x: f.cx, y: f.cy });
     for (const o of [p, q]) { o.x += side.x; o.y += side.y; }
-    const d = `M${p.x} ${p.y} L${q.x} ${q.y}`;
-    const hit = svg('path', { d, class: 'pb-line-hit' });
-    layer.append(svg('path', { d, class: 'pb-line', 'marker-end': 'url(#pb-head)' }), hit);
-    let dot = ground.querySelector(`.pb-arrow[data-arrow="${a.id}"]`);
-    if (!dot) {
-      const say = `Pfeil von „${title(a.from)}“ zu „${title(a.to)}“${a.label ? `, ${a.label}` : ''}`;
-      dot = h('button', { type: 'button', class: 'pb-arrow', 'data-arrow': a.id, 'aria-label': say, title: edit ? 'Pfeil ändern' : null, disabled: !edit, onpointerdown: (e) => e.stopPropagation(), onclick: () => arrowMenu(dot, a) });
-      ground.append(dot);
+    return { a, p, q, twin };
+  });
+  // What is there already only moves, and only if its notes have.
+  const gone = new Map(strokes);
+  for (const l of lines) {
+    const { a, p, q } = l, d = `M${p.x} ${p.y} L${q.x} ${q.y}`;
+    let s = strokes.get(a.id);
+    gone.delete(a.id);
+    // After every change the board is a new object, mostly with the same in it.
+    if (s && s.a !== a && s.key === strokeKey(a)) s.a = a;
+    if (!s || s.a !== a || s.dot.parentElement !== ground) {
+      s?.remove();
+      strokes.set(a.id, s = stroke(a));
+      layer.append(s.path, s.hit);
+      ground.append(s.dot);
     }
-    dot.textContent = a.label;
-    dot.classList.toggle('has-label', Boolean(a.label));
+    l.s = s;
+    l.moved = s.d !== d;
+    if (!l.moved) continue;
+    s.d = d;
+    s.path.setAttribute('d', d); s.hit.setAttribute('d', d);
+  }
+  for (const [id, s] of gone) { s.remove(); strokes.delete(id); }
+  let pulled = layer.querySelector('.is-new');
+  if (!start) pulled?.remove();
+  else {
+    if (!pulled) layer.append(pulled = svg('path', { class: 'pb-line is-new', 'marker-end': 'url(#pb-head)' }));
+    pulled.setAttribute('d', `M${start.x} ${start.y} L${line.x} ${line.y}`);
+  }
+  const moved = lines.filter((l) => l.moved);
+  for (const l of moved) if (l.a.label) l.size = { w: l.s.dot.offsetWidth, h: l.s.dot.offsetHeight };
+  for (const { p, q, twin, s: { dot }, size } of moved) {
     // A label that would hide a short arrow moves beside it, away from a twin.
     let mx = (p.x + q.x) / 2, my = (p.y + q.y) / 2;
     const along = Math.hypot(q.x - p.x, q.y - p.y), ux = (q.x - p.x) / (along || 1), uy = (q.y - p.y) / (along || 1);
-    if (a.label && Math.abs(ux) * dot.offsetWidth + Math.abs(uy) * dot.offsetHeight > along - 28) {
-      const off = Math.abs(uy) * dot.offsetWidth / 2 + Math.abs(ux) * dot.offsetHeight / 2 + 7;
-      const s = twin || ux < 0 ? -1 : 1;
-      mx += (twin ? -uy : uy * s) * off; my += (twin ? ux : -ux * s) * off;
+    if (size && Math.abs(ux) * size.w + Math.abs(uy) * size.h > along - 28) {
+      const off = Math.abs(uy) * size.w / 2 + Math.abs(ux) * size.h / 2 + 7, side = twin || ux < 0 ? -1 : 1;
+      mx += (twin ? -uy : uy * side) * off; my += (twin ? ux : -ux * side) * off;
     }
     dot.style.left = `${mx}px`; dot.style.top = `${my}px`;
-    if (edit) {
-      hit.addEventListener('pointerdown', (e) => e.stopPropagation());
-      hit.addEventListener('click', () => arrowMenu(dot, a));
-      hit.addEventListener('pointerenter', () => dot.classList.add('is-near'));
-      hit.addEventListener('pointerleave', () => dot.classList.remove('is-near'));
-    }
-    stay.add(dot);
-  }
-  ground.querySelectorAll('.pb-arrow').forEach((e) => { if (!stay.has(e)) e.remove(); });
-  const start = line && noteAt(line.from);
-  if (start && line.x !== undefined) {
-    const p = edge(box(start), line);
-    layer.append(svg('path', { d: `M${p.x} ${p.y} L${line.x} ${line.y}`, class: 'pb-line is-new', 'marker-end': 'url(#pb-head)' }));
   }
 }
-const title = (id) => board.notes.find((n) => n.id === id)?.title || '';
+/** Arrow → its line, the wider one under the mouse, and its button. */
+const strokes = new Map();
+const strokeKey = (a) => JSON.stringify([a, edit, title(a.from), title(a.to)]);
+function stroke(a) {
+  const path = svg('path', { class: 'pb-line', 'marker-end': 'url(#pb-head)' }), hit = svg('path', { class: 'pb-line-hit' });
+  const say = `Pfeil von „${title(a.from)}“ zu „${title(a.to)}“${a.label ? `, ${a.label}` : ''}`;
+  const dot = h('button', { type: 'button', class: `pb-arrow${a.label ? ' has-label' : ''}`, 'data-arrow': a.id, 'aria-label': say, title: edit ? 'Pfeil ändern' : null, disabled: !edit, onpointerdown: (e) => e.stopPropagation(), onclick: () => arrowMenu(dot, a) }, a.label);
+  if (edit) {
+    hit.addEventListener('pointerdown', (e) => e.stopPropagation());
+    hit.addEventListener('click', () => arrowMenu(dot, a));
+    hit.addEventListener('pointerenter', () => dot.classList.add('is-near'));
+    hit.addEventListener('pointerleave', () => dot.classList.remove('is-near'));
+  }
+  return { a, key: strokeKey(a), path, hit, dot, d: null, remove: () => [path, hit, dot].forEach((e) => e.remove()) };
+}
+let titles = new Map();
+const title = (id) => titles.get(id) || '';
 
 function arrowMenu(anchor, a) {
   menu(anchor, [

@@ -53,7 +53,7 @@ fn on_board(ctx: &Ctx, board: &str) -> Result<Vec<String>> {
 }
 
 pub(super) fn tags_of(ctx: &Ctx, note: i64) -> Result<Vec<String>> {
-    let text: String = ctx.tx.query_row("SELECT tags FROM notes WHERE id = ?1", [note], |r| r.get(0))?;
+    let text: String = ctx.tx.prepare_cached("SELECT tags FROM notes WHERE id = ?1")?.query_row([note], |r| r.get(0))?;
     Ok(serde_json::from_str(&text).unwrap_or_default())
 }
 
@@ -574,7 +574,7 @@ pub(super) fn finished(ctx: &Ctx, note: i64, was: bool) -> Result<()> {
 
 /// What this module adds to a note as the surfaces show it.
 pub(super) fn extras(ctx: &Ctx, note: i64, view: &mut Value) -> Result<()> {
-    let (rule, archived): (Option<String>, bool) = ctx.tx.query_row("SELECT repeat, archived_at IS NOT NULL FROM notes WHERE id = ?1", [note], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    let (rule, archived): (Option<String>, bool) = ctx.tx.prepare_cached("SELECT repeat, archived_at IS NOT NULL FROM notes WHERE id = ?1")?.query_row([note], |r| Ok((r.get(0)?, r.get(1)?)))?;
     view["tags"] = json!(tags_of(ctx, note)?);
     view["helpers"] = json!(talk::helper_rows(ctx, note)?);
     view["repeat"] = json!(rule.as_deref().map(shown));

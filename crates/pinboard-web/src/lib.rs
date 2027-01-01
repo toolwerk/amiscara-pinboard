@@ -9,6 +9,7 @@ pub mod guest;
 pub mod import;
 pub mod live;
 pub mod oidc;
+mod pack;
 pub mod passkey;
 pub mod second;
 
@@ -123,10 +124,11 @@ async fn call(State(web): State<Web>, Path(op): Path<String>, headers: HeaderMap
         } else {
             serde_json::from_slice(&body).map_err(|e| CoreError::Invalid(format!("Das ist kein gültiges JSON: {e}")))?
         };
-        web.core.execute(&who, &op, args)
+        let out = web.core.execute(&who, &op, args)?;
+        Ok(if op == "board_get" { pack::json(&headers, &out) } else { Json(out).into_response() })
     })
     .await?;
-    Ok(Json(out).into_response())
+    Ok(out)
 }
 
 fn text(body: &Value, name: &str) -> String {

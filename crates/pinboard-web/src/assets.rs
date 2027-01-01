@@ -4,6 +4,8 @@ use axum::extract::{Path, RawQuery};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 
+use crate::pack;
+
 pub struct Asset {
     pub path: &'static str,
     pub sha256: &'static str,
@@ -48,9 +50,11 @@ pub async fn serve(Path(path): Path<String>, RawQuery(query): RawQuery, headers:
     let Some(asset) = find(&path) else { return StatusCode::NOT_FOUND.into_response() };
     let etag = format!("\"{}\"", asset.sha256);
     let cache = if query.is_some_and(|q| q.starts_with("v=")) { "public, max-age=31536000, immutable" } else { "no-cache" };
-    let head = [(header::ETAG, etag.clone()), (header::CACHE_CONTROL, cache.into()), (header::CONTENT_TYPE, content_type(&path).into())];
+    let head = [(header::ETAG, etag.clone()), (header::CACHE_CONTROL, cache.into()), (header::CONTENT_TYPE, content_type(&path).to_owned())];
     if headers.get(header::IF_NONE_MATCH).and_then(|v| v.to_str().ok()).is_some_and(|v| v.contains(&etag)) {
         return (StatusCode::NOT_MODIFIED, head).into_response();
     }
-    (head, asset.bytes).into_response()
+    // Fonts and pictures are packed already.
+    let text = matches!(path.rsplit_once('.').map(|(_, e)| e), Some("css" | "js" | "svg"));
+    (head, pack::answer(text && pack::takes_gzip(&headers), content_type(&path), asset.bytes)).into_response()
 }

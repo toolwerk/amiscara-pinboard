@@ -4,6 +4,18 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unreleased]
 
+## [0.13.1] - 2027-01-01
+
+### Geändert
+
+- Volle Boards sind um ein Vielfaches schneller, mit 5000 Zetteln gemessen (#9): Nicht sichtbare Zettel überspringt der Browser, nach einer Änderung wird nur neu gebaut, was sich geändert hat, und Boards gehen komprimiert über die Leitung
+- Freie Zettel behalten ihre leichte Schräglage, auch wenn andere dazukommen oder verschwinden
+- „Alles zeigen“ beginnt oben links, wenn die Tafel selbst bei 25 Prozent nicht ganz passt
+
+### Hinzugefügt
+
+- `scripts/messen.py` misst das Verhalten mit vielen Zetteln
+
 ## [0.13.0] - 2027-01-01
 
 ### Hinzugefügt

@@ -137,6 +137,11 @@ export function ask(title, label, value, button, run) {
 export const initials = (name) => { const p = name.trim().split(/\s+/); return (p.length > 1 ? p[0][0] + p.at(-1)[0] : name.slice(0, 2)).toUpperCase(); };
 export const face = (who, single) => h('span', { class: `pb-face${single ? ' is-single' : ''}`, 'data-kind': who.kind, title: who.name, 'aria-hidden': 'true' }, who.kind === 'service' ? 'KI' : initials(who.name));
 
+// Made once: the browser takes longer for a format than for a date.
+const DAY = new Intl.DateTimeFormat('de-DE', { weekday: 'short', day: 'numeric', month: 'short' });
+const DAY_AND_YEAR = new Intl.DateTimeFormat('de-DE', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+const TIME = new Intl.DateTimeFormat('de-DE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
 /** Date of the calendar here, not in UTC. */
 export function today(plus = 0) {
   const d = new Date();
@@ -147,9 +152,9 @@ export function dateText(iso) {
   if (iso === today()) return 'Heute';
   if (iso === today(1)) return 'Morgen';
   const d = new Date(`${iso}T12:00:00`);
-  return d.toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' });
+  return (d.getFullYear() === new Date().getFullYear() ? DAY : DAY_AND_YEAR).format(d);
 }
-export const timeText = (iso) => new Date(iso).toLocaleString('de-DE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+export const timeText = (iso) => TIME.format(new Date(iso));
 export const CHANNELS = { web: 'im Browser', api: 'über die API', cli: 'über die Command Line', mcp: 'per MCP', nextcloud: 'aus Nextcloud', github: 'von GitHub', auto: 'von selbst' };
 export const COLORS = { yellow: 'Gelb', blue: 'Blau', green: 'Grün', pink: 'Rosa', white: 'Weiß' };
 /** What one may do with a board, or with a note that says its board's right. */

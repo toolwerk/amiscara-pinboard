@@ -16,7 +16,7 @@ function look() {
     h('input', { type: 'radio', class: 'btn btn-sm join-item', name: key, 'aria-label': t, checked: (now()[key] || fallback) === v, onchange: () => set({ [key]: v }) })));
   const note = (color, title, text) => h('article', { class: 'pb-note is-loose is-static', 'data-color': color }, h('h3', {}, title), h('p', { class: 'pb-text' }, text));
   const preview = h('div', { class: 'pb-preview pb-ground', 'aria-hidden': 'true' }, note('yellow', 'Dorfkino', 'Programm und Technik'), note('pink', 'Nächster Blogbeitrag', 'Thema festlegen'), note('green', 'Mockups ansehen', 'Anordnung und Farben'));
-  [...preview.children].forEach((n, i) => { n.style.left = `${24 + i * 246}px`; n.style.top = `${36 + (i % 2) * 40}px`; });
+  [...preview.children].forEach((n, i) => { n.dataset.lean = (i + 1) % 3; n.style.left = `${24 + i * 246}px`; n.style.top = `${36 + (i % 2) * 40}px`; });
   page([{ text: 'Einstellungen', href: '/einstellungen/darstellung', icon: 'settings' }, { text: 'Darstellung' }], preview, h('div', { class: 'pb-cards' },
     card('Oberfläche', null,
       row('Hell und Dunkel', null, choice('theme', 'system', [['system', 'System'], ['light', 'Hell'], ['dark', 'Dunkel']])),

@@ -36,7 +36,7 @@ export async function boardPage(id, note) {
   if (!guest) follow(board.id, { change: changed, people: showPeople, again: () => refreshBoard().catch(() => {}) });
   if (note) openNote(note, { reload });
 }
-export function leaveBoard() { stopPresenting(); closePrint(); stopDrawing(); board = null; drag = null; unfollow(); closeView(); }
+export function leaveBoard() { stopPresenting(); closePrint(); stopDrawing(); board = null; drag = null; unfollow(); closeView(); drawn = null; made.clear(); cols.clear(); }
 
 /** Somebody has changed something, here or on a board that shows this one. */
 async function changed(e) {
@@ -81,7 +81,17 @@ export async function reload() {
   render();
   loadBoards();
 }
+let asking = false, askAgain = false;
+/** One question at a time: on a large board the answer may take longer than
+    the next change. */
 export async function refreshBoard() {
+  if (asking) { askAgain = true; return; }
+  asking = true;
+  try {
+    do { askAgain = false; await catchUp(); } while (askAgain);
+  } finally { asking = false; }
+}
+async function catchUp() {
   if (!board) return;
   // While something is held, the board stays; it catches up afterwards.
   if (drag || isPanning() || isPulling() || isDrawing()) {
@@ -123,6 +133,42 @@ function parents() {
   return steps;
 }
 
+// ---- drawing it again
+// A change concerns few notes. The others stay in the page as they are: to
+// build and place thousands of them anew takes seconds.
+/** What is in the page: for which board and view, and its surface. */
+let drawn = null;
+/** Note and column → its element, and for notes what it was made from. */
+const made = new Map(), cols = new Map();
+
+/** Makes these the children, in this order, and moves as few as possible. */
+function arrange(parent, wanted) {
+  const stay = new Set(wanted);
+  // Arrows and the mice of the others lie behind them and look after themselves.
+  for (const e of [...parent.children]) if (!stay.has(e) && !e.matches('.pb-lines, .pb-arrow, .pb-cursor')) e.remove();
+  let at = parent.firstElementChild;
+  for (const e of wanted) {
+    if (e === at) at = at.nextElementSibling;
+    // The one before it has moved further down and gets its turn there.
+    else if (at && at.nextElementSibling === e) at = e.nextElementSibling;
+    else parent.insertBefore(e, at);
+  }
+}
+
+/** From so many notes on, the browser leaves out those that are not in view. */
+const MANY = 250;
+/** How high a note will be, without its padding. Until it comes into view
+    this stands for the real height, so near is good enough. */
+function likelyHeight(n) {
+  const lines = (text, width) => text.split('\n').reduce((sum, l) => sum + Math.max(1, Math.ceil(l.length / width)), 0);
+  const text = excerpt(n.body), parts = [Math.max(lines(n.title, n.icon ? 19 : 23) * 20, n.icon ? 30 : 0), 20];
+  if (text) parts.push(lines(text, 31) * 18);
+  if (n.cover) parts.push(108);
+  if (n.tags.length) parts.push(Math.ceil(n.tags.join('').length / 24 + n.tags.length / 8) * 22);
+  if (n.child?.accessible) parts.push(36, 6, 24);
+  return parts.reduce((a, b) => a + b + 8, -6);
+}
+
 function render() {
   const old = stage.querySelector('.pb-surface');
   const place = narrow.matches && old?.dataset.board === board.id ? old.scrollTop : 0;
@@ -131,8 +177,14 @@ function render() {
   stage.className = 'admin-stage is-board';
   const edit = canEdit();
   keepPicked(board);
-  const canvas = h('div', { class: 'pb-canvas' });
-  const surface = h('div', { class: 'pb-surface', 'data-board': board.id, 'data-view': `${board.id} ${board.arrangement}` }, narrow.matches ? canvas : h('div', { class: 'pb-world' }, canvas));
+  const view = [board.id, board.arrangement, edit, board.role, narrow.matches, board.notes.length > MANY, today()].join(' ');
+  const same = drawn?.view === view && drawn.surface === old && !narrow.matches;
+  if (drawn?.view !== view) made.clear();
+  if (!same) cols.clear();
+  const ids = new Set(board.notes.map((n) => n.id));
+  for (const id of made.keys()) if (!ids.has(id)) made.delete(id);
+  const canvas = same ? old.querySelector('.pb-canvas') : h('div', { class: `pb-canvas${board.notes.length > MANY ? ' is-large' : ''}` });
+  const surface = same ? old : h('div', { class: 'pb-surface', 'data-board': board.id, 'data-view': `${board.id} ${board.arrangement}` }, narrow.matches ? canvas : h('div', { class: 'pb-world' }, canvas));
   const above = parents();
   const head = h('div', { class: `pb-head${above.length ? ' is-nested' : ''}` }, crumbs([...above, { text: board.title }]), h('h1', { class: 'sr-only' }, board.title),
     h('div', { class: 'pb-head-info' }, h('span', {}, `${board.done} von ${board.total} erledigt${edit ? '' : board.role === 'comment' ? ', nur kommentieren' : ', nur lesen'}`), board.repo ? h('span', { class: board.repo.error ? 'text-error' : '', title: board.repo.error }, board.repo.error ? `GitHub: ${board.repo.repo}, Abgleich gestört` : `GitHub: ${board.repo.repo}`) : null,
@@ -147,11 +199,14 @@ function render() {
       guest && board.notes.length ? h('button', { type: 'button', class: 'btn btn-square btn-sm', 'aria-label': 'Drucken', title: 'Drucken', onclick: paper }, icon('printer')) : null,
       guest ? null : h('button', { type: 'button', class: 'btn btn-square btn-sm', 'aria-label': 'Board-Optionen', 'aria-haspopup': 'menu', onclick: (e) => options(e.currentTarget) }, icon('ellipsis'))));
   const poll = pollBar(board, edit, act);
-  const page = h('div', { class: `pb-page${edit ? ' can-edit' : ''}${narrow.matches ? ' is-narrow' : ''}` }, ...[head, poll].filter(Boolean));
+  const page = same ? old.parentElement : h('div', { class: `pb-page${edit ? ' can-edit' : ''}${narrow.matches ? ' is-narrow' : ''}` });
+  if (same) for (const e of [...page.children]) if (e !== surface) e.remove();
+  page.prepend(...[head, poll].filter(Boolean));
   if (narrow.matches) list(page, canvas);
   else if (board.arrangement === 'columns') row(canvas);
   else surfaceNotes(canvas);
-  page.append(surface);
+  if (!same) page.append(surface);
+  drawn = { view, surface };
   if (!board.total && (free() || !board.columns.length)) {
     page.append(h('div', { class: 'pb-empty' }, h('div', {}, h('h2', {}, 'Noch keine Zettel'), h('p', {}, edit ? 'Doppelklick auf die Tafel legt einen Zettel genau dort an.' : 'Hier hängt noch nichts.'))));
   }
@@ -161,7 +216,7 @@ function render() {
       canDictate ? h('button', { type: 'button', class: 'btn btn-square pb-mobile-mic', 'aria-label': 'Zettel diktieren', onclick: () => quick(true) }, noteIcon('mic', 'size-5')) : '');
     else {
       tools.append(tool('sticky-note', 'Zettel', () => addNote()), ...(canDictate ? [h('button', { type: 'button', class: 'btn btn-ghost btn-square btn-sm', 'aria-label': 'Zettel diktieren', title: 'Zettel diktieren (D)', onclick: () => quick(true) }, noteIcon('mic', 'size-4'))] : []), ...(free() ? [] : [tool('table-2', 'Spalte', addColumn)]), tool('square-kanban', 'Board', addBoard), ...(board.arrangement === 'columns' ? [] : [tool('sticky-note', 'Bereich', addZone, 'layout-grid')]), tool('undo-2', 'Rückgängig', () => undo()), tool('history', 'Verlauf', showHistory), h('span', { class: 'pb-tools-line', 'aria-hidden': 'true' }));
-      surface.addEventListener('dblclick', (e) => {
+      if (!same) surface.addEventListener('dblclick', (e) => {
         if (e.target.closest('.pb-note, .pb-col') || board.arrangement === 'columns') return;
         addNote(null, boardPoint(e.clientX, e.clientY));
       });
@@ -170,12 +225,12 @@ function render() {
   if (!narrow.matches) {
     tools.append(...viewTools(), board.notes.length || board.areas.length ? h('button', { type: 'button', class: 'btn btn-ghost btn-square btn-sm', 'aria-label': 'Präsentieren', title: 'Präsentieren', onclick: show }, icon('play')) : '');
     page.append(picked.size && edit ? pickBar(board, { act, redraw: render, swatches, pickBoard: pickFor, frame: addZone }) : tools);
-    if (edit) lasso(surface, render);
+    if (edit && !same) lasso(surface, render);
   } else if (picked.size && edit) {
     page.querySelectorAll('.pb-mobile-add, .pb-mobile-mic').forEach((el) => el.remove());
     page.append(pickBar(board, { act, redraw: render, swatches, pickBoard: pickFor }));
   }
-  stage.replaceChildren(page);
+  if (!same) stage.replaceChildren(page);
   if (narrow.matches) surface.scrollTo(0, place);
   else { openView(surface); drawMice(); }
   useDrawing(board, edit, act);
@@ -196,35 +251,42 @@ function countEl(c, notes) {
   return h('span', { class: `pb-count${f?.over ? ' is-over' : ''}`, title: f ? (f.over ? 'Mehr Zettel, als die Spalte haben soll' : 'Zettel und Höchstzahl') : null }, f ? f.text : notes.length, f?.over ? h('span', { class: 'sr-only' }, ', zu viele') : null);
 }
 function columnEl(c, notes) {
-  return h('section', { class: 'pb-col', 'data-col': c.id || '' },
-    h('div', { class: 'pb-col-head', onpointerdown: c.id && !(board.arrangement === 'columns') && canEdit() ? (e) => dragColumn(e, c) : null },
+  const key = c.id || '', had = cols.get(key), list = had?.list || h('div', { class: 'pb-list' });
+  const el = had?.el || h('section', { class: 'pb-col', 'data-col': key });
+  cols.set(key, { el, list });
+  el.classList.remove('is-over');
+  arrange(list, notes.map(noteEl));
+  const head = h('div', { class: 'pb-col-head', onpointerdown: c.id && !(board.arrangement === 'columns') && canEdit() ? (e) => dragColumn(e, c) : null },
       h('h2', {}, c.title), countEl(c, notes), h('span', { class: 'flex-1' }),
       canEdit() && c.id ? [h('button', { type: 'button', class: 'btn btn-ghost btn-square btn-sm', 'aria-label': `Zettel in „${c.title}“ anlegen`, onclick: () => addNote(c.id) }, icon('plus')),
-        h('button', { type: 'button', class: 'btn btn-ghost btn-square btn-sm', 'aria-label': `Spalte „${c.title}“`, 'aria-haspopup': 'menu', onclick: (e) => columnMenu(e.currentTarget, c) }, icon('ellipsis'))] : null),
-    h('div', { class: 'pb-list' }, notes.map(noteEl)));
+        h('button', { type: 'button', class: 'btn btn-ghost btn-square btn-sm', 'aria-label': `Spalte „${c.title}“`, 'aria-haspopup': 'menu', onclick: (e) => columnMenu(e.currentTarget, c) }, icon('ellipsis'))] : null);
+  if (had) el.firstElementChild.replaceWith(head); else el.append(head, list);
+  return el;
 }
 
 function row(canvas) {
   canvas.classList.add('is-row');
-  canvas.append(...board.columns.map((c) => columnEl(c, inColumn(c.id))));
-  if (loose().length || !board.columns.length) canvas.append(columnEl({ title: 'Ohne Spalte' }, loose()));
+  const all = board.columns.map((c) => columnEl(c, inColumn(c.id)));
+  if (loose().length || !board.columns.length) all.push(columnEl({ title: 'Ohne Spalte' }, loose()));
+  arrange(canvas, all);
 }
 
 function surfaceNotes(canvas) {
-  canvas.append(...board.areas.map((a) => zoneEl(a, { edit: canEdit(), act, swatches })));
+  const all = board.areas.map((a) => zoneEl(a, { edit: canEdit(), act, swatches }));
   if (!free()) {
     for (const c of board.columns) {
       const el = columnEl(c, inColumn(c.id));
       el.style.left = `${c.x}px`; el.style.top = `${c.y}px`;
-      canvas.append(el);
+      all.push(el);
     }
   }
   for (const n of loose()) {
     const el = noteEl(n);
     el.classList.add('is-loose');
     el.style.left = `${n.x}px`; el.style.top = `${n.y}px`;
-    canvas.append(el);
+    all.push(el);
   }
+  arrange(canvas, all);
 }
 
 function list(page, canvas) {
@@ -255,9 +317,17 @@ function whoEl(n) {
   return h('span', { class: 'pb-who', title: text }, all.slice(0, 3).map((p) => { const el = face(p, true); if (p !== n.assignee) el.classList.add('is-helper'); return el; }), all.length > 3 ? h('span', { class: 'pb-face is-single' }, `+${all.length - 3}`) : null, h('span', { class: 'sr-only' }, text));
 }
 
+/** The element of a note: the one from before, if it would look the same. */
 function noteEl(n) {
+  const key = JSON.stringify([n, isPicked(n.id), writers(n.id), board.poll]), had = made.get(n.id);
+  if (had?.key === key) return had.el;
+  const el = buildNote(n);
+  made.set(n.id, { key, el });
+  return el;
+}
+function buildNote(n) {
   const edit = canEdit(), child = n.child?.accessible ? n.child : null;
-  const el = h('article', { class: `pb-note${n.done ? ' is-done' : ''}${n.child ? ' is-board' : ''}${isPicked(n.id) ? ' is-picked' : ''}`, 'data-id': n.id, 'data-color': n.color, tabindex: 0, 'aria-label': `Zettel ${n.title}${n.done ? ', erledigt' : ''}${isPicked(n.id) ? ', ausgewählt' : ''}` },
+  const el = h('article', { class: `pb-note${n.done ? ' is-done' : ''}${n.child ? ' is-board' : ''}${isPicked(n.id) ? ' is-picked' : ''}`, 'data-id': n.id, 'data-lean': n.id % 3, 'data-color': n.color, tabindex: 0, 'aria-label': `Zettel ${n.title}${n.done ? ', erledigt' : ''}${isPicked(n.id) ? ', ausgewählt' : ''}` },
     n.cover ? h('img', { class: 'pb-cover', src: `${guest}/bilder/${n.cover}`, alt: '', draggable: 'false' }) : null,
     h('div', { class: 'pb-note-top' }, n.icon ? h('span', { class: 'pb-icon' }, noteIcon(n.icon, 'size-5')) : null, h('h3', {}, n.title), edit ? h('button', { type: 'button', class: 'pb-more', 'aria-label': `Aktionen für „${n.title}“`, 'aria-haspopup': 'menu', onclick: (e) => noteMenu(e.currentTarget, n) }, icon('ellipsis')) : null),
     excerpt(n.body) ? h('p', { class: 'pb-text' }, excerpt(n.body)) : null, tagChips(n), voteRow(board, n, reload),
@@ -274,6 +344,7 @@ function noteEl(n) {
       writers(n.id).length ? writingEl(writers(n.id)) : null),
     whoEl(n),
     h('button', { type: 'button', class: 'pb-check', disabled: !edit, 'aria-pressed': String(n.done), 'aria-label': n.done ? `„${n.title}“ wieder öffnen` : `„${n.title}“ auf erledigt setzen`, onclick: () => act('note_done', { note: n.id, done: !n.done }) }, h('span', {}, n.done ? icon('check', 'size-3') : null))));
+  if (board.notes.length > MANY) el.style.containIntrinsicBlockSize = `auto ${likelyHeight(n)}px`;
   if (edit && !narrow.matches) el.append(port(n.id));
   const show = (e) => (isDrawing() ? finish(n.id) : edit && (picked.size || e?.shiftKey || e?.ctrlKey || e?.metaKey) ? pick(n.id, render) : openNote(n.id, { reload }));
   el.addEventListener('keydown', (e) => { if (e.target !== el) return; if (e.key === 'Enter') show(e); if (e.key === ' ' && edit) { e.preventDefault(); pick(n.id, render); } });
@@ -292,6 +363,7 @@ function dragNote(e, n, el, show) {
   let target = null, last = e, others = null;
   // One of several: the others come along.
   const group = isPicked(n.id) && picked.size > 1, from = boardPoint(box.left, box.top);
+  let due = 0;
   const move = (ev) => {
     if (ev.pointerId !== e.pointerId) return;
     // Released where no event reached us, such as outside the window.
@@ -300,6 +372,8 @@ function dragNote(e, n, el, show) {
     if (!drag) {
       if (Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < 5) return;
       drag = n;
+      // They look different now, so they are built anew afterwards.
+      for (const id of group ? picked : [n.id]) made.delete(id);
       closeMenu();
       slot.style.height = `${el.offsetHeight}px`;
       if (group) {
@@ -311,18 +385,26 @@ function dragNote(e, n, el, show) {
       canvas.append(el);
       el.setPointerCapture(e.pointerId);
     }
-    const o = canvas.getBoundingClientRect();
+    // The mouse reports more often than the screen shows anything.
+    due ||= requestAnimationFrame(step);
+  };
+  const step = () => {
+    due = 0;
+    const ev = last, o = canvas.getBoundingClientRect();
     el.style.left = `${(box.left + ev.clientX - start.x - o.left) / zoom()}px`;
     el.style.top = `${(box.top + ev.clientY - start.y - o.top) / zoom()}px`;
     drawLines();
     const under = free() ? null : document.elementFromPoint(ev.clientX, ev.clientY)?.closest('.pb-col');
-    canvas.querySelectorAll('.pb-col.is-over').forEach((c) => c.classList.toggle('is-over', c === under));
-    under?.classList.add('is-over');
-    target = under ? { column: under.dataset.col, before: null } : null;
+    if (target?.el !== under) {
+      target?.el.classList.remove('is-over');
+      under?.classList.add('is-over');
+    }
+    target = under ? { el: under, column: under.dataset.col, before: null } : null;
     if (under) {
       const next = [...under.querySelectorAll('.pb-note:not(.is-drag)')].find((o) => { const r = o.getBoundingClientRect(); return ev.clientY < r.top + r.height / 2; });
       target.before = next ? Number(next.dataset.id) : null;
-      under.querySelector('.pb-list').insertBefore(slot, next || null);
+      const list = under.querySelector('.pb-list');
+      if (slot.parentElement !== list || slot.nextElementSibling !== (next || null)) list.insertBefore(slot, next || null);
     } else slot.remove();
     // Near the edge the surface follows.
     const s = canvas.closest('.pb-surface'), r = s.getBoundingClientRect(), pull = (p, a, b) => (p < a + 40 ? -12 : p > b - 40 ? 12 : 0);
@@ -334,6 +416,7 @@ function dragNote(e, n, el, show) {
     removeEventListener('pointerup', end);
     removeEventListener('pointercancel', end);
     if (!drag) { if (ev.type === 'pointerup') show(ev); return; }
+    if (due) { cancelAnimationFrame(due); step(); }
     drag = null;
     if (ev.type === 'pointercancel') return render();
     const spot = boardPoint(box.left + last.clientX - start.x, box.top + last.clientY - start.y);

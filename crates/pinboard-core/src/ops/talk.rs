@@ -53,7 +53,7 @@ fn helpers_of(ctx: &Ctx, note: i64) -> Result<Vec<String>> {
 }
 
 pub(super) fn helper_rows(ctx: &Ctx, note: i64) -> Result<Vec<Value>> {
-    let mut stmt = ctx.tx.prepare("SELECT a.id, a.name, a.kind FROM notes n, json_each(n.helpers) h JOIN accounts a ON a.id = h.value WHERE n.id = ?1 ORDER BY h.key")?;
+    let mut stmt = ctx.tx.prepare_cached("SELECT a.id, a.name, a.kind FROM notes n, json_each(n.helpers) h JOIN accounts a ON a.id = h.value WHERE n.id = ?1 ORDER BY h.key")?;
     Ok(stmt
         .query_map([note], |r| Ok(json!({"id": r.get::<_, String>(0)?, "name": r.get::<_, String>(1)?, "kind": r.get::<_, String>(2)?})))?
         .collect::<rusqlite::Result<_>>()?)
@@ -205,7 +205,7 @@ pub(super) fn of_note(ctx: &Ctx, note: i64) -> Result<Vec<Value>> {
 }
 
 pub(super) fn count(ctx: &Ctx, note: i64) -> Result<i64> {
-    Ok(ctx.tx.query_row("SELECT COUNT(*) FROM comments WHERE note_id = ?1 AND deleted_at IS NULL", [note], |r| r.get(0))?)
+    Ok(ctx.tx.prepare_cached("SELECT COUNT(*) FROM comments WHERE note_id = ?1 AND deleted_at IS NULL")?.query_row([note], |r| r.get(0))?)
 }
 
 fn check(body: &str) -> Result<String> {

@@ -250,6 +250,26 @@ async fn a_second_factor_in_the_browser() {
 }
 
 #[tokio::test]
+async fn boards_go_over_the_line_packed() {
+    let core = Arc::new(Core::in_memory().unwrap());
+    let alex = core.setup("Alex", "alex@example.org", PW).unwrap();
+    core.execute(&alex, "board_create", json!({"title": "P"})).unwrap();
+    for i in 0..30 {
+        core.execute(&alex, "note_create", json!({"board": "P", "title": format!("Zettel {i}")})).unwrap();
+    }
+    let token = core.execute(&alex, "token_create", json!({"name": "x"})).unwrap()["token"].as_str().unwrap().to_owned();
+    let auth = format!("Bearer {token}");
+    let ask = |op: &str, takes: &str| post(&format!("/api/v1/{op}"), &[("authorization", auth.as_str()), ("accept-encoding", takes)], if op == "board_get" { json!({"board": "P"}) } else { json!({}) });
+    let plain = send(&core, ask("board_get", "identity")).await;
+    assert!(plain.headers().get("content-encoding").is_none());
+    let packed = send(&core, ask("board_get", "gzip, br")).await;
+    assert_eq!(packed.headers()["content-encoding"], "gzip");
+    let size = |r: axum::response::Response| async { axum::body::to_bytes(r.into_body(), usize::MAX).await.unwrap().len() };
+    assert!(size(packed).await * 4 < size(plain).await);
+    assert!(send(&core, ask("token_list", "gzip")).await.headers().get("content-encoding").is_none(), "only boards");
+}
+
+#[tokio::test]
 async fn nothing_works_without_signing_in() {
     let core = Arc::new(Core::in_memory().unwrap());
     core.setup("Frank", "frank@example.org", PW).unwrap();

@@ -44,12 +44,10 @@ pub(super) fn show(ctx: &Ctx, board: &str, all: &mut [Value]) -> Result<Value> {
     let Some(p) = current(ctx, board)? else { return Ok(Value::Null) };
     let secret = p.running && p.hidden;
     for n in all.iter_mut() {
-        let (sum, mine): (i64, i64) = ctx.tx.query_row(
-            "SELECT COALESCE(SUM(count), 0), COALESCE(SUM(count) FILTER (WHERE account_id = ?3), 0) FROM poll_votes WHERE poll_id = ?1 AND note_id = ?2",
-            params![p.id, n["id"].as_i64(), ctx.who.id], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        let (sum, mine): (i64, i64) = ctx.tx.prepare_cached("SELECT COALESCE(SUM(count), 0), COALESCE(SUM(count) FILTER (WHERE account_id = ?3), 0) FROM poll_votes WHERE poll_id = ?1 AND note_id = ?2")?.query_row(params![p.id, n["id"].as_i64(), ctx.who.id], |r| Ok((r.get(0)?, r.get(1)?)))?;
         n["votes"] = json!({"mine": mine, "total": if secret { Value::Null } else { json!(sum) }});
     }
-    let voters: i64 = ctx.tx.query_row("SELECT COUNT(DISTINCT account_id) FROM poll_votes WHERE poll_id = ?1", [&p.id], |r| r.get(0))?;
+    let voters: i64 = ctx.tx.prepare_cached("SELECT COUNT(DISTINCT account_id) FROM poll_votes WHERE poll_id = ?1")?.query_row([&p.id], |r| r.get(0))?;
     Ok(json!({"id": p.id, "title": p.title, "dots": p.dots, "hidden": p.hidden, "running": p.running, "voters": voters, "left": (p.dots - given(ctx, &p.id)?).max(0)}))
 }
 

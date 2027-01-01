@@ -6,11 +6,11 @@ use std::collections::HashMap;
 
 use axum::Json;
 use axum::extract::{Path, Query, State};
-use axum::http::{StatusCode, header};
+use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{Html, IntoResponse};
 use pinboard_core::error::CoreError;
 
-use super::{ApiResult, Web, assets, blocking, to_save};
+use super::{ApiResult, Web, assets, blocking, pack, to_save};
 
 pub(super) async fn page(State(web): State<Web>, Path(token): Path<String>) -> ApiResult {
     let open = blocking(move || match web.core.guest_enter(&token) {
@@ -26,9 +26,9 @@ pub(super) async fn page(State(web): State<Web>, Path(token): Path<String>) -> A
     })
 }
 
-pub(super) async fn board(State(web): State<Web>, Path(token): Path<String>, Query(q): Query<HashMap<String, String>>) -> ApiResult {
+pub(super) async fn board(State(web): State<Web>, Path(token): Path<String>, Query(q): Query<HashMap<String, String>>, headers: HeaderMap) -> ApiResult {
     let known = q.get("known").and_then(|v| v.parse().ok());
-    Ok(Json(blocking(move || web.core.guest_board(&token, known)).await?).into_response())
+    blocking(move || Ok(pack::json(&headers, &web.core.guest_board(&token, known)?))).await
 }
 
 pub(super) async fn note(State(web): State<Web>, Path((token, id)): Path<(String, i64)>) -> ApiResult {
