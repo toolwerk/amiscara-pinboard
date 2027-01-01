@@ -64,12 +64,12 @@
 
 - [x] Lese-Link für Leute ohne Konto
 - [x] Anmelden mit Passkey
-- [ ] Mail ans Board, erst nach abgestimmtem Konzept
 
 ### Später in Stufe 1
 
 - [ ] Fertiges Image veröffentlichen
 - [ ] Oberfläche auf Englisch
+- [ ] Mail ans Board (zurückgestellt)
 
 ## Stufe 2: Apps
 
