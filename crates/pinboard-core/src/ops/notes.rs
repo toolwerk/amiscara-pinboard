@@ -561,12 +561,51 @@ pub fn link_board(ctx: &Ctx, a: LinkArgs) -> Result<Value> {
     view(ctx, a.note)
 }
 
-pub fn delete(ctx: &Ctx, a: NoteArgs) -> Result<Value> {
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DeleteArgs {
+    /// Nummer des Zettels
+    pub note: i64,
+    /// true: Ist der Zettel ein Board, kommt es mit seinen Unterboards in den Papierkorb
+    #[serde(default)]
+    pub with_board: bool,
+}
+
+pub fn delete(ctx: &Ctx, a: DeleteArgs) -> Result<Value> {
     let board = board_of(ctx, a.note, Role::Edit)?;
-    ctx.touch("notes", a.note)?;
-    ctx.tx.execute("UPDATE notes SET deleted_at = ?2 WHERE id = ?1", params![a.note, util::now()])?;
-    ctx.change(&board, Some(a.note), format!("„{}“ gelöscht", title_of(ctx, a.note)?));
-    Ok(json!({"ok": true, "board_id": board}))
+    let gone = remove(ctx, a.note, a.with_board, &util::now())?;
+    ctx.change(&board, Some(a.note), format!("„{}“ gelöscht{}", title_of(ctx, a.note)?, if gone.boards > 0 { ", mit Board" } else { "" }));
+    Ok(json!({"ok": true, "board_id": board, "boards": gone.boards, "left": gone.left}))
+}
+
+pub(super) struct Gone {
+    /// So many boards went into the trash
+    pub boards: usize,
+    /// The board behind the note, if it has no place any more
+    pub left: Value,
+}
+
+pub(super) fn remove(ctx: &Ctx, note: i64, with_board: bool, at: &str) -> Result<Gone> {
+    let child: Option<String> = ctx.tx.query_row("SELECT child_board_id FROM notes WHERE id = ?1", [note], |r| r.get(0))?;
+    ctx.touch("notes", note)?;
+    ctx.tx.execute("UPDATE notes SET deleted_at = ?2 WHERE id = ?1", params![note, at])?;
+    let mut out = Gone { boards: 0, left: Value::Null };
+    // Without access nobody learns anything about it. Another note that
+    // stands for it keeps it where it is.
+    let Some((c, role)) = child.and_then(|c| ctx.role(&c).ok().map(|r| (c, r))) else { return Ok(out) };
+    if boards::has_a_place(ctx, &c)? {
+        return Ok(out);
+    }
+    if !with_board {
+        let title: String = ctx.tx.query_row("SELECT title FROM boards WHERE id = ?1", [&c], |r| r.get(0))?;
+        out.left = json!({"id": c, "title": title});
+        return Ok(out);
+    }
+    if role < Role::Manage {
+        return Err(CoreError::Invalid("Das Board hinter dem Zettel verwaltet jemand anderes. Lösche nur den Zettel.".into()));
+    }
+    out.boards = boards::to_trash(ctx, &c, at)?;
+    Ok(out)
 }
 
 // ---- images

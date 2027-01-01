@@ -306,9 +306,41 @@ pub struct IdArgs {
 pub fn delete(ctx: &Ctx, a: BoardArgs) -> Result<Value> {
     let id = find(ctx, &a.board)?;
     ctx.need(&id, Role::Manage)?;
-    ctx.tx.execute("UPDATE boards SET deleted_at = ?2 WHERE id = ?1", params![id, util::now()])?;
-    ctx.change_final(&id, None, "Board gelöscht");
-    Ok(json!({"ok": true, "id": id}))
+    let gone = to_trash(ctx, &id, &util::now())?;
+    ctx.change_final(&id, None, if gone > 1 { format!("Board gelöscht, mit {}", boards_below(gone - 1)) } else { "Board gelöscht".into() });
+    Ok(json!({"ok": true, "id": id, "boards": gone}))
+}
+
+pub(super) fn boards_below(n: usize) -> String {
+    if n == 1 { "einem Unterboard".into() } else { format!("{n} Unterboards") }
+}
+
+/// Whether a note that is still there, on a board that is still there,
+/// stands for this board.
+pub(super) fn has_a_place(ctx: &Ctx, board: &str) -> Result<bool> {
+    Ok(ctx.tx.query_row(
+        "SELECT EXISTS (SELECT 1 FROM notes n JOIN boards b ON b.id = n.board_id WHERE n.child_board_id = ?1 AND n.deleted_at IS NULL AND b.deleted_at IS NULL AND b.id <> ?1)", [board], |r| r.get(0))?)
+}
+
+/// Puts a board into the trash, and with it the boards on its notes that
+/// would lie about without a place. What somebody else manages stays. All
+/// get the same time: by it they find back together. Returns how many.
+pub(super) fn to_trash(ctx: &Ctx, id: &str, at: &str) -> Result<usize> {
+    let (mut open, mut gone) = (vec![id.to_owned()], 0);
+    while let Some(b) = open.pop() {
+        ctx.touch("boards", b.clone())?;
+        ctx.tx.execute("UPDATE boards SET deleted_at = ?2 WHERE id = ?1", params![b, at])?;
+        ctx.moved.borrow_mut().push(b.clone());
+        gone += 1;
+        let mut stmt = ctx.tx.prepare("SELECT DISTINCT child_board_id FROM notes WHERE board_id = ?1 AND deleted_at IS NULL AND child_board_id IS NOT NULL")?;
+        let below: Vec<String> = stmt.query_map([&b], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+        for c in below {
+            if ctx.role(&c).is_ok_and(|r| r == Role::Manage) && !open.contains(&c) && !has_a_place(ctx, &c)? {
+                open.push(c);
+            }
+        }
+    }
+    Ok(gone)
 }
 
 pub fn trash(ctx: &Ctx, _: Nothing) -> Result<Value> {
@@ -323,16 +355,33 @@ pub fn trash(ctx: &Ctx, _: Nothing) -> Result<Value> {
 }
 
 pub fn restore(ctx: &Ctx, a: IdArgs) -> Result<Value> {
-    let n = ctx.tx.execute(
-        "UPDATE boards SET deleted_at = NULL WHERE id = ?1 AND deleted_at IS NOT NULL
-         AND EXISTS (SELECT 1 FROM access WHERE board_id = ?1 AND account_id = ?2 AND role = 'manage')",
-        params![a.id, ctx.who.id],
-    )?;
-    if n == 0 {
-        return Err(CoreError::NotFound("Dieses Board liegt nicht in deinem Papierkorb.".into()));
+    let mine = |id: &str| -> Result<Option<String>> {
+        Ok(ctx.tx.query_row(
+            "SELECT deleted_at FROM boards WHERE id = ?1 AND deleted_at IS NOT NULL AND EXISTS (SELECT 1 FROM access WHERE board_id = ?1 AND account_id = ?2 AND role = 'manage')",
+            params![id, ctx.who.id], |r| r.get(0)).optional()?)
+    };
+    let at = mine(&a.id)?.ok_or_else(|| CoreError::NotFound("Dieses Board liegt nicht in deinem Papierkorb.".into()))?;
+    // What went with it comes back with it.
+    let (mut open, mut back) = (vec![a.id.clone()], 0);
+    while let Some(b) = open.pop() {
+        ctx.tx.execute("UPDATE boards SET deleted_at = NULL WHERE id = ?1", [&b])?;
+        ctx.moved.borrow_mut().push(b.clone());
+        back += 1;
+        let mut stmt = ctx.tx.prepare("SELECT DISTINCT child_board_id FROM notes WHERE board_id = ?1 AND deleted_at IS NULL AND child_board_id IS NOT NULL")?;
+        for c in stmt.query_map([&b], |r| r.get::<_, String>(0))?.collect::<rusqlite::Result<Vec<_>>>()? {
+            if mine(&c)?.as_ref() == Some(&at) && !open.contains(&c) {
+                open.push(c);
+            }
+        }
     }
-    ctx.change_final(&a.id, None, "Board wiederhergestellt");
-    Ok(json!({"ok": true}))
+    // And the note it was deleted with.
+    let note: Option<(i64, String)> = ctx.tx.query_row("SELECT id, board_id FROM notes WHERE child_board_id = ?1 AND deleted_at = ?2 ORDER BY id LIMIT 1", params![a.id, at], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
+    if let Some((n, on)) = note.filter(|(_, on)| ctx.need(on, Role::Edit).is_ok()) {
+        ctx.tx.execute("UPDATE notes SET deleted_at = NULL WHERE id = ?1", [n])?;
+        ctx.moved.borrow_mut().push(on);
+    }
+    ctx.change_final(&a.id, None, if back > 1 { format!("Board wiederhergestellt, mit {}", boards_below(back - 1)) } else { "Board wiederhergestellt".into() });
+    Ok(json!({"ok": true, "boards": back}))
 }
 
 // ---- columns

@@ -3,6 +3,7 @@
 import { importDialog } from './import.js';
 import { h, icon, noteIcon, api, toast, menu, closeMenu, dialog, ask, face, dateText, timeText, COLORS } from './ui.js';
 import { boardPoint } from './view.js';
+import { app } from './app.js';
 
 // ---- filter: only for this page, and for one board at a time
 const empty = () => ({ tags: new Set(), who: new Set(), colors: new Set(), open: false });
@@ -43,6 +44,22 @@ export function filterChip(board, redraw) {
   return h('button', { type: 'button', class: 'btn btn-sm pb-on', title: 'Filter aufheben', onclick: () => { filter = empty(); redraw(); } }, `${board.notes.filter(passes).length} von ${board.notes.length} Zetteln`, icon('x'));
 }
 
+// ---- deleting
+/** Deletes notes. If there are boards behind them, it asks what becomes of
+    those: without their note they would stand about without a place.
+    `act` runs an operation with what to say afterwards. */
+export async function deleteNotes(notes, word, act) {
+  const mine = notes.filter((n) => n.child?.accessible && app.boards.find((b) => b.id === n.child.id)?.role === 'manage');
+  const run = (boards) => (notes.length === 1 ? act('note_delete', { note: notes[0].id, with_board: boards }, `${word} gelöscht`) : act('notes_delete', { notes: notes.map((n) => n.id), with_boards: boards }, `${word} gelöscht`));
+  if (!mine.length) return run(false);
+  const one = mine.length === 1 ? mine[0].child : null, sum = one?.total;
+  const text = one ? `Hinter ${notes.length === 1 ? 'diesem Zettel' : `„${one.title}“`} liegt ein Board${sum ? ` mit ${sum === 1 ? 'einem Zettel' : `${sum} Zetteln`}` : ''}.` : `Hinter ${mine.length} davon liegen Boards.`;
+  const d = dialog(`${word} löschen`, h('p', {}, text, ' ', one ? 'Soll es mit in den Papierkorb? Sonst bleibt es ohne Platz in der Seitenleiste stehen.' : 'Sollen sie mit in den Papierkorb? Sonst bleiben sie ohne Platz in der Seitenleiste stehen.'),
+    h('div', { class: 'pb-actions mt-4' }, h('button', { type: 'button', class: 'btn', onclick: () => d.close() }, 'Abbrechen'), h('span', { class: 'flex-1' }),
+      h('button', { type: 'button', class: 'btn', onclick: async () => { d.close(); await run(false); } }, notes.length === 1 ? 'Nur den Zettel' : 'Nur die Zettel'),
+      h('button', { type: 'button', class: 'btn btn-error', onclick: async () => { d.close(); await run(true); } }, one ? 'Mit Board löschen' : 'Mit Boards löschen')));
+}
+
 // ---- several notes at once
 export const picked = new Set();
 export const isPicked = (id) => picked.has(id);
@@ -70,7 +87,7 @@ export function pickBar(board, { act, redraw, swatches, pickBoard, frame }) {
     done ? { icon: 'archive', text: 'Ins Archiv', run: () => change({ archived: true }, 'im Archiv', false) } : null,
     { icon: 'list-checks', text: 'Alle auswählen', run: () => { board.notes.filter(passes).forEach((x) => picked.add(x.id)); redraw(); } },
     { line: true },
-    { icon: 'trash-2', text: 'Löschen', run: () => { picked.clear(); return act('notes_delete', { notes: ids }, `${word} gelöscht`); } },
+    { icon: 'trash-2', text: 'Löschen', run: () => deleteNotes(notes, word, (...a) => { picked.clear(); return act(...a); }) },
   ]);
   return h('div', { class: 'pb-tools pb-pick-bar', role: 'toolbar', 'aria-label': `${word} ausgewählt` },
     h('strong', { class: 'pb-pick-count', role: 'status' }, `${n} ausgewählt`),

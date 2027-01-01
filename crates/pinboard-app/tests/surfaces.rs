@@ -137,8 +137,8 @@ async fn an_export_comes_back_whole() {
     let zip = dir.join("kino.zip");
     std::fs::write(&zip, axum::body::to_bytes(answer.into_body(), usize::MAX).await.unwrap()).unwrap();
     let before = board();
-    run("board_delete", json!({"board": "Kino"}));
-    run("board_delete", json!({"board": "Technik"}));
+    // Technik lies on a note of it and goes along.
+    assert_eq!(run("board_delete", json!({"board": "Kino"}))["boards"], 2);
     let said = cli(&s, Command::Import { file: zip, parent: None }).await.unwrap();
     assert!(said.contains("„Kino“, 3 Zettel") && said.contains("„Technik“, 0 Zettel") && !said.contains("fehlen") && !said.contains("vermerkt"), "{said}");
 

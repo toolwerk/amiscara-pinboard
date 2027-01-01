@@ -203,13 +203,29 @@ pub struct NotesArgs {
     pub notes: Vec<i64>,
 }
 
-pub fn delete(ctx: &Ctx, a: NotesArgs) -> Result<Value> {
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DeleteArgs {
+    /// Nummern der Zettel, alle auf demselben Board
+    pub notes: Vec<i64>,
+    /// true: Ist ein Zettel ein Board, kommt es mit seinen Unterboards in den Papierkorb
+    #[serde(default)]
+    pub with_boards: bool,
+}
+
+pub fn delete(ctx: &Ctx, a: DeleteArgs) -> Result<Value> {
     let (board, ids) = same_board(ctx, &a.notes)?;
+    let (at, mut boards, mut left) = (util::now(), 0, Vec::new());
     for id in &ids {
-        notes::delete(ctx, notes::NoteArgs { note: *id })?;
+        let gone = notes::remove(ctx, *id, a.with_boards, &at)?;
+        boards += gone.boards;
+        if !gone.left.is_null() {
+            left.push(gone.left);
+        }
     }
-    ctx.change(&board, None, format!("{} gelöscht", count(ids.len())));
-    Ok(json!({"deleted": ids.len()}))
+    let with = match boards { 0 => String::new(), 1 => ", mit einem Board".into(), n => format!(", mit {n} Boards") };
+    ctx.change(&board, None, format!("{} gelöscht{with}", count(ids.len())));
+    Ok(json!({"deleted": ids.len(), "boards": boards, "left": left}))
 }
 
 // ---- copies

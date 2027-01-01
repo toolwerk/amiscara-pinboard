@@ -6,6 +6,7 @@ import { app, go, home, newBoard, importBoards } from './app.js';
 import { current, boardCommands, reload } from './board.js';
 import { plus, refreshPlan } from './plan.js';
 import { setFull } from './view.js';
+import { deleteNotes } from './many.js';
 
 const DAYS = ['sonntag', 'montag', 'dienstag', 'mittwoch', 'donnerstag', 'freitag', 'samstag'];
 const low = (t) => t.toLocaleLowerCase('de');
@@ -99,7 +100,7 @@ async function withNote(id, text) {
   if (!t) return [open, done, note.assignee?.id === app.me.id ? null : { icon: 'user-plus', text: `${name} selbst übernehmen`, sub, run: () => change({ assignee: 'ich' }, 'für mich') }].filter(Boolean);
   if (/^(erledigt|fertig|done|ok)$/i.test(t)) return note.done ? [] : [done];
   if (/^(offen|wieder offen|öffnen|auf)$/i.test(t)) return note.done ? [done] : [open];
-  if (/^(löschen|weg)$/i.test(t)) return [{ icon: 'trash-2', text: `${name} löschen`, sub, run: () => act('note_delete', { note: id }, `${name} gelöscht`, note.board_id) }];
+  if (/^(löschen|weg)$/i.test(t)) return [{ icon: 'trash-2', text: `${name} löschen`, sub, run: () => deleteNotes([note], name, (op, args, say) => act(op, args, say, note.board_id)) }];
   const to = t.match(/^(?:nach|in|auf|zu)\s+(.+)$/i);
   if (to) {
     const board = current()?.id === note.board_id ? current() : await api('board_get', { board: note.board_id }), word = low(to[1]);

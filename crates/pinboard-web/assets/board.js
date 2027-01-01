@@ -7,7 +7,7 @@ import { boardPicker } from './tree.js';
 import { linkMarks, boardRepo } from './links.js';
 import { quickNote, keys } from './quick.js';
 import { canDictate } from './speech.js';
-import { useBoard, passes, filterButton, filterChip, picked, isPicked, keepPicked, pick, pickBar, lasso, placesAround, tagChips, ruleText, newBoardDialog, copyBoard, archiveDialog } from './many.js';
+import { useBoard, passes, filterButton, filterChip, picked, isPicked, keepPicked, pick, pickBar, lasso, placesAround, tagChips, ruleText, newBoardDialog, copyBoard, archiveDialog, deleteNotes } from './many.js';
 import { useDrawing, drawLines, isDrawing, stopDrawing, startArrow, finish, port, zoneEl, isPulling, around } from './draw.js';
 import { readLinks } from './share.js';
 import { follow, unfollow, others, isHere, writers, drawMice } from './live.js';
@@ -512,7 +512,7 @@ function noteMenu(anchor, n) {
     { icon: 'copy', text: 'Kopieren', run: () => act('note_copy', { note: n.id }, `„${n.title}“ kopiert`) },
     { icon: 'list-checks', text: 'Auswählen', sub: 'Um mehrere auf einmal zu ändern', run: () => pick(n.id, render) },
     n.done ? { icon: 'archive', text: 'Ins Archiv', run: () => act('notes_change', { notes: [n.id], archived: true }, `„${n.title}“ liegt im Archiv`) } : null, { line: true },
-    { icon: 'trash-2', text: 'Löschen', run: () => act('note_delete', { note: n.id }, `„${n.title}“ gelöscht`) },
+    { icon: 'trash-2', text: 'Löschen', run: () => deleteNotes([n], `„${n.title}“`, act) },
   ]);
 }
 
@@ -561,7 +561,7 @@ function options(anchor) {
     canEdit() ? { icon: 'layout-template', text: board.template ? 'Ist keine Vorlage mehr' : 'Zur Vorlage machen', sub: board.template ? null : 'Erscheint beim Anlegen neuer Boards', run: () => act('board_update', { board: board.id, template: !board.template }) } : null,
     { icon: 'printer', text: 'Drucken', sub: 'Auch als PDF', run: paper },
     { icon: 'download', text: 'Exportieren', sub: 'Mit Bildern und Unterboards', run: () => location.assign(`/export/${board.id}`) },
-    board.role === 'manage' ? { icon: 'trash-2', text: 'Board löschen', run: () => confirmDialog('Board löschen', `„${board.title}“ kommt in den Papierkorb. Dort kannst du es wiederherstellen.`, 'Board löschen', async () => {
+    board.role === 'manage' ? { icon: 'trash-2', text: 'Board löschen', run: () => confirmDialog('Board löschen', `„${board.title}“ kommt in den Papierkorb, mit allen Unterboards, die nur hier einen Platz haben. Dort kannst du es wiederherstellen.`, 'Board löschen', async () => {
       const parent = parents().at(-1)?.href;
       await api('board_delete', { board: board.id });
       await loadBoards();

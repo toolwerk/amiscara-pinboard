@@ -206,6 +206,17 @@ def dialoge(p):
 
 
 @step
+def zettel_mit_board_loeschen(p):
+    g, b = p.g, p.board("Eltern")
+    p.board("Kind", parent=b); p.open(b)
+    there = lambda: "Kind" in [x["title"] for x in p.api("board_list")["boards"]]
+    def ask(button): p.el("Kind").locator(".pb-more").click(); g.get_by_role("menuitem", name="Löschen").click(); g.locator("dialog").get_by_role("button", name=button).click(); g.wait_for_selector(".pb-note", state="detached")
+    def undo(): g.locator("#toasts").get_by_role("button", name="Rückgängig").click(); g.wait_for_selector(".pb-note"); g.wait_for_timeout(200)
+    ask("Nur den Zettel"); assert there(); undo()
+    ask("Mit Board löschen"); p.until(lambda: not there(), "Board bleibt stehen"); undo(); assert there()
+
+
+@step
 def praesentieren_und_drucken(p):
     g, b = p.g, p.board("Vorführen")
     for t, c in (("Eins", "Offen"), ("Zwei", "In Arbeit")): p.note(b, t, column=c)

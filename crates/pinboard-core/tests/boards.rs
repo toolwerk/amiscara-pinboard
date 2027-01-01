@@ -47,6 +47,72 @@ impl World {
     }
 }
 
+/// Boards that are there, and those in the trash.
+fn boards_of(core: &Core, who: &Principal) -> (Vec<String>, Vec<String>) {
+    let names = |op: &str| -> Vec<String> {
+        let mut v: Vec<String> = core.execute(who, op, json!({})).unwrap()["boards"].as_array().unwrap().iter().map(|b| b["title"].as_str().unwrap().to_owned()).collect();
+        v.sort();
+        v
+    };
+    (names("board_list"), names("board_trash"))
+}
+
+#[test]
+fn a_note_goes_with_its_board_if_one_wants() {
+    let core = Core::in_memory().unwrap();
+    let alex = core.setup("Alex", "alex@example.org", "ein-langes-passwort").unwrap();
+    let run = |op: &str, args: serde_json::Value| core.execute(&alex, op, args).unwrap_or_else(|e| panic!("{op}: {e}"));
+    let top = run("board_list", json!({}))["boards"][0]["title"].as_str().unwrap().to_owned();
+    for (title, parent) in [("A", top.as_str()), ("B", "A"), ("C", "B"), ("D", "A"), ("E", &top)] {
+        run("board_create", json!({"title": title, "parent": parent}));
+    }
+    let note = |on: &str, title: &str| run("board_get", json!({"board": on}))["notes"].as_array().unwrap().iter().find(|n| n["title"] == title).map(|n| n["id"].clone()).unwrap();
+    let all = || boards_of(&core, &alex);
+    let list = |v: &[&str]| -> Vec<String> { let mut v: Vec<String> = v.iter().map(|s| (*s).to_owned()).chain([top.clone()]).collect(); v.sort(); v };
+    let (a, d) = (note(&top, "A"), note("A", "D"));
+    // D also hangs somewhere else, so it has a place without A.
+    run("note_create", json!({"board": "E", "title": "Verweis"}));
+    run("note_link_board", json!({"note": note("E", "Verweis"), "board": "D"}));
+
+    // Only the note: the board stays and is named.
+    let out = run("note_delete", json!({"note": a}));
+    assert!(out["left"]["title"] == "A" && out["boards"] == 0);
+    assert_eq!(all().0, list(&["A", "B", "C", "D", "E"]));
+    run("undo", json!({"board": top}));
+    // With it: everything below that would have no place goes too.
+    let out = run("note_delete", json!({"note": a, "with_board": true}));
+    assert!(out["left"].is_null() && out["boards"] == 3, "{out}");
+    assert_eq!(all(), (list(&["D", "E"]), vec!["A".into(), "B".into(), "C".into()]));
+    run("undo", json!({"board": top}));
+    assert_eq!(all(), (list(&["A", "B", "C", "D", "E"]), vec![]));
+    assert_eq!(note(&top, "A"), a);
+    // Back from the trash, with the note; undo afterwards does not get in the way.
+    run("notes_delete", json!({"notes": [a, note(&top, "E")], "with_boards": true}));
+    assert_eq!(all().0, list(&[]));
+    let id = run("board_trash", json!({}))["boards"].as_array().unwrap().iter().find(|b| b["title"] == "A").unwrap()["id"].clone();
+    run("board_restore", json!({"id": id}));
+    assert_eq!((all().0, note(&top, "A")), (list(&["A", "B", "C", "D"]), a.clone()));
+    run("undo", json!({"board": top}));
+    assert_eq!(all().0, list(&["A", "B", "C", "D", "E"]));
+    // The same when the board itself is deleted.
+    run("board_delete", json!({"board": "A"}));
+    assert_eq!(all().1, ["A", "B", "C"]);
+    run("board_restore", json!({"id": id}));
+    assert_eq!(all().0, list(&["A", "B", "C", "D", "E"]));
+    assert_eq!(note("A", "D"), d);
+
+    // What somebody else manages is not deleted along the way.
+    run("account_create", json!({"kind": "person", "name": "Berta", "email": "berta@example.org", "password": "ein-langes-passwort"}));
+    run("member_set", json!({"board": top, "account": "Berta", "role": "edit"}));
+    run("member_set", json!({"board": "E", "account": "Berta", "role": "read"}));
+    let berta = core.session(&core.login("berta@example.org", "ein-langes-passwort").unwrap()).unwrap();
+    let e = note(&top, "E");
+    assert!(core.execute(&berta, "note_delete", json!({"note": e, "with_board": true})).is_err());
+    assert_eq!(core.execute(&berta, "note_delete", json!({"note": a})).unwrap()["left"], json!(null), "she cannot see A and learns nothing of it");
+    core.execute(&berta, "note_delete", json!({"note": e})).unwrap();
+    assert!(all().0.contains(&"E".to_owned()));
+}
+
 #[test]
 fn setup_works_once_and_creates_the_overview() {
     let w = world();

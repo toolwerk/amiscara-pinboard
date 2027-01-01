@@ -821,6 +821,9 @@ pub enum Command {
     Delete {
         #[arg(required = true)]
         notes: Vec<i64>,
+        /// Boards hinter den Zetteln kommen mit in den Papierkorb, sonst bleiben sie
+        #[arg(long)]
+        with_board: bool,
     },
     /// Hängt ein Bild an einen Zettel
     Image {
@@ -1389,13 +1392,22 @@ pub fn run(client: &Client, command: Command) -> Result<String, String> {
             call("note_to_board", json!({"note": note}))?;
             format!("Zettel {note} ist jetzt ein Board")
         }
-        Command::Delete { notes } => match notes.as_slice() {
-            [note] => {
-                call("note_delete", json!({"note": note}))?;
-                format!("Zettel {note} gelöscht. Mit undo kommt er zurück.")
+        Command::Delete { notes, with_board } => {
+            let (mut out, gone, left) = if let [note] = notes.as_slice() {
+                let v = call("note_delete", json!({"note": note, "with_board": with_board}))?;
+                (format!("Zettel {note} gelöscht. Mit undo kommt er zurück."), v["boards"].as_i64(), json!([v["left"]]))
+            } else {
+                let v = call("notes_delete", json!({"notes": notes, "with_boards": with_board}))?;
+                (format!("{} Zettel gelöscht. Mit undo kommen sie zurück.", v["deleted"]), v["boards"].as_i64(), v["left"].clone())
+            };
+            if let Some(n @ 1..) = gone {
+                out += &format!("\nIm Papierkorb: {n} {}", if n == 1 { "Board" } else { "Boards" });
             }
-            _ => format!("{} Zettel gelöscht. Mit undo kommen sie zurück.", call("notes_delete", json!({"notes": notes}))?["deleted"]),
-        },
+            for b in left.as_array().into_iter().flatten().filter(|b| !b.is_null()) {
+                out += &format!("\nDas Board „{}“ bleibt ohne Zettel stehen. Mit delete-board kommt es in den Papierkorb.", s(&b["title"]));
+            }
+            out
+        }
         Command::Image { note, file, cover } => {
             let bytes = std::fs::read(&file).map_err(|e| format!("{}: {e}", file.display()))?;
             let name = file.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();

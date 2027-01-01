@@ -7,7 +7,7 @@ import { linkRows, refreshLists } from './links.js';
 import { canDictate, listen, weave, NOTHING } from './speech.js';
 import { single } from './quick.js';
 import { assigneeSelect, helperPicker, talk } from './talk.js';
-import { tagEditor, repeatSelect, ruleText } from './many.js';
+import { tagEditor, repeatSelect, ruleText, deleteNotes } from './many.js';
 import { arrowRows } from './draw.js';
 
 export async function openNote(id, { reload, fresh = false }) {
@@ -194,7 +194,7 @@ export async function openNote(id, { reload, fresh = false }) {
         may || note.links.length ? h('div', {}, h('h2', { class: 'pb-side-title' }, 'Verknüpft'), linkRows({ ...note, repo: board?.repo?.repo }, may, load)) : null,
         arrows.length ? h('div', {}, h('h2', { class: 'pb-side-title' }, 'Pfeile'), arrows) : null,
         guest ? null : h('div', {}, h('h2', { class: 'pb-side-title' }, 'Verlauf'), h('ul', { class: 'pb-changes' }, note.history.map((c) => changeRow(c, () => load().catch(() => d.close()))))),
-        may ? h('div', { class: 'pb-actions' }, h('button', { type: 'button', class: 'btn btn-sm', onclick: async () => { await api('note_delete', { note: id }); d.close(); toast(`„${note.title}“ gelöscht`, false, { text: 'Rückgängig', run: async () => { await api('undo', { board: note.board_id }); reload(); } }); } }, icon('trash-2'), 'Zettel löschen')) : null));
+        may ? h('div', { class: 'pb-actions' }, h('button', { type: 'button', class: 'btn btn-sm', onclick: () => deleteNotes([note], `„${note.title}“`, async (op, args, say) => { await api(op, args); d.close(); toast(say, false, { text: 'Rückgängig', run: async () => { await api('undo', { board: note.board_id }); reload(); } }); }) }, icon('trash-2'), 'Zettel löschen')) : null));
     comments.show(note.comment_list, say, note.links);
     [box, ...box.children].forEach((el, i) => { el.scrollTop = places[i] || 0; });
     if (marked) { field.focus({ preventScroll: true }); field.setSelectionRange(...marked); }

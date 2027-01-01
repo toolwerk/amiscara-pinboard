@@ -181,6 +181,7 @@ def main():
         q.goto("about:blank")
         note_of("Farbe").locator(".pb-more").click(); shot("zettelmenue"); close()
         g.get_by_label("Board-Optionen").click(); shot("board-optionen"); close()
+        note_of("Einweihung").locator(".pb-more").click(); g.get_by_role("menuitem", name="Löschen").click(); shot("board-loeschen"); close()
         link = api(c, "read_link_create", board=bau, name="Nachbarn")["path"]
         g.get_by_role("button", name="Teilen").click(); g.wait_for_selector(".pb-open-links .pb-row"); shot("teilen")
         g.get_by_role("button", name="Lese-Link anlegen").click(); g.fill("#rl-name", "Bauausschuss"); g.wait_for_timeout(300); shot("lese-link"); close(); close()

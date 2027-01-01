@@ -245,6 +245,7 @@ impl<'a> Ctx<'a> {
         )?;
         let mut boards: Vec<String> = stmt.query_map([&change.board], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
         boards.append(&mut self.moved.borrow_mut());
+        boards.dedup();
         *self.event.borrow_mut() = Some(Event {
             boards,
             board: change.board,
@@ -282,7 +283,9 @@ impl<'a> Ctx<'a> {
             })
             .collect();
         for (table, id, r) in &parsed {
-            if !same(&r["after"], &self.row(table, id)?.unwrap_or(Value::Null)) {
+            let now = self.row(table, id)?.unwrap_or(Value::Null);
+            // What is already as it was before needs nothing more.
+            if !same(&r["after"], &now) && !same(&r["before"], &now) {
                 return Err(CoreError::Conflict(
                     "Das lässt sich nicht mehr zurücknehmen, weil es danach noch einmal geändert wurde.".into(),
                 ));

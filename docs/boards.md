@@ -74,7 +74,22 @@ Was nachts von allein ins Archiv wandert, steht im Verlauf mit dem Zusatz „von
 - **Webhooks:** siehe [Webhooks](webhooks.md)
 - **Drucken:** siehe [Drucken und PDF](drucken.md)
 - **Exportieren:** siehe [Sicherung und Export](sicherung-und-export.md#ein-board-mitnehmen)
-- **Board löschen:** legt es in den Papierkorb unter Einstellungen. Dort lässt es sich wiederherstellen. Von selbst geleert wird er nicht.
+- **Board löschen:** siehe [Löschen und wiederherstellen](#löschen-und-wiederherstellen)
+
+## Löschen und wiederherstellen
+
+![Rückfrage beim Löschen eines Zettels, hinter dem ein Board liegt](bilder/board-loeschen.png)
+
+Löschst du einen Zettel, hinter dem ein Board liegt, fragt das Pinboard nach:
+
+- **Mit Board löschen:** Das Board kommt in den Papierkorb, mit allen Unterboards, die nur dort einen Platz haben.
+- **Nur den Zettel:** Das Board bleibt und steht danach ohne Platz auf einer Tafel in der Seitenleiste. Mit „Mit Board verknüpfen“ bekommt es wieder einen.
+
+Zeigt noch ein anderer Zettel auf das Board, bleibt es in jedem Fall. Boards, die jemand anderes verwaltet, werden nie mitgelöscht.
+
+„Rückgängig“ bringt Zettel und Boards zusammen zurück. Auch später geht das noch: Der Papierkorb liegt unter Einstellungen, „Wiederherstellen“ holt das Board mit seinen Unterboards und seinem Zettel. Von selbst geleert wird der Papierkorb nicht.
+
+Über „Board löschen“ in den Board-Optionen geht dasselbe vom Board aus. Auf der Command Line löscht `pinboard delete 48 --with-board` beides.
 
 ## Am Handy
 

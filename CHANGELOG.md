@@ -4,6 +4,10 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unreleased]
 
+### Geändert
+
+- Ein Zettel, der ein Board ist, hinterlässt beim Löschen kein loses Board mehr: Das Pinboard fragt, ob es mit in den Papierkorb soll. Unterboards gehen mit und kommen zusammen zurück (#38)
+
 ### Hinzugefügt
 
 - `scripts/durchspielen.py` spielt die Oberfläche in Chromium, Firefox und WebKit durch (#8)
