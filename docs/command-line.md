@@ -55,6 +55,7 @@ Boards, Spalten, Personen und Gruppen gibst du mit ihrem Namen an, Zettel mit ih
 | `column add <BOARD> <TITLE>` | Legt eine Spalte an |
 | `column rename <BOARD> <COLUMN> <TITLE>` | Benennt eine Spalte um |
 | `column done <BOARD> <COLUMN>` | Macht die Spalte zur Spalte für Erledigtes, mit --off wieder zu einer gewöhnlichen |
+| `column limit <BOARD> <COLUMN> <MAX>` | Legt fest, wie viele Zettel die Spalte höchstens haben soll, 0 hebt das auf |
 | `column delete <BOARD> <COLUMN>` | Löscht die Spalte, ihre Zettel bleiben |
 | `member list <BOARD>` | Listet Personen und Gruppen mit ihrem Recht |
 | `member set <BOARD> <WHO> <ROLE>` | Gibt oder ändert ein Recht. Mit --group ist WHO der Name einer Gruppe |

@@ -1,5 +1,5 @@
 // Over all boards along the time: the calendar, and the look back at a week.
-import { h, icon, noteIcon, api, toast, dialog, face, dateText, today } from './ui.js';
+import { h, icon, noteIcon, api, toast, dialog, face, dateText, today, mayEdit } from './ui.js';
 import { app, go, home, loadBoards, widePage, page } from './app.js';
 
 // ---- days, as „2027-01-31“ in the calendar here
@@ -22,7 +22,7 @@ let choice = { board: '', mine: false, view: 'monat' };
 try { choice = { ...choice, ...JSON.parse(localStorage.getItem(KEY)) }; } catch { /* starts with everything */ }
 const keep = (change) => { Object.assign(choice, change); try { localStorage.setItem(KEY, JSON.stringify(choice)); } catch { /* lasts for this page */ } };
 
-const writable = () => app.boards.filter((b) => b.role !== 'read' && !b.template);
+const writable = () => app.boards.filter((b) => mayEdit(b) && !b.template);
 
 /** A new note with a date. */
 function addOn(day) {
@@ -53,7 +53,7 @@ async function move(n, day) {
 
 /** A note on its day. Drawn to another day it gets that date. */
 function chip(n, full) {
-  const may = n.role !== 'read', late = !n.done && n.due < today();
+  const may = mayEdit(n), late = !n.done && n.due < today();
   const el = h('a', { class: `pb-chip${n.done ? ' is-done' : ''}${late ? ' is-late' : ''}`, 'data-color': n.color, 'data-note': n.id, href: `/board/${n.board_id}?zettel=${n.id}`, draggable: 'false',
     title: `${n.title} (${n.board})${may ? '\nAuf einen anderen Tag ziehen, oder Umschalt und Pfeiltasten' : ''}` },
   n.icon ? noteIcon(n.icon, 'size-3.5') : null, h('span', {}, n.title, full ? h('small', {}, n.board) : null), n.repeats ? icon('repeat', 'size-3') : null, n.assignee && full ? face(n.assignee, true) : null,

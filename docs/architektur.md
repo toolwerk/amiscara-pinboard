@@ -47,6 +47,8 @@ Der Inhalt von Dateien liegt unter seiner Prüfsumme in einer eigenen Tabelle, g
 
 Regeln hängen an keinem einzelnen Vorgang. Bevor eine Änderung in den Verlauf geschrieben wird, vergleicht `ops/rules.rs` jeden berührten Zettel mit seinem Stand davor und leitet daraus ab, was geschehen ist. So gelten sie auch für Wege, die es noch nicht gibt. Alles läuft in derselben Transaktion und ist damit ein Eintrag und ein Schritt zurück. Verglichen wird nur mit dem Stand vor dem Vorgang, deshalb löst keine Regel eine andere aus.
 
+Regeln nach Zeit ruft der Hintergrund-Thread alle 30 Sekunden auf. Die Tabelle `rule_runs` hält fest, für welches Datum oder welchen Aufenthalt in einer Spalte eine Regel schon gelaufen ist.
+
 ## Import
 
 Jede Quelle wird zuerst in dieselbe schlichte Form gelesen, erst danach schreibt eine einzige Stelle (`ops/take.rs`) die Boards, in einer Transaktion. Eine neue Quelle braucht also nur eine Funktion zum Lesen. Aus einem ZIP werden die Namen der Einträge nur nachgeschlagen und nie zu Dateien auf dem Server, und gezählt wird beim Auspacken, nicht nach der Größe, die das ZIP behauptet.

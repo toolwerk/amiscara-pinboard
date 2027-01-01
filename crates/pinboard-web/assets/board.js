@@ -1,5 +1,5 @@
 // The board: surface with columns and loose notes, dragging, menus.
-import { h, icon, noteIcon, api, toast, menu, closeMenu, dialog, confirmDialog, ask, face, dateText, today, timeText, roleSelect, ROLES, CHANNELS, COLORS, guest } from './ui.js';
+import { h, icon, noteIcon, api, toast, menu, closeMenu, dialog, confirmDialog, ask, face, dateText, today, timeText, roleSelect, ROLES, CHANNELS, COLORS, guest, mayEdit } from './ui.js';
 import { app, crumbs, go, home, loadBoards } from './app.js';
 import { openNote } from './note.js';
 import { facePicker } from './face.js';
@@ -22,7 +22,7 @@ let opened = null;
 export const setOpened = (dialog) => { opened = dialog; };
 const narrow = matchMedia('(max-width: 767px)');
 const stage = document.getElementById('stage');
-const canEdit = () => board.role !== 'read';
+const canEdit = () => mayEdit(board);
 const free = () => board.arrangement === 'free';
 export const current = () => board;
 
@@ -133,7 +133,7 @@ function render() {
   const surface = h('div', { class: 'pb-surface', 'data-board': board.id, 'data-view': `${board.id} ${board.arrangement}` }, narrow.matches ? canvas : h('div', { class: 'pb-world' }, canvas));
   const above = parents();
   const head = h('div', { class: `pb-head${above.length ? ' is-nested' : ''}` }, crumbs([...above, { text: board.title }]), h('h1', { class: 'sr-only' }, board.title),
-    h('div', { class: 'pb-head-info' }, h('span', {}, `${board.done} von ${board.total} erledigt${edit ? '' : ', nur lesen'}`), board.repo ? h('span', { class: board.repo.error ? 'text-error' : '', title: board.repo.error }, board.repo.error ? `GitHub: ${board.repo.repo}, Abgleich gestört` : `GitHub: ${board.repo.repo}`) : null,
+    h('div', { class: 'pb-head-info' }, h('span', {}, `${board.done} von ${board.total} erledigt${edit ? '' : board.role === 'comment' ? ', nur kommentieren' : ', nur lesen'}`), board.repo ? h('span', { class: board.repo.error ? 'text-error' : '', title: board.repo.error }, board.repo.error ? `GitHub: ${board.repo.repo}, Abgleich gestört` : `GitHub: ${board.repo.repo}`) : null,
       board.template ? h('span', {}, 'Vorlage') : null, filterChip(board, render),
       board.archived ? h('button', { type: 'button', class: 'btn btn-sm', onclick: archive }, icon('archive'), `${board.archived} im Archiv`) : null),
     h('div', { class: 'pb-head-actions' },
@@ -186,10 +186,16 @@ const tool = (name, text, run, other) => h('button', { type: 'button', class: 'b
 const inColumn = (id) => board.notes.filter((n) => n.column_id === id && passes(n));
 const loose = () => board.notes.filter((n) => (free() || !n.column_id) && passes(n));
 
+/** How full a column is: what a filter hides counts as well. */
+const full = (c) => { const n = board.notes.filter((x) => x.column_id === c.id).length; return c.max_notes ? { text: `${n} von ${c.max_notes}`, over: n > c.max_notes } : null; };
+function countEl(c, notes) {
+  const f = c.id && full(c);
+  return h('span', { class: `pb-count${f?.over ? ' is-over' : ''}`, title: f ? (f.over ? 'Mehr Zettel, als die Spalte haben soll' : 'Zettel und Höchstzahl') : null }, f ? f.text : notes.length, f?.over ? h('span', { class: 'sr-only' }, ', zu viele') : null);
+}
 function columnEl(c, notes) {
   return h('section', { class: 'pb-col', 'data-col': c.id || '' },
     h('div', { class: 'pb-col-head', onpointerdown: c.id && !(board.arrangement === 'columns') && canEdit() ? (e) => dragColumn(e, c) : null },
-      h('h2', {}, c.title), h('span', { class: 'pb-count' }, notes.length), h('span', { class: 'flex-1' }),
+      h('h2', {}, c.title), countEl(c, notes), h('span', { class: 'flex-1' }),
       canEdit() && c.id ? [h('button', { type: 'button', class: 'btn btn-ghost btn-square btn-sm', 'aria-label': `Zettel in „${c.title}“ anlegen`, onclick: () => addNote(c.id) }, icon('plus')),
         h('button', { type: 'button', class: 'btn btn-ghost btn-square btn-sm', 'aria-label': `Spalte „${c.title}“`, 'aria-haspopup': 'menu', onclick: (e) => columnMenu(e.currentTarget, c) }, icon('ellipsis'))] : null),
     h('div', { class: 'pb-list' }, notes.map(noteEl)));
@@ -219,12 +225,12 @@ function surfaceNotes(canvas) {
 }
 
 function list(page, canvas) {
-  const tabs = free() ? [] : board.columns.map((c) => [c.id, c.title, inColumn(c.id)]);
+  const tabs = free() ? [] : board.columns.map((c) => [c.id, c.title, inColumn(c.id), full(c)]);
   if (loose().length || !tabs.length) tabs.push([null, free() ? 'Tafel' : board.arrangement === 'columns' ? 'Ohne Spalte' : 'Frei', loose()]);
   if (tab === null || !tabs.some(([id]) => id === tab)) tab = (tabs.find(([, , notes]) => notes.length) || tabs[0])[0];
   if (tabs.length > 1) {
-    page.append(h('div', { class: 'pb-tabs', role: 'group', 'aria-label': 'Spalten' }, tabs.map(([id, title, notes]) =>
-      h('button', { type: 'button', class: `btn btn-sm${id === tab ? ' btn-primary' : ''}`, 'aria-pressed': String(id === tab), onclick: () => { tab = id ?? undefined; render(); } }, `${title} ${notes.length}`))));
+    page.append(h('div', { class: 'pb-tabs', role: 'group', 'aria-label': 'Spalten' }, tabs.map(([id, title, notes, f]) =>
+      h('button', { type: 'button', class: `btn btn-sm${id === tab ? ' btn-primary' : ''}`, 'aria-pressed': String(id === tab), onclick: () => { tab = id ?? undefined; render(); } }, `${title} ${f ? f.text : notes.length}`, f?.over ? icon('triangle-alert', 'size-4') : null))));
   }
   canvas.classList.add('is-list');
   canvas.append(...(tabs.find(([id]) => id === tab) || tabs.at(-1))[2].map(noteEl));
@@ -236,6 +242,14 @@ function excerpt(body) {
   const text = body.replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/^\s*[-*] \[[ xX]\].*$/gm, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`#>~]/g, '').replace(/\n\s*\n/g, '\n\n').trim();
   const words = text.split(/\s+/);
   return words.length > 24 ? `${words.slice(0, 24).join(' ')} (mehr)` : text;
+}
+
+/** Who looks after it in front, behind it who helps. */
+function whoEl(n) {
+  const all = [...(n.assignee ? [n.assignee] : []), ...n.helpers];
+  if (!all.length) return null;
+  const text = [n.assignee ? `Zuständig: ${n.assignee.name}` : null, n.helpers.length ? `Helfer: ${n.helpers.map((p) => p.name).join(', ')}` : null].filter(Boolean).join('. ');
+  return h('span', { class: 'pb-who', title: text }, all.slice(0, 3).map((p) => { const el = face(p, true); if (p !== n.assignee) el.classList.add('is-helper'); return el; }), all.length > 3 ? h('span', { class: 'pb-face is-single' }, `+${all.length - 3}`) : null, h('span', { class: 'sr-only' }, text));
 }
 
 function noteEl(n) {
@@ -255,7 +269,7 @@ function noteEl(n) {
       n.files ? h('span', { title: n.files === 1 ? 'Eine Datei' : `${n.files} Dateien` }, icon('paperclip', 'size-3.5'), n.files) : null,
       n.comments ? h('span', { title: n.comments === 1 ? 'Ein Kommentar' : `${n.comments} Kommentare` }, icon('messages-square', 'size-3.5'), n.comments) : null, linkMarks(n),
       writers(n.id).length ? writingEl(writers(n.id)) : null),
-    n.assignee ? h('span', { class: 'pb-who', title: `Zuständig: ${n.assignee.name}` }, face(n.assignee, true), h('span', { class: 'sr-only' }, `Zuständig: ${n.assignee.name}`)) : null,
+    whoEl(n),
     h('button', { type: 'button', class: 'pb-check', disabled: !edit, 'aria-pressed': String(n.done), 'aria-label': n.done ? `„${n.title}“ wieder öffnen` : `„${n.title}“ auf erledigt setzen`, onclick: () => act('note_done', { note: n.id, done: !n.done }) }, h('span', {}, n.done ? icon('check', 'size-3') : null))));
   if (edit && !narrow.matches) el.append(port(n.id));
   const show = (e) => (isDrawing() ? finish(n.id) : edit && (picked.size || e?.shiftKey || e?.ctrlKey || e?.metaKey) ? pick(n.id, render) : openNote(n.id, { reload }));
@@ -383,8 +397,8 @@ function addZone(ids) {
 }
 const archive = () => archiveDialog(board, canEdit(), (id) => openNote(id, { reload }), reload);
 /** Next to the original, if there is a board above it that may be changed. */
-const copy = () => { const up = app.boards.find((b) => b.id === app.boards.find((x) => x.id === board.id)?.parent_id); copyBoard(board, up && up.role !== 'read' ? up.id : null, async (made) => { await loadBoards(); go(`/board/${made.id}`); }); };
-const pickFor = (word, run) => pickBoard(`${word} auf ein anderes Board`, { button: 'Hierhin', none: 'Es gibt kein anderes Board, das du bearbeiten darfst.', allowed: (b) => b.id !== board.id && b.role !== 'read', pick: run });
+const copy = () => { const up = app.boards.find((b) => b.id === app.boards.find((x) => x.id === board.id)?.parent_id); copyBoard(board, mayEdit(up) ? up.id : null, async (made) => { await loadBoards(); go(`/board/${made.id}`); }); };
+const pickFor = (word, run) => pickBoard(`${word} auf ein anderes Board`, { button: 'Hierhin', none: 'Es gibt kein anderes Board, das du bearbeiten darfst.', allowed: (b) => b.id !== board.id && mayEdit(b), pick: run });
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && picked.size && board && !document.querySelector('dialog[open], .pb-menu')) { picked.clear(); render(); } });
 
 export const swatches = (value, pick) => h('div', { class: 'pb-swatches', role: 'group', 'aria-label': 'Farbe' }, Object.entries(COLORS).map(([c, t]) =>
@@ -396,6 +410,8 @@ function noteMenu(anchor, n) {
     { icon: n.done ? 'rotate-ccw' : 'check', text: n.done ? 'Wieder öffnen' : 'Auf erledigt setzen', run: () => act('note_done', { note: n.id, done: !n.done }) },
     n.assignee?.id === app.me.id ? { icon: 'user', text: 'Nicht mehr zuständig sein', run: () => act('note_update', { note: n.id, assignee: '' }) }
       : { icon: 'user-plus', text: 'Selbst übernehmen', sub: n.assignee ? `Bisher: ${n.assignee.name}` : null, run: () => act('note_update', { note: n.id, assignee: app.me.id }) },
+    n.assignee?.id === app.me.id ? null : n.helpers.some((p) => p.id === app.me.id) ? { icon: 'users', text: 'Nicht mehr mithelfen', run: () => act('notes_change', { notes: [n.id], remove_helpers: [app.me.id] }) }
+      : { icon: 'users', text: 'Mithelfen', run: () => act('notes_change', { notes: [n.id], add_helpers: [app.me.id] }) },
     n.child ? (n.child.accessible ? { icon: 'arrow-up-right', text: 'Board öffnen', run: () => go(`/board/${n.child.id}`) } : null)
       : { icon: 'square-kanban', text: 'In Board verwandeln', run: () => act('note_to_board', { note: n.id }, `„${n.title}“ ist jetzt ein Board`) },
     n.child ? { icon: 'unlink', text: 'Verweis auf das Board lösen', sub: 'Zettel und Board bleiben', run: () => act('note_link_board', { note: n.id }, `Verweis von „${n.title}“ gelöst`) }
@@ -420,12 +436,19 @@ function pickBoard(title, args) {
 const linkBoard = (n) => pickBoard(`„${n.title}“ mit einem Board verknüpfen`, { button: 'Verknüpfen', none: 'Es gibt noch kein anderes Board.',
   allowed: (b) => b.id !== board.id, pick: (b) => act('note_link_board', { note: n.id, board: b.id }, `„${n.title}“ zeigt jetzt auf „${b.title}“`) });
 const otherBoard = (n) => pickBoard('Auf ein anderes Board', { button: 'Hierhin', none: 'Es gibt kein anderes Board, das du bearbeiten darfst.',
-  allowed: (b) => b.id !== board.id && b.role !== 'read' && b.id !== n.child?.id, pick: (b) => act('note_move', { note: n.id, board: b.id }, `„${n.title}“ liegt jetzt auf „${b.title}“`) });
+  allowed: (b) => b.id !== board.id && mayEdit(b) && b.id !== n.child?.id, pick: (b) => act('note_move', { note: n.id, board: b.id }, `„${n.title}“ liegt jetzt auf „${b.title}“`) });
+
+function limit(c) {
+  ask('Höchstzahl der Zettel', `Höchstens so viele in „${c.title}“, leer hebt sie auf`, c.max_notes ? String(c.max_notes) : '', 'Speichern', (n) => act('column_update', { column: c.id, max_notes: Number(n) || 0 }));
+  const input = document.getElementById('ask');
+  Object.assign(input, { type: 'number', min: 1, max: 999, required: false });
+}
 
 function columnMenu(anchor, c) {
   menu(anchor, [
     { icon: 'pencil', text: 'Umbenennen', run: () => ask('Spalte umbenennen', 'Titel', c.title, 'Speichern', (title) => act('column_update', { column: c.id, title })) },
     { icon: 'check', text: c.marks_done ? 'Nicht mehr für Erledigtes' : 'Spalte für Erledigtes', sub: c.marks_done ? null : 'Erledigte Zettel wandern hierher', run: () => act('column_update', { column: c.id, marks_done: !c.marks_done }) },
+    { icon: 'list-checks', text: 'Höchstzahl', sub: c.max_notes ? `${c.max_notes} Zettel` : 'Die Spalte warnt, wenn es mehr werden', run: () => limit(c) },
     c.marks_done ? { icon: 'archive', text: 'Alle ins Archiv', run: () => act('board_archive', { board: board.id }, 'Erledigtes liegt im Archiv') } : null,
     { line: true },
     { icon: 'trash-2', text: 'Spalte löschen', sub: 'Die Zettel bleiben auf der Tafel', run: () => act('column_delete', { column: c.id }, `Spalte „${c.title}“ gelöscht`) },
@@ -460,7 +483,7 @@ function options(anchor) {
 
 export function changeRow(c, after) {
   return h('li', {}, face({ name: c.account, kind: c.account_kind }, true), h('div', {}, c.summary, h('small', {}, `${c.account}, ${CHANNELS[c.channel] || c.channel}, ${timeText(c.at)}`), c.undone ? h('small', {}, 'zurückgenommen') : null),
-    c.undoable && canEdit() ? h('button', { type: 'button', class: 'btn btn-xs', onclick: async () => { await undo(board.id, c.id); after?.(); } }, icon('undo-2', 'size-3'), 'Zurück') : null);
+    c.undoable && (canEdit() || (board?.role === 'comment' && c.op.startsWith('comment_'))) ? h('button', { type: 'button', class: 'btn btn-xs', onclick: async () => { await undo(board.id, c.id); after?.(); } }, icon('undo-2', 'size-3'), 'Zurück') : null);
 }
 async function showHistory() {
   const d = dialog('Verlauf', h('ul', { class: 'pb-changes' }));

@@ -93,6 +93,8 @@ impl Arrangement {
 #[derive(Clone, Copy, ValueEnum)]
 pub enum Right {
     Read,
+    /// ansehen, abstimmen und Kommentare schreiben
+    Comment,
     Edit,
     Manage,
 }
@@ -176,6 +178,14 @@ pub enum File {
     Delete { id: String },
 }
 
+#[derive(Subcommand)]
+pub enum Helper {
+    /// Trägt jemanden als Helfer ein: Name, E-Mail-Adresse oder ich
+    Add { note: i64, who: Vec<String> },
+    /// Trägt jemanden wieder aus
+    Remove { note: i64, who: Vec<String> },
+}
+
 #[derive(Clone, Copy, ValueEnum)]
 pub enum When {
     /// neu auf dem Board
@@ -186,8 +196,16 @@ pub enum When {
     Done,
     /// bekommt das Schlagwort --tag
     Tag,
+    /// ist seit --days Tagen überfällig
+    Overdue,
+    /// ist in --days Tagen fällig
+    Soon,
+    /// liegt seit --days Tagen in der Spalte --column
+    Resting,
 }
 
+// Read once from the command line, its size does not matter.
+#[allow(clippy::large_enum_variant)]
 #[derive(Subcommand)]
 pub enum Rule {
     /// Listet die Regeln eines Boards
@@ -202,6 +220,12 @@ pub enum Rule {
         column: Option<String>,
         #[arg(long)]
         tag: Option<String>,
+        /// Zahl der Tage bei overdue, soon und resting
+        #[arg(long)]
+        days: Option<i64>,
+        /// Wer zusätzlich mithilft, mit Komma getrennt
+        #[arg(long, value_delimiter = ',')]
+        helpers: Vec<String>,
         /// Wer zuständig wird: Name, actor (wer es tut) oder none (niemand)
         #[arg(long)]
         assign: Option<String>,
@@ -347,7 +371,7 @@ pub enum Notify {
         /// Liest ein Token für ntfy von der Standardeingabe, eine leere Zeile löscht es
         #[arg(long)]
         ntfy_token: bool,
-        /// Mit Komma getrennt: assigned, mention, comment, due
+        /// Mit Komma getrennt: assigned, helper, mention, comment, due
         #[arg(long, value_delimiter = ',')]
         kinds: Option<Vec<String>>,
         /// Montags ein Rückblick per Mail: eigene Zettel, alle Boards oder nicht
@@ -407,6 +431,8 @@ pub enum Column {
         #[arg(long)]
         off: bool,
     },
+    /// Legt fest, wie viele Zettel die Spalte höchstens haben soll, 0 hebt das auf
+    Limit { board: String, column: String, max: i64 },
     /// Löscht die Spalte, ihre Zettel bleiben
     Delete { board: String, column: String },
 }
@@ -725,6 +751,9 @@ pub enum Command {
         #[arg(long)]
         parent: Option<String>,
     },
+    /// Wer bei einem Zettel mithilft
+    #[command(subcommand)]
+    Helper(Helper),
     /// Regeln eines Boards: geschieht etwas mit einem Zettel, folgt etwas daraus
     #[command(subcommand)]
     Rule(Rule),
@@ -887,6 +916,13 @@ fn note_line(n: &Value) -> String {
     if let Some(who) = n["assignee"]["name"].as_str() {
         line += &format!("  zuständig {who}");
     }
+    let helpers: Vec<&str> = n["helpers"].as_array().into_iter().flatten().map(|h| s(&h["name"])).collect();
+    if !helpers.is_empty() {
+        line += &format!("  mit {}", helpers.join(", "));
+    }
+    if n["helping"] == true {
+        line += "  (du hilfst mit)";
+    }
     if let Some(rule) = n["repeat"].as_str() {
         line += &format!("  wiederholt {rule}");
     }
@@ -927,19 +963,22 @@ fn show(board: &Value) -> String {
     } else if p.is_object() {
         out.push(format!("Ergebnis der Abstimmung „{}“", s(&p["title"])));
     }
-    let mut section = |title: &str, rows: Vec<&Value>| {
-        out.push(format!("\n{title} ({})", rows.len()));
+    let mut section = |title: &str, max: Option<i64>, rows: Vec<&Value>| {
+        out.push(match max {
+            Some(m) => format!("\n{title} ({} von {m}{})", rows.len(), if rows.len() as i64 > m { ", zu viele" } else { "" }),
+            None => format!("\n{title} ({})", rows.len()),
+        });
         out.extend(rows.into_iter().map(note_line));
     };
     if board["arrangement"] == "free" {
-        section("Tafel", notes.iter().collect());
+        section("Tafel", None, notes.iter().collect());
     } else {
         for c in board["columns"].as_array().unwrap_or(&empty) {
-            section(s(&c["title"]), notes.iter().filter(|n| n["column_id"] == c["id"]).collect());
+            section(s(&c["title"]), c["max_notes"].as_i64(), notes.iter().filter(|n| n["column_id"] == c["id"]).collect());
         }
         let loose: Vec<&Value> = notes.iter().filter(|n| n["column_id"].is_null()).collect();
         if !loose.is_empty() {
-            section(if board["arrangement"] == "columns" { "Ohne Spalte" } else { "Frei" }, loose);
+            section(if board["arrangement"] == "columns" { "Ohne Spalte" } else { "Frei" }, None, loose);
         }
     }
     out.join("\n")
@@ -1136,7 +1175,7 @@ pub fn run(client: &Client, command: Command) -> Result<String, String> {
         Command::Inbox(Inbox::List { all }) => {
             let hits = call("notification_list", json!({"unread": !all}))?;
             list(&hits["notifications"], |x| {
-                let what = match s(&x["kind"]) { "assigned" => "hat dir gegeben:", "mention" => "hat dich erwähnt bei", "comment" => "hat kommentiert:", _ => "Fällig:" };
+                let what = match s(&x["kind"]) { "assigned" => "hat dir gegeben:", "helper" => "hat dich als Helfer eingetragen bei", "mention" => "hat dich erwähnt bei", "comment" => "hat kommentiert:", _ => "Fällig:" };
                 let text = x["text"].as_str().map(|t| format!("\n       {}", t.replace('\n', "\n       "))).unwrap_or_default();
                 format!("{:>5}  {}  {} „{}“ (Zettel {}, {}){text}", x["id"].to_string(), s(&x["at"]), format!("{} {what}", s(&x["actor"])).trim(), s(&x["title"]), x["note"], s(&x["board"]))
             }, "Nichts Neues")
@@ -1191,6 +1230,11 @@ pub fn run(client: &Client, command: Command) -> Result<String, String> {
             }
             text
         }
+        Command::Helper(h) => {
+            let (note, key, who, word) = match h { Helper::Add { note, who } => (note, "add_helpers", who, "Helfer eingetragen"), Helper::Remove { note, who } => (note, "remove_helpers", who, "Helfer ausgetragen") };
+            call("notes_change", json!({"notes": [note], key: who}))?;
+            word.into()
+        }
         Command::Rule(r) => {
             let line = |r: &Value| {
                 let off = if r["enabled"] == false { "  (angehalten)" } else { "" };
@@ -1199,10 +1243,10 @@ pub fn run(client: &Client, command: Command) -> Result<String, String> {
             };
             match r {
                 Rule::List { board } => list(&call("rule_list", json!({"board": board}))?["rules"], line, "Keine Regeln."),
-                Rule::Add { board, when, column, tag, assign, color, add_tags, remove_tags, due_in, to, overwrite } => {
-                    let when = match when { When::Created => "created", When::Column => "column", When::Done => "done", When::Tag => "tag" };
-                    let then = json!({"assign": assign, "color": color, "add_tags": add_tags, "remove_tags": remove_tags, "due_in": due_in, "column": to, "overwrite": overwrite});
-                    line(&call("rule_create", json!({"board": board, "rule": {"when": when, "column": column, "tag": tag, "then": then}}))?)
+                Rule::Add { board, when, column, tag, days, helpers, assign, color, add_tags, remove_tags, due_in, to, overwrite } => {
+                    let when = match when { When::Created => "created", When::Column => "column", When::Done => "done", When::Tag => "tag", When::Overdue => "overdue", When::Soon => "soon", When::Resting => "resting" };
+                    let then = json!({"assign": assign, "add_helpers": helpers, "color": color, "add_tags": add_tags, "remove_tags": remove_tags, "due_in": due_in, "column": to, "overwrite": overwrite});
+                    line(&call("rule_create", json!({"board": board, "rule": {"when": when, "column": column, "tag": tag, "days": days, "then": then}}))?)
                 }
                 Rule::On { id } => line(&call("rule_update", json!({"id": id, "enabled": true}))?),
                 Rule::Off { id } => line(&call("rule_update", json!({"id": id, "enabled": false}))?),
@@ -1391,6 +1435,10 @@ pub fn run(client: &Client, command: Command) -> Result<String, String> {
             call("column_update", json!({"column": column_id(client, &board, &column)?, "marks_done": !off}))?;
             if off { "Die Spalte ist wieder eine gewöhnliche".into() } else { "Erledigte Zettel wandern jetzt in diese Spalte".into() }
         }
+        Command::Column(Column::Limit { board, column, max }) => {
+            call("column_update", json!({"column": column_id(client, &board, &column)?, "max_notes": max}))?;
+            if max == 0 { format!("„{column}“ hat keine Höchstzahl mehr") } else { format!("„{column}“ soll höchstens {max} Zettel haben") }
+        }
         Command::Column(Column::Delete { board, column }) => {
             call("column_delete", json!({"column": column_id(client, &board, &column)?}))?;
             format!("Spalte „{column}“ gelöscht. Ihre Zettel sind noch da.")
@@ -1402,7 +1450,7 @@ pub fn run(client: &Client, command: Command) -> Result<String, String> {
             [groups, list(&all["members"], line, "")].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join("\n")
         }
         Command::Member(Member::Set { board, who, role, group }) => {
-            let role = match role { Right::Read => "read", Right::Edit => "edit", Right::Manage => "manage" };
+            let role = match role { Right::Read => "read", Right::Comment => "comment", Right::Edit => "edit", Right::Manage => "manage" };
             call("member_set", json!({"board": board, "account": (!group).then_some(&who), "group": group.then_some(&who), "role": role}))?;
             format!("{who} hat jetzt das Recht {role}")
         }

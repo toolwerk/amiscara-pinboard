@@ -126,6 +126,8 @@ fn note_for(note: &Value, g: &Guest) -> Value {
     out.insert("comments".into(), if g.people { note["comments"].clone() } else { json!(0) });
     let who = if g.people && !note["assignee"].is_null() { Value::Object(only(&note["assignee"], &["name", "kind"])) } else { Value::Null };
     out.insert("assignee".into(), who);
+    let helpers: Vec<Value> = if g.people { note["helpers"].as_array().into_iter().flatten().map(|h| Value::Object(only(h, &["name", "kind"]))).collect() } else { Vec::new() };
+    out.insert("helpers".into(), json!(helpers));
     Value::Object(out)
 }
 

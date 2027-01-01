@@ -70,9 +70,9 @@ pub fn board_export(ctx: &Ctx, a: ExportArgs) -> Result<Value> {
 fn collect(ctx: &Ctx, board: &str) -> Result<Value> {
     ctx.need(board, Role::Read)?;
     let (title, arrangement): (String, String) = ctx.tx.query_row("SELECT title, arrangement FROM boards WHERE id = ?1", [board], |r| Ok((r.get(0)?, r.get(1)?)))?;
-    let mut stmt = ctx.tx.prepare("SELECT id, title, x, y, marks_done FROM columns WHERE board_id = ?1 AND deleted_at IS NULL ORDER BY x, id")?;
+    let mut stmt = ctx.tx.prepare("SELECT id, title, x, y, marks_done, max_notes FROM columns WHERE board_id = ?1 AND deleted_at IS NULL ORDER BY x, id")?;
     let columns: Vec<Value> = stmt
-        .query_map([board], |r| Ok(json!({"id": r.get::<_, String>(0)?, "title": r.get::<_, String>(1)?, "x": r.get::<_, f64>(2)?, "y": r.get::<_, f64>(3)?, "marks_done": r.get::<_, bool>(4)?})))?
+        .query_map([board], |r| Ok(json!({"id": r.get::<_, String>(0)?, "title": r.get::<_, String>(1)?, "x": r.get::<_, f64>(2)?, "y": r.get::<_, f64>(3)?, "marks_done": r.get::<_, bool>(4)?, "max_notes": r.get::<_, Option<i64>>(5)?})))?
         .collect::<rusqlite::Result<_>>()?;
     let mut stmt = ctx.tx.prepare("SELECT id, created_at FROM notes WHERE board_id = ?1 AND deleted_at IS NULL ORDER BY column_id, pos, id")?;
     let ids: Vec<(i64, String)> = stmt.query_map([board], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
@@ -82,7 +82,7 @@ fn collect(ctx: &Ctx, board: &str) -> Result<Value> {
         let comments: Vec<Value> = talk::of_note(ctx, id)?.iter().map(|c| json!({"account": c["account"], "at": c["at"], "body": c["body"]})).collect();
         let links: Vec<&Value> = n["links"].as_array().into_iter().flatten().map(|l| &l["url"]).filter(|u| u.is_string()).collect();
         all.push(json!({"id": id, "title": n["title"], "body": n["body"], "color": n["color"], "icon": n["icon"], "cover": n["cover"], "column_id": n["column_id"], "x": n["x"], "y": n["y"],
-            "done": n["done"], "due": n["due"], "assignee": n["assignee"]["name"], "created_at": created, "updated_at": n["updated_at"], "tags": n["tags"], "repeat": n["repeat"], "archived": n["archived"],
+            "done": n["done"], "due": n["due"], "assignee": n["assignee"]["name"], "helpers": n["helpers"].as_array().into_iter().flatten().map(|h| h["name"].clone()).collect::<Vec<_>>(), "created_at": created, "updated_at": n["updated_at"], "tags": n["tags"], "repeat": n["repeat"], "archived": n["archived"],
             "child_board": if n["child"]["accessible"] == true { n["child"]["title"].clone() } else { Value::Null }, "child_board_id": n["child"]["id"],
             "urls": links, "files": draw::files_of(ctx, id)?, "comments": comments}));
     }
@@ -105,6 +105,8 @@ fn markdown(data: &Value) -> String {
             for (key, name) in [("due", "Fällig"), ("assignee", "Zuständig"), ("child_board", "Eigenes Board")] {
                 if n[key].is_string() { facts.push(format!("{name}: {}", word(&n[key]))); }
             }
+            let helpers: Vec<String> = n["helpers"].as_array().into_iter().flatten().map(&word).collect();
+            if !helpers.is_empty() { facts.push(format!("Helfer: {}", helpers.join(", "))); }
             let tags: Vec<String> = n["tags"].as_array().into_iter().flatten().filter_map(Value::as_str).map(|t| format!("#{}", t.replace(' ', "-"))).collect();
             if !tags.is_empty() { facts.push(tags.join(" ")); }
             facts.extend(n["urls"].as_array().into_iter().flatten().map(&word));

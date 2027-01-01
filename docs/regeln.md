@@ -1,6 +1,6 @@
 # Regeln pro Board
 
-![Drei Regeln eines Boards, eine davon angehalten](bilder/regeln.png)
+![Vier Regeln eines Boards, eine davon angehalten](bilder/regeln.png)
 
 Was du bei jedem Zettel von Hand nachziehst, kann das Board selbst erledigen: Kommt ein Zettel in „In Arbeit“, wird zuständig, wer ihn dorthin schiebt. Wird er eilig, wird er rosa und ist morgen fällig.
 
@@ -22,12 +22,29 @@ Board-Optionen, „Regeln“, „Regel anlegen“. Das darf, wer das Board bearb
 **Dann …**
 
 - **Zuständig:** eine bestimmte Person, „Wer es tut“ oder niemand
+- **Hilft mit:** trägt zusätzlich [Helfer](zustaendige-und-kommentare.md#helfer) ein
 - **Fällig** in so vielen Tagen, 0 ist heute
 - **In eine andere Spalte** verschieben
 - **Farbe** ändern
 - **Schlagworte** dazugeben oder wegnehmen
 
 Mehreres zusammen geht auch. Wer schon zuständig ist, bleibt es, und ein vorhandenes Datum bleibt ebenfalls stehen. Soll die Regel beides ersetzen, hake „Auch ersetzen, was schon da ist“ an.
+
+## Regeln nach Zeit
+
+Drei Auslöser hängen nicht an einer Änderung, sondern an der Zeit:
+
+| Auslöser | Beispiel |
+|---|---|
+| überfällig ist | Seit 3 Tagen überfällig: Farbe rosa |
+| bald fällig ist | In 2 Tagen fällig: Schlagwort „Diese Woche“. Mit 0 gilt sie am Tag selbst |
+| in einer Spalte liegen bleibt | Seit 14 Tagen in „In Arbeit“: nach „Offen“ verschieben |
+
+- Sie gelten nur für offene Zettel und laufen von selbst, auch für Zettel, die es beim Anlegen der Regel schon gab.
+- Jede läuft **einmal je Anlass**. Machst du rückgängig, was sie getan hat, bleibt es dabei. Erst ein neues Datum oder ein neuer Aufenthalt in der Spalte löst sie wieder aus.
+- Im Verlauf stehen sie mit dem Zusatz „von selbst“ und lassen sich zurücknehmen.
+- „Wer es tut“ gibt es hier nicht, denn es tut ja niemand etwas.
+- Ein Tag wechselt nach der Zeitzone des Servers (`PINBOARD_TIMEZONE`). In einer Spalte zählen volle 24 Stunden.
 
 ## Gut zu wissen
 
@@ -53,6 +70,8 @@ pinboard rule list Gartenhaus
 pinboard rule add Gartenhaus --when column --column "In Arbeit" --assign actor
 pinboard rule add Gartenhaus --when tag --tag Eilig --color pink --due-in 1 --overwrite
 pinboard rule add Gartenhaus --when created --add-tags Neu
+pinboard rule add Gartenhaus --when overdue --days 3 --color pink
+pinboard rule add Gartenhaus --when resting --column "In Arbeit" --days 14 --to Offen
 pinboard rule off ID           # anhalten, on schaltet sie wieder ein
 pinboard rule delete ID
 ```

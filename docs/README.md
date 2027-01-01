@@ -29,7 +29,7 @@ Jede Funktion des Pinboards, einzeln beschrieben.
 
 - [Teilen und gleichzeitig arbeiten](zusammenarbeit.md): Rechte, Gruppen, Mauszeiger, zwei am selben Text
 - [Lese-Link](lese-link.md): ein Board Leuten ohne Konto zeigen
-- [Zuständige und Kommentare](zustaendige-und-kommentare.md): wer sich kümmert, „Meine Zettel“, @Name
+- [Zuständige und Kommentare](zustaendige-und-kommentare.md): wer sich kümmert und mithilft, „Meine Zettel“, @Name
 - [Benachrichtigungen](benachrichtigungen.md): Glocke, Browser, Mail, ntfy
 
 **Verbinden und automatisieren**

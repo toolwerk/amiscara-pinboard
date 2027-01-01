@@ -152,6 +152,8 @@ export function dateText(iso) {
 export const timeText = (iso) => new Date(iso).toLocaleString('de-DE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 export const CHANNELS = { web: 'im Browser', api: 'über die API', cli: 'über die Command Line', mcp: 'per MCP', nextcloud: 'aus Nextcloud', github: 'von GitHub', auto: 'von selbst' };
 export const COLORS = { yellow: 'Gelb', blue: 'Blau', green: 'Grün', pink: 'Rosa', white: 'Weiß' };
-export const ROLES = { read: 'Lesen', edit: 'Bearbeiten', manage: 'Verwalten' };
+/** What one may do with a board, or with a note that says its board's right. */
+export const mayEdit = (b) => b?.role === 'edit' || b?.role === 'manage';
+export const ROLES = { read: 'Lesen', comment: 'Kommentieren', edit: 'Bearbeiten', manage: 'Verwalten' };
 export const roleSelect = (value, label, change) => h('select', { class: 'select w-auto', 'aria-label': label, onchange: (e) => change(e.target.value) },
   Object.entries(ROLES).map(([v, t]) => h('option', { value: v, selected: v === value }, t)));

@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
-use super::{boards, draw, many, notes, rules};
+use super::{boards, draw, many, notes, rules, talk};
 use crate::auth::Principal;
 use crate::ctx::{Ctx, Role};
 use crate::error::{CoreError, Result};
@@ -42,6 +42,7 @@ struct Column {
     x: f64,
     y: f64,
     marks_done: bool,
+    max_notes: Option<i64>,
 }
 
 #[derive(Default)]
@@ -61,6 +62,7 @@ struct Note {
     created_at: Option<String>,
     changed_at: Option<String>,
     people: Vec<String>,
+    helpers: Vec<String>,
     /// Who, when and what
     comments: Vec<(String, String, String)>,
     child: Option<String>,
@@ -113,7 +115,7 @@ fn columns<'a>(all: impl Iterator<Item = (String, &'a str)>) -> Vec<Column> {
         .map(|(i, (key, title))| {
             let marks_done = !has_done && means_done(title);
             has_done |= marks_done;
-            Column { key, title: title.to_owned(), x: 24.0 + 280.0 * i as f64, y: 24.0, marks_done }
+            Column { key, title: title.to_owned(), x: 24.0 + 280.0 * i as f64, y: 24.0, marks_done, max_notes: None }
         })
         .collect()
 }
@@ -134,7 +136,7 @@ fn own(v: &Value) -> Result<Board> {
         key: word(&v["board"]["id"]).into(),
         title: word(&v["board"]["title"]).into(),
         arrangement: word(&v["board"]["arrangement"]).into(),
-        columns: list(&v["columns"]).iter().map(|c| Column { key: word(&c["id"]).into(), title: word(&c["title"]).into(), x: num(&c["x"]), y: num(&c["y"]), marks_done: c["marks_done"] == true }).collect(),
+        columns: list(&v["columns"]).iter().map(|c| Column { key: word(&c["id"]).into(), title: word(&c["title"]).into(), x: num(&c["x"]), y: num(&c["y"]), marks_done: c["marks_done"] == true, max_notes: c["max_notes"].as_i64().filter(|m| (1..=999).contains(m)) }).collect(),
         notes: list(&v["notes"])
             .iter()
             .map(|n| Note {
@@ -153,6 +155,7 @@ fn own(v: &Value) -> Result<Board> {
                 created_at: moment(&n["created_at"]),
                 changed_at: moment(&n["updated_at"]),
                 people: n["assignee"].as_str().map(Into::into).into_iter().collect(),
+                helpers: list(&n["helpers"]).iter().map(|h| word(h).to_owned()).collect(),
                 comments: list(&n["comments"]).iter().filter_map(|c| Some((word(&c["account"]).to_owned(), moment(&c["at"])?, word(&c["body"]).to_owned()))).collect(),
                 child: n["child_board_id"].as_str().map(Into::into),
                 cover: n["cover"].as_str().map(Into::into),
@@ -357,8 +360,8 @@ impl Writer<'_> {
             let new = util::new_id();
             let marks = c.marks_done && done_column.is_none();
             ctx.tx.execute(
-                "INSERT INTO columns (id, board_id, title, x, y, marks_done, created_at) VALUES (?1,?2,?3,?4,?5,?6,?7)",
-                params![new, id, short(if c.title.is_empty() { "Ohne Titel" } else { &c.title }, 80), util::check_coord(c.x)?, util::check_coord(c.y)?, marks, util::now()])?;
+                "INSERT INTO columns (id, board_id, title, x, y, marks_done, created_at, max_notes) VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",
+                params![new, id, short(if c.title.is_empty() { "Ohne Titel" } else { &c.title }, 80), util::check_coord(c.x)?, util::check_coord(c.y)?, marks, util::now(), c.max_notes])?;
             ctx.created("columns", new.clone());
             if marks {
                 done_column = Some(new.clone());
@@ -408,11 +411,14 @@ impl Writer<'_> {
         // is written down, so that nothing is lost.
         let mut assignee = None;
         let mut others = Vec::new();
-        for name in &n.people {
+        let mut helpers: Vec<String> = Vec::new();
+        for (name, main) in n.people.iter().map(|p| (p, true)).chain(n.helpers.iter().map(|p| (p, false))) {
             let mut stmt = ctx.tx.prepare("SELECT a.id FROM accounts a JOIN access m ON m.account_id = a.id AND m.board_id = ?1 WHERE a.name = ?2 COLLATE NOCASE AND a.disabled_at IS NULL LIMIT 2")?;
             let ids: Vec<String> = stmt.query_map([board, name], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
             match ids.as_slice() {
-                [one] if assignee.is_none() => assignee = Some(one.clone()),
+                [one] if main && assignee.is_none() => assignee = Some(one.clone()),
+                [one] if assignee.as_ref() == Some(one) || helpers.contains(one) => {}
+                [one] if helpers.len() < talk::MAX_HELPERS => helpers.push(one.clone()),
                 _ => others.push(name.clone()),
             }
         }
@@ -454,8 +460,8 @@ impl Writer<'_> {
         let changed = n.changed_at.clone().unwrap_or_else(|| now.clone());
         let icon = n.icon.as_deref().filter(|i| notes::check_icon(Some(i)).is_ok());
         ctx.tx.execute(
-            "UPDATE notes SET body = ?2, x = ?3, y = ?4, icon = ?5, cover_image_id = ?6, tags = ?7, due = ?8, column_id = ?9, pos = ?10, done = ?11, assignee_id = ?12, created_at = ?13, updated_at = ?14 WHERE id = ?1",
-            params![id, notes::cut_body(&body), util::check_coord(x)?, util::check_coord(y)?, icon, cover, serde_json::to_string(&tags(&n.tags))?, due, column, place as f64 + 1.0, done, assignee, n.created_at.as_ref().unwrap_or(&now), changed])?;
+            "UPDATE notes SET body = ?2, x = ?3, y = ?4, icon = ?5, cover_image_id = ?6, tags = ?7, due = ?8, column_id = ?9, pos = ?10, done = ?11, assignee_id = ?12, created_at = ?13, updated_at = ?14, helpers = ?15 WHERE id = ?1",
+            params![id, notes::cut_body(&body), util::check_coord(x)?, util::check_coord(y)?, icon, cover, serde_json::to_string(&tags(&n.tags))?, due, column, place as f64 + 1.0, done, assignee, n.created_at.as_ref().unwrap_or(&now), changed, serde_json::to_string(&helpers)?])?;
         if done {
             // It was finished then and not by the import: the look back at
             // this week must not count it.

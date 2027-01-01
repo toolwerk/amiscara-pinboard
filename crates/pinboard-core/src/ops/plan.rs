@@ -37,7 +37,7 @@ pub struct CalendarArgs {
     pub to: String,
     /// Nur dieses Board, Id oder genauer Titel
     pub board: Option<String>,
-    /// Nur Zettel, für die du zuständig bist
+    /// Nur Zettel, für die du zuständig bist oder bei denen du mithilfst
     #[serde(default)]
     pub mine: bool,
 }
@@ -49,7 +49,7 @@ pub fn calendar(ctx: &Ctx, a: CalendarArgs) -> Result<Value> {
         "SELECT n.id, n.title, n.due, n.done, n.color, n.icon, n.repeat IS NOT NULL, b.id, b.title, m.role, w.name, w.kind
          FROM notes n JOIN boards b ON b.id = n.board_id AND b.deleted_at IS NULL AND NOT b.template
          JOIN access m ON m.board_id = b.id AND m.account_id = ?1 LEFT JOIN accounts w ON w.id = n.assignee_id
-         WHERE n.deleted_at IS NULL AND n.due BETWEEN ?2 AND ?3 AND (?4 IS NULL OR b.id = ?4) AND (NOT ?5 OR n.assignee_id = ?1)
+         WHERE n.deleted_at IS NULL AND n.due BETWEEN ?2 AND ?3 AND (?4 IS NULL OR b.id = ?4) AND (NOT ?5 OR (n.assignee_id = ?1 OR EXISTS (SELECT 1 FROM json_each(n.helpers) WHERE value = ?1)))
          ORDER BY n.due, n.done, n.id LIMIT 2000")?;
     let rows = stmt
         .query_map(params![ctx.who.id, from, to, board, a.mine], |r| {
@@ -75,7 +75,7 @@ pub struct ReviewArgs {
     pub utc_offset: Option<i64>,
     /// Nur dieses Board, Id oder genauer Titel
     pub board: Option<String>,
-    /// Nur Zettel, für die du zuständig bist
+    /// Nur Zettel, für die du zuständig bist oder bei denen du mithilfst
     pub mine: bool,
 }
 
@@ -105,7 +105,7 @@ pub fn review(ctx: &Ctx, a: ReviewArgs) -> Result<Value> {
     let part = |when: &str, order: &str, x: &str, y: &str| -> Result<Value> {
         let base = "FROM notes n JOIN boards b ON b.id = n.board_id AND b.deleted_at IS NULL AND NOT b.template
             JOIN access m ON m.board_id = b.id AND m.account_id = ?1 LEFT JOIN accounts w ON w.id = n.assignee_id
-            WHERE n.deleted_at IS NULL AND (?2 IS NULL OR b.id = ?2) AND (NOT ?3 OR n.assignee_id = ?1)";
+            WHERE n.deleted_at IS NULL AND (?2 IS NULL OR b.id = ?2) AND (NOT ?3 OR (n.assignee_id = ?1 OR EXISTS (SELECT 1 FROM json_each(n.helpers) WHERE value = ?1)))";
         let total: i64 = ctx.tx.query_row(&format!("SELECT COUNT(*) {base} AND {when}"), params![ctx.who.id, board, a.mine, x, y], |r| r.get(0))?;
         let mut stmt = ctx.tx.prepare(&format!("SELECT n.id, n.title, n.due, n.done_at, n.updated_at, n.icon, b.id, b.title, w.name {base} AND {when} ORDER BY {order} LIMIT {MAX_ROWS}"))?;
         let notes = stmt

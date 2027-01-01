@@ -139,11 +139,11 @@ pub fn get(ctx: &Ctx, a: GetArgs) -> Result<Value> {
         return Ok(json!({"unchanged": true, "version": version}));
     }
     let role: String = ctx.tx.query_row("SELECT role FROM access WHERE board_id = ?1 AND account_id = ?2", params![id, ctx.who.id], |r| r.get(0))?;
-    let mut stmt = ctx.tx.prepare("SELECT id, title, x, y, marks_done FROM columns WHERE board_id = ?1 AND deleted_at IS NULL ORDER BY x, id")?;
+    let mut stmt = ctx.tx.prepare("SELECT id, title, x, y, marks_done, max_notes FROM columns WHERE board_id = ?1 AND deleted_at IS NULL ORDER BY x, id")?;
     let columns: Vec<Value> = stmt
         .query_map([&id], |r| {
             Ok(json!({"id": r.get::<_, String>(0)?, "title": r.get::<_, String>(1)?, "x": r.get::<_, f64>(2)?,
-                      "y": r.get::<_, f64>(3)?, "marks_done": r.get::<_, bool>(4)?}))
+                      "y": r.get::<_, f64>(3)?, "marks_done": r.get::<_, bool>(4)?, "max_notes": r.get::<_, Option<i64>>(5)?}))
         })?
         .collect::<rusqlite::Result<_>>()?;
     let mut stmt = ctx.tx.prepare("SELECT id FROM notes WHERE board_id = ?1 AND deleted_at IS NULL AND archived_at IS NULL ORDER BY pos, id")?;
@@ -420,6 +420,8 @@ pub struct ColumnUpdateArgs {
     pub x: Option<f64>,
     pub y: Option<f64>,
     pub marks_done: Option<bool>,
+    /// So viele Zettel soll die Spalte höchstens haben, 0 hebt das auf. Mehr gehen trotzdem, die Spalte fällt dann auf
+    pub max_notes: Option<i64>,
 }
 
 pub fn column_update(ctx: &Ctx, a: ColumnUpdateArgs) -> Result<Value> {
@@ -435,6 +437,12 @@ pub fn column_update(ctx: &Ctx, a: ColumnUpdateArgs) -> Result<Value> {
     }
     if let Some(on) = a.marks_done {
         set_done_column(ctx, &board, &a.column, on)?;
+    }
+    if let Some(max) = a.max_notes {
+        if !(0..=999).contains(&max) {
+            return Err(CoreError::Invalid("Die Höchstzahl liegt zwischen 1 und 999, 0 hebt sie auf.".into()));
+        }
+        ctx.tx.execute("UPDATE columns SET max_notes = NULLIF(?2, 0) WHERE id = ?1", params![a.column, max])?;
     }
     let title: String = ctx.tx.query_row("SELECT title FROM columns WHERE id = ?1", [&a.column], |r| r.get(0))?;
     ctx.change(&board, None, format!("Spalte „{title}“ geändert"));
@@ -499,6 +507,8 @@ pub fn members(ctx: &Ctx, a: BoardArgs) -> Result<Value> {
 #[serde(rename_all = "lowercase")]
 pub enum RoleArg {
     Read,
+    /// Ansehen, abstimmen und Kommentare schreiben
+    Comment,
     Edit,
     Manage,
 }
@@ -554,6 +564,7 @@ pub fn member_set(ctx: &Ctx, a: MemberArgs) -> Result<Value> {
     let to = share(ctx, a.account.as_deref(), a.group.as_deref())?;
     let role = match a.role {
         RoleArg::Read => "read",
+        RoleArg::Comment => "comment",
         RoleArg::Edit => "edit",
         RoleArg::Manage => "manage",
     };
@@ -576,6 +587,7 @@ pub fn member_set(ctx: &Ctx, a: MemberArgs) -> Result<Value> {
     };
     let word = match a.role {
         RoleArg::Read => "Lesen",
+        RoleArg::Comment => "Kommentieren",
         RoleArg::Edit => "Bearbeiten",
         RoleArg::Manage => "Verwalten",
     };
@@ -642,17 +654,20 @@ pub struct UndoArgs {
 
 pub fn undo(ctx: &Ctx, a: UndoArgs) -> Result<Value> {
     let board = find(ctx, &a.board)?;
-    ctx.need(&board, Role::Edit)?;
-    let found: Option<(i64, Option<i64>, String, String, bool)> = ctx
+    ctx.need(&board, Role::Comment)?;
+    let found: Option<(i64, Option<i64>, String, String, bool, bool)> = ctx
         .tx
         .query_row(
-            "SELECT id, note_id, summary, rows, account_id <> ?3 AND op LIKE 'comment_%' FROM changes WHERE board_id = ?1 AND undoable AND undone_at IS NULL
+            "SELECT id, note_id, summary, rows, account_id <> ?3 AND op LIKE 'comment_%', op LIKE 'comment_%' FROM changes WHERE board_id = ?1 AND undoable AND undone_at IS NULL
              AND CASE WHEN ?2 IS NULL THEN account_id = ?3 ELSE id = ?2 END ORDER BY id DESC LIMIT 1",
             params![board, a.change, ctx.who.id],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)),
         )
         .optional()?;
-    let (id, note, summary, rows, foreign) = found.ok_or_else(|| CoreError::NotFound("Hier gibt es nichts zurückzunehmen.".into()))?;
+    let (id, note, summary, rows, foreign, comment) = found.ok_or_else(|| CoreError::NotFound("Hier gibt es nichts zurückzunehmen.".into()))?;
+    if !comment {
+        ctx.need(&board, Role::Edit)?;
+    }
     // Nobody puts words back into the mouth of somebody else.
     if foreign {
         return Err(CoreError::Forbidden);

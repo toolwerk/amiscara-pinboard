@@ -126,7 +126,7 @@ async fn an_export_comes_back_whole() {
     run("arrow_create", json!({"from": a, "to": b, "label": "zuerst"}));
     run("area_create", json!({"board": "Kino", "title": "Saal", "x": -80, "y": 200, "w": 400, "h": 300}));
     run("board_create", json!({"title": "Technik", "parent": "Kino"}));
-    let rule = Command::Rule(cli::Rule::Add { board: "Kino".into(), when: cli::When::Column, column: Some("In Arbeit".into()), tag: None, assign: Some("Frank".into()), color: Some("blue".into()), add_tags: vec!["Läuft".into()], remove_tags: vec![], due_in: Some(1), to: None, overwrite: false });
+    let rule = Command::Rule(cli::Rule::Add { board: "Kino".into(), when: cli::When::Column, column: Some("In Arbeit".into()), tag: None, days: None, helpers: vec![], assign: Some("Frank".into()), color: Some("blue".into()), add_tags: vec!["Läuft".into()], remove_tags: vec![], due_in: Some(1), to: None, overwrite: false });
     assert!(cli(&s, rule).await.unwrap().ends_with("Ein Zettel kommt in „In Arbeit“: zuständig wird Frank, fällig morgen, Farbe blau, #Läuft dazu"));
     let file = dir.join("Plan (März).txt");
     std::fs::write(&file, "Inhalt").unwrap();

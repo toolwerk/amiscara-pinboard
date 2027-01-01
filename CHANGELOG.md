@@ -4,6 +4,19 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unreleased]
 
+## [0.12.0] - 2027-01-01
+
+### Hinzugefügt
+
+- Höchstzahl pro Spalte: Oben steht „4 von 5“, zu viele fallen auf (#31)
+- Regeln nach Zeit: überfällig, bald fällig oder zu lange in einer Spalte (#35)
+- Recht „Kommentieren“ zwischen Lesen und Bearbeiten (#29)
+- Helfer neben der zuständigen Person, auch in „Meine Zettel“, Filter, Kalender, Regeln, Import und Export (#28)
+
+### Geändert
+
+- Beim Import werden weitere Personen einer Karte zu Helfern, statt im Text zu stehen
+
 ## [0.11.0] - 2027-01-01
 
 ### Hinzugefügt

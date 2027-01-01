@@ -52,6 +52,7 @@ fn day(iso: &str) -> String {
 fn line(i: &Item) -> String {
     match i.kind.as_str() {
         "assigned" => format!("{} hat dir „{}“ gegeben", i.actor, i.title),
+        "helper" => format!("{} hat dich als Helfer bei „{}“ eingetragen", i.actor, i.title),
         "mention" => format!("{} hat dich bei „{}“ erwähnt", i.actor, i.title),
         "comment" => format!("{} hat „{}“ kommentiert", i.actor, i.title),
         _ => format!("„{}“ ist am {} fällig", i.title, i.due.as_deref().map(day).unwrap_or_default()),

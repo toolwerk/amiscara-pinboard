@@ -9,7 +9,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use time::{Date, Duration, Month, Weekday};
 
-use super::{boards, draw, notes, rules};
+use super::{boards, draw, notes, rules, talk};
 use crate::ctx::{Ctx, Role};
 use crate::error::{CoreError, Result};
 use crate::{Channel, Core, util};
@@ -136,6 +136,9 @@ pub struct ChangeArgs {
     pub due: Option<String>,
     /// Id, Name, E-Mail-Adresse oder „ich“. Leer: niemand
     pub assignee: Option<String>,
+    /// Wer zusätzlich mithilft: Ids, Namen oder „ich“
+    pub add_helpers: Vec<String>,
+    pub remove_helpers: Vec<String>,
     pub add_tags: Vec<String>,
     pub remove_tags: Vec<String>,
     /// Erledigte ins Archiv, mit false zurück auf die Tafel
@@ -157,6 +160,9 @@ pub fn change(ctx: &Ctx, a: ChangeArgs) -> Result<Value> {
             tags.extend(a.add_tags.iter().cloned());
             set_tags(ctx, &board, id, &tags)?;
         }
+        if !a.add_helpers.is_empty() || !a.remove_helpers.is_empty() {
+            talk::change_helpers(ctx, &board, id, &a.add_helpers, &a.remove_helpers)?;
+        }
         if let Some(p) = a.places.iter().find(|p| p.note == id) {
             notes::mv(ctx, notes::MoveArgs { note: id, column: None, board: None, before: None, x: Some(p.x), y: Some(p.y) })?;
         }
@@ -177,6 +183,7 @@ pub fn change(ctx: &Ctx, a: ChangeArgs) -> Result<Value> {
     say(a.color.is_some(), "Farbe");
     say(a.due.is_some(), "Fälligkeit");
     say(a.assignee.is_some(), "Zuständig");
+    say(!a.add_helpers.is_empty() || !a.remove_helpers.is_empty(), "Helfer");
     say(!a.add_tags.is_empty() || !a.remove_tags.is_empty(), "Schlagworte");
     say(a.archived == Some(true), "ins Archiv");
     say(a.archived == Some(false), "aus dem Archiv geholt");
@@ -320,7 +327,7 @@ fn copy_board(ctx: &Ctx, from: &str, title: &str, people: Option<&str>, made: &m
     for old in stmt.query_map([from], |r| r.get::<_, String>(0))?.collect::<rusqlite::Result<Vec<_>>>()? {
         let new = util::new_id();
         ctx.tx.execute(
-            "INSERT INTO columns (id, board_id, title, x, y, marks_done, created_at) SELECT ?1, ?2, title, x, y, marks_done, ?4 FROM columns WHERE id = ?3", params![new, id, old, util::now()])?;
+            "INSERT INTO columns (id, board_id, title, x, y, marks_done, max_notes, created_at) SELECT ?1, ?2, title, x, y, marks_done, max_notes, ?4 FROM columns WHERE id = ?3", params![new, id, old, util::now()])?;
         ctx.created("columns", new.clone());
         columns.insert(old, new);
     }
@@ -451,15 +458,15 @@ fn after(rule: &str, due: Date, today: Date) -> Option<Date> {
 /// A note that comes again has just been finished: the next one is laid
 /// out, and the finished one stays as it is.
 pub(super) fn come_again(ctx: &Ctx, note: i64) -> Result<()> {
-    let (rule, due, board, assignee): (Option<String>, Option<String>, String, Option<String>) =
-        ctx.tx.query_row("SELECT repeat, due, board_id, assignee_id FROM notes WHERE id = ?1", [note], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?;
+    let (rule, due, board, assignee, helpers): (Option<String>, Option<String>, String, Option<String>, String) =
+        ctx.tx.query_row("SELECT repeat, due, board_id, assignee_id, helpers FROM notes WHERE id = ?1", [note], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))?;
     let (Some(rule), Some(due)) = (rule, due) else { return Ok(()) };
     let Some(next) = after(&rule, date(&due)?, date(&util::now()[..10])?) else { return Ok(()) };
     let column = open_column(ctx, note, &board)?;
     let id = copy_note(ctx, note, &board, column.as_deref())?;
     let (step, child): (f64, Option<String>) = ctx.tx.query_row("SELECT CASE WHEN column_id IS NULL THEN 28.0 ELSE 0.0 END, child_board_id FROM notes WHERE id = ?1", [note], |r| Ok((r.get(0)?, r.get(1)?)))?;
     ctx.tx.execute(
-        "UPDATE notes SET due = ?2, repeat = ?3, assignee_id = ?4, child_board_id = ?5, x = x + ?6, y = y + ?6 WHERE id = ?1", params![id, iso(next), rule, assignee, child, step])?;
+        "UPDATE notes SET due = ?2, repeat = ?3, assignee_id = ?4, child_board_id = ?5, x = x + ?6, y = y + ?6, helpers = ?7 WHERE id = ?1", params![id, iso(next), rule, assignee, child, step, helpers])?;
     ctx.touch("notes", note)?;
     ctx.tx.execute("UPDATE notes SET repeat = NULL WHERE id = ?1", [note])?;
     // Tasks and events go on in the same list. An issue is one thing only.
@@ -569,6 +576,7 @@ pub(super) fn finished(ctx: &Ctx, note: i64, was: bool) -> Result<()> {
 pub(super) fn extras(ctx: &Ctx, note: i64, view: &mut Value) -> Result<()> {
     let (rule, archived): (Option<String>, bool) = ctx.tx.query_row("SELECT repeat, archived_at IS NOT NULL FROM notes WHERE id = ?1", [note], |r| Ok((r.get(0)?, r.get(1)?)))?;
     view["tags"] = json!(tags_of(ctx, note)?);
+    view["helpers"] = json!(talk::helper_rows(ctx, note)?);
     view["repeat"] = json!(rule.as_deref().map(shown));
     view["archived"] = json!(archived);
     Ok(())

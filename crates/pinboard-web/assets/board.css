@@ -331,3 +331,9 @@ button.pb-twist { cursor: pointer; } button.pb-twist:hover { background: color-m
 .pb-rule-part { display: grid; gap: 8px; } .pb-rule-part h3 { font-weight: 600; }
 .pb-rule-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 4px 16px; }
 .pb-rule-colors { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+/* Helpers and full columns */
+.pb-who .pb-face + .pb-face { margin-left: -6px; } .pb-who .pb-face.is-helper { opacity: .85; width: 20px; height: 20px; font-size: 8px; align-self: center; }
+.pb-count { white-space: nowrap; } .pb-count.is-over { background: var(--color-error); color: var(--color-error-content); font-weight: 600; }
+.pb-side-value { flex: 0 1 auto; max-width: 70%; text-align: right; }
+.pb-rule-grid .pb-tag-editor { justify-content: flex-start; max-width: none; }

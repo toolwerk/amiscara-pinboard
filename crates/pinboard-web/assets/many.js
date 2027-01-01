@@ -19,7 +19,7 @@ const isFiltering = () => filter.open || filter.tags.size + filter.who.size + fi
 /** Within a group one match is enough, between the groups all must match. */
 export const passes = (n) => (!filter.open || !n.done)
   && (!filter.tags.size || n.tags.some((t) => filter.tags.has(t)))
-  && (!filter.who.size || filter.who.has(n.assignee?.id || ''))
+  && (!filter.who.size || (filter.who.has('') && !n.assignee) || [n.assignee, ...n.helpers].some((p) => p && filter.who.has(p.id)))
   && (!filter.colors.size || filter.colors.has(n.color));
 
 const sorted = (all) => [...all].sort((a, b) => a.localeCompare(b, 'de'));
@@ -28,11 +28,11 @@ export const boardTags = (board) => sorted(new Set(board.notes.flatMap((n) => n.
 export function filterButton(board, redraw) {
   const run = (e) => {
     const box = (text, set, key, front) => h('label', { class: 'pb-filter-row' }, h('input', { type: 'checkbox', class: 'checkbox checkbox-sm', checked: set.has(key), onchange: (x) => { if (x.target.checked) set.add(key); else set.delete(key); redraw(); } }), front, h('span', {}, text));
-    const tags = boardTags(board), people = new Map(board.notes.filter((n) => n.assignee).map((n) => [n.assignee.id, n.assignee])), colors = Object.entries(COLORS).filter(([c]) => board.notes.some((n) => n.color === c));
+    const tags = boardTags(board), people = new Map(board.notes.flatMap((n) => [n.assignee, ...n.helpers]).filter((p) => p?.id).map((p) => [p.id, p])), colors = Object.entries(COLORS).filter(([c]) => board.notes.some((n) => n.color === c));
     menu(e.currentTarget, [{ node: h('div', { class: 'pb-filter' },
       h('label', { class: 'pb-filter-row' }, h('input', { type: 'checkbox', class: 'checkbox checkbox-sm', checked: filter.open, onchange: (x) => { filter.open = x.target.checked; redraw(); } }), h('span', {}, 'Nur offene')),
       tags.length ? [h('div', { class: 'pb-menu-title' }, 'Schlagworte'), tags.map((t) => box(t, filter.tags, t))] : null,
-      people.size ? [h('div', { class: 'pb-menu-title' }, 'Zuständig'), [...people.values()].map((p) => box(p.name, filter.who, p.id, face(p, true))), box('Niemand', filter.who, '')] : null,
+      people.size ? [h('div', { class: 'pb-menu-title' }, 'Zuständig oder Helfer'), [...people.values()].map((p) => box(p.name, filter.who, p.id, face(p, true))), box('Niemand', filter.who, '')] : null,
       colors.length > 1 ? [h('div', { class: 'pb-menu-title' }, 'Farbe'), colors.map(([c, t]) => box(t, filter.colors, c, h('i', { class: 'pb-dot', 'data-swatch': c, 'aria-hidden': 'true' })))] : null) }]);
   };
   return h('button', { type: 'button', class: `btn btn-sm${isFiltering() ? ' pb-on' : ''}`, 'aria-haspopup': 'menu', 'data-menu': 'filter', onclick: run }, icon('filter'), 'Filtern');

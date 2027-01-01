@@ -17,6 +17,7 @@ use crate::vault::Vault;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Role {
     Read,
+    Comment,
     Edit,
     Manage,
 }
@@ -25,6 +26,7 @@ impl Role {
     pub fn parse(s: &str) -> Option<Self> {
         match s {
             "read" => Some(Self::Read),
+            "comment" => Some(Self::Comment),
             "edit" => Some(Self::Edit),
             "manage" => Some(Self::Manage),
             _ => None,
@@ -81,7 +83,7 @@ pub struct Event {
 
 /// Counters that must not stop or be part of an undo.
 /// And what the comparison with other services writes.
-const NOT_COMPARED: [&str; 13] = ["done_at", "sent", "comments_since", "comments_seen", "version", "updated_at", "remote_id", "url", "etag", "local", "remote", "state", "error"];
+const NOT_COMPARED: [&str; 14] = ["done_at", "column_since", "sent", "comments_since", "comments_seen", "version", "updated_at", "remote_id", "url", "etag", "local", "remote", "state", "error"];
 
 /// Boards that look different without a line in the history, such as after
 /// something was created in another service.

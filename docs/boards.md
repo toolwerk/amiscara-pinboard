@@ -24,7 +24,10 @@ Unter den Board-Optionen (drei Punkte oben rechts) lässt sich die Anordnung jed
 - Spalten anlegen: in der Werkzeugleiste unten. Umbenennen und löschen: im Menü der Spalte.
 - In der gemischten Anordnung lassen sich Spalten an ihrem Kopf verschieben.
 - Eine Spalte kann die für Erledigtes sein. Abgehakte Zettel wandern dann dorthin, und wieder geöffnete kehren an ihren alten Platz zurück.
+- **Höchstzahl:** Im Menü der Spalte legst du fest, wie viele Zettel sie haben soll. Oben steht dann „4 von 5“, und bei zu vielen wird die Zahl rot. Verschieben geht trotzdem. Mitgezählt wird auch, was ein Filter gerade ausblendet.
 - Wird eine Spalte gelöscht, bleiben ihre Zettel.
+
+![Die Spalte „In Arbeit“ hat mehr Zettel, als sie soll](bilder/hoechstzahl.png)
 
 ## Boards in Boards
 

@@ -9,11 +9,12 @@ use serde_json::{Value, json};
 
 use super::{Nothing, accounts, links, notes};
 use crate::ctx::{Ctx, Role};
+use crate::Channel;
 use crate::error::{CoreError, Result};
 use crate::util;
 
 const MAX_COMMENT: usize = 20_000;
-pub(crate) const KINDS: [&str; 4] = ["assigned", "mention", "comment", "due"];
+pub(crate) const KINDS: [&str; 5] = ["assigned", "helper", "mention", "comment", "due"];
 
 // ---- who looks after a note
 
@@ -34,9 +35,60 @@ pub(super) fn assign(ctx: &Ctx, board: &str, note: i64, who: &str) -> Result<boo
     }
     ctx.tx.execute("UPDATE notes SET assignee_id = ?2 WHERE id = ?1", params![note, new])?;
     if let Some(id) = new {
+        // Nobody helps himself.
+        let rest: Vec<String> = helpers_of(ctx, note)?.into_iter().filter(|h| *h != id).collect();
+        ctx.tx.execute("UPDATE notes SET helpers = ?2 WHERE id = ?1", params![note, serde_json::to_string(&rest)?])?;
         tell(ctx, &id, "assigned", note, None)?;
     }
     Ok(true)
+}
+
+// ---- who helps
+
+pub(super) const MAX_HELPERS: usize = 20;
+
+fn helpers_of(ctx: &Ctx, note: i64) -> Result<Vec<String>> {
+    let text: String = ctx.tx.query_row("SELECT helpers FROM notes WHERE id = ?1", [note], |r| r.get(0))?;
+    Ok(serde_json::from_str(&text).unwrap_or_default())
+}
+
+pub(super) fn helper_rows(ctx: &Ctx, note: i64) -> Result<Vec<Value>> {
+    let mut stmt = ctx.tx.prepare("SELECT a.id, a.name, a.kind FROM notes n, json_each(n.helpers) h JOIN accounts a ON a.id = h.value WHERE n.id = ?1 ORDER BY h.key")?;
+    Ok(stmt
+        .query_map([note], |r| Ok(json!({"id": r.get::<_, String>(0)?, "name": r.get::<_, String>(1)?, "kind": r.get::<_, String>(2)?})))?
+        .collect::<rusqlite::Result<_>>()?)
+}
+
+/// Sets all helpers of a note that is already touched. Who has helped
+/// before stays possible, even without access by now.
+pub(super) fn set_helpers(ctx: &Ctx, board: &str, note: i64, who: &[String]) -> Result<bool> {
+    let old = helpers_of(ctx, note)?;
+    let assignee: Option<String> = ctx.tx.query_row("SELECT assignee_id FROM notes WHERE id = ?1", [note], |r| r.get(0))?;
+    let mut new: Vec<String> = Vec::new();
+    for w in who.iter().map(|w| w.trim()).filter(|w| !w.is_empty()) {
+        let id = if old.iter().any(|o| o == w) { w.to_owned() } else { candidate(ctx, board, w)? };
+        if !new.contains(&id) && assignee.as_ref() != Some(&id) {
+            new.push(id);
+        }
+    }
+    if new.len() > MAX_HELPERS {
+        return Err(CoreError::Invalid(format!("An einem Zettel helfen höchstens {MAX_HELPERS} mit.")));
+    }
+    if new == old {
+        return Ok(false);
+    }
+    ctx.tx.execute("UPDATE notes SET helpers = ?2 WHERE id = ?1", params![note, serde_json::to_string(&new)?])?;
+    for id in new.iter().filter(|id| !old.contains(id)) {
+        tell(ctx, id, "helper", note, None)?;
+    }
+    Ok(true)
+}
+
+pub(super) fn change_helpers(ctx: &Ctx, board: &str, note: i64, add: &[String], remove: &[String]) -> Result<bool> {
+    let gone = remove.iter().map(|w| if w.trim().eq_ignore_ascii_case("ich") { Ok(ctx.who.id.clone()) } else { accounts::find(ctx, w) }).collect::<Result<Vec<_>>>()?;
+    let mut all: Vec<String> = helpers_of(ctx, note)?.into_iter().filter(|h| !gone.contains(h)).collect();
+    all.extend(add.iter().cloned());
+    set_helpers(ctx, board, note, &all)
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -55,14 +107,14 @@ pub fn assigned_list(ctx: &Ctx, a: AssignedArgs) -> Result<Value> {
         None => ctx.who.id.clone(),
     };
     let mut stmt = ctx.tx.prepare(
-        "SELECT n.id, n.title, n.due, n.done, b.id, b.title, c.title, n.icon FROM notes n JOIN boards b ON b.id = n.board_id AND b.deleted_at IS NULL
+        "SELECT n.id, n.title, n.due, n.done, b.id, b.title, c.title, n.icon, n.assignee_id IS NOT ?2, m.role FROM notes n JOIN boards b ON b.id = n.board_id AND b.deleted_at IS NULL
          JOIN access m ON m.board_id = b.id AND m.account_id = ?1 LEFT JOIN columns c ON c.id = n.column_id
-         WHERE n.assignee_id = ?2 AND n.deleted_at IS NULL AND (?3 OR NOT n.done) ORDER BY n.done, n.due IS NULL, n.due, n.id LIMIT 500",
+         WHERE (n.assignee_id = ?2 OR EXISTS (SELECT 1 FROM json_each(n.helpers) WHERE value = ?2)) AND n.deleted_at IS NULL AND (?3 OR NOT n.done) ORDER BY n.done, n.due IS NULL, n.due, n.id LIMIT 500",
     )?;
     let notes: Vec<Value> = stmt
         .query_map(params![ctx.who.id, who, a.done], |r| {
             Ok(json!({"id": r.get::<_, i64>(0)?, "title": r.get::<_, String>(1)?, "due": r.get::<_, Option<String>>(2)?, "done": r.get::<_, bool>(3)?,
-                      "board_id": r.get::<_, String>(4)?, "board": r.get::<_, String>(5)?, "column": r.get::<_, Option<String>>(6)?, "icon": r.get::<_, Option<String>>(7)?}))
+                      "board_id": r.get::<_, String>(4)?, "board": r.get::<_, String>(5)?, "column": r.get::<_, Option<String>>(6)?, "icon": r.get::<_, Option<String>>(7)?, "helping": r.get::<_, bool>(8)?, "role": r.get::<_, String>(9)?}))
         })?
         .collect::<rusqlite::Result<_>>()?;
     Ok(json!({"notes": notes}))
@@ -168,7 +220,7 @@ fn check(body: &str) -> Result<String> {
 }
 
 /// Who is called hears of it, and so does everybody who is part of this:
-/// who looks after the note and who has written here before.
+/// who looks after the note, who helps, and who has written here before.
 pub(crate) fn tell_comment(ctx: &Ctx, board: &str, note: i64, comment: i64, body: &str) -> Result<()> {
     let called = mentioned(ctx, board, body)?;
     for id in &called {
@@ -176,6 +228,7 @@ pub(crate) fn tell_comment(ctx: &Ctx, board: &str, note: i64, comment: i64, body
     }
     let mut stmt = ctx.tx.prepare(
         "SELECT assignee_id FROM notes WHERE id = ?1 AND assignee_id IS NOT NULL
+         UNION SELECT h.value FROM notes n, json_each(n.helpers) h WHERE n.id = ?1
          UNION SELECT account_id FROM comments WHERE note_id = ?1 AND deleted_at IS NULL AND remote_author IS NULL AND id <> ?2")?;
     let part: Vec<String> = stmt.query_map(params![note, comment], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
     for id in part.iter().filter(|id| !called.contains(*id)) {
@@ -194,7 +247,7 @@ pub struct CommentAddArgs {
 }
 
 pub fn comment_add(ctx: &Ctx, a: CommentAddArgs) -> Result<Value> {
-    let board = notes::board_of(ctx, a.note, Role::Edit)?;
+    let board = notes::board_of(ctx, a.note, Role::Comment)?;
     let body = check(&a.body)?;
     ctx.tx.execute("INSERT INTO comments (note_id, account_id, body, created_at) VALUES (?1,?2,?3,?4)", params![a.note, ctx.who.id, body, util::now()])?;
     let id = ctx.tx.last_insert_rowid();
@@ -212,7 +265,7 @@ fn comment(ctx: &Ctx, id: i64) -> Result<(i64, String, bool, String)> {
         .query_row("SELECT note_id, account_id, remote_author IS NULL, body FROM comments WHERE id = ?1 AND deleted_at IS NULL", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
         .optional()?;
     let (note, account, here, body) = row.ok_or_else(missing)?;
-    let board = notes::board_of(ctx, note, Role::Edit).map_err(|e| if e == CoreError::Forbidden { e } else { missing() })?;
+    let board = notes::board_of(ctx, note, Role::Comment).map_err(|e| if e == CoreError::Forbidden { e } else { missing() })?;
     Ok((note, board, here && account == ctx.who.id, body))
 }
 
@@ -264,7 +317,8 @@ pub fn comment_delete(ctx: &Ctx, a: CommentArgs) -> Result<Value> {
 /// Notes down that somebody is to hear of something, unless it is the
 /// caller or somebody who cannot see the board.
 pub(crate) fn tell(ctx: &Ctx, account: &str, kind: &str, note: i64, comment: Option<i64>) -> Result<()> {
-    if account == ctx.who.id {
+    // What the server does at night in the name of somebody is news to him.
+    if account == ctx.who.id && ctx.who.channel != Channel::Auto {
         return Ok(());
     }
     let n = ctx.tx.execute(
@@ -353,7 +407,7 @@ pub struct NotifyArgs {
     pub ntfy_url: Option<String>,
     /// Token für ein geschütztes Thema. Leer: keins
     pub ntfy_token: Option<String>,
-    /// Was per Mail und ntfy kommt: assigned, mention, comment, due
+    /// Was per Mail und ntfy kommt: assigned, helper, mention, comment, due
     pub kinds: Option<Vec<String>>,
     /// Montags ein Rückblick per Mail: mine (eigene Zettel), all (alle Boards) oder leer (nicht)
     pub weekly: Option<String>,
@@ -366,7 +420,7 @@ pub fn notify_set(ctx: &Ctx, a: NotifyArgs) -> Result<Value> {
     if ctx.who.kind != "person" {
         return Err(CoreError::Invalid("Ein Dienst liest seine Benachrichtigungen mit notification_list.".into()));
     }
-    ctx.tx.execute("INSERT OR IGNORE INTO notify_settings (account_id, since) VALUES (?1,?2)", params![ctx.who.id, util::now()])?;
+    ctx.tx.execute("INSERT OR IGNORE INTO notify_settings (account_id, since, kinds) VALUES (?1,?2,?3)", params![ctx.who.id, util::now(), KINDS.join(" ")])?;
     let set = |field: &str, value: &dyn rusqlite::ToSql| ctx.tx.execute(&format!("UPDATE notify_settings SET {field} = ?2, result = NULL WHERE account_id = ?1"), params![ctx.who.id, value]);
     if let Some(on) = a.mail {
         set("mail", &on)?;

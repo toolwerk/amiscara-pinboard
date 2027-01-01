@@ -7,8 +7,9 @@ Die Glocke oben rechts zählt, was neu ist. Ein Klick auf eine Nachricht öffnet
 | Anlass | Wer davon hört |
 |---|---|
 | Ein Zettel wird jemandem gegeben | die neue zuständige Person |
+| Jemand wird als Helfer eingetragen | die Person |
 | `@Name` in Kommentar oder Text | die Person oder alle aus der Gruppe |
-| Neuer Kommentar | die zuständige Person und alle, die dort schon kommentiert haben |
+| Neuer Kommentar | die zuständige Person, die Helfer und alle, die dort schon kommentiert haben |
 | Ein Zettel ist fällig | die zuständige Person, sonst wer das Board angelegt hat. Ab 7 Uhr, einmal je Datum |
 
 Was du selbst tust, meldet dir niemand. Verlierst du den Zugriff auf ein Board, verschwinden auch die Nachrichten dazu. Nach 90 Tagen werden Nachrichten gelöscht.

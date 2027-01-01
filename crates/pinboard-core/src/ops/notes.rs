@@ -242,6 +242,8 @@ pub struct CreateArgs {
     pub icon: Option<String>,
     /// Wer zuständig ist: Id, Name, E-Mail-Adresse oder „ich“
     pub assignee: Option<String>,
+    /// Wer mithilft: Ids, Namen, E-Mail-Adressen oder „ich“
+    pub helpers: Option<Vec<String>>,
     /// Schlagworte
     pub tags: Option<Vec<String>>,
     /// Kommt nach dem Erledigen wieder: day, weekday, week, month oder year, auch „2 week“. Braucht due
@@ -265,6 +267,9 @@ pub fn create(ctx: &Ctx, a: CreateArgs) -> Result<Value> {
     }
     if let Some(who) = &a.assignee {
         talk::assign(ctx, &board, id, who)?;
+    }
+    if let Some(who) = &a.helpers {
+        talk::set_helpers(ctx, &board, id, who)?;
     }
     if let Some(tags) = &a.tags {
         many::set_tags(ctx, &board, id, tags)?;
@@ -302,6 +307,8 @@ pub struct UpdateArgs {
     pub cover: Option<String>,
     /// Wer zuständig ist: Id, Name, E-Mail-Adresse oder „ich“. Leer: niemand
     pub assignee: Option<String>,
+    /// Alle, die mithelfen, ersetzt die bisherigen: Ids, Namen, E-Mail-Adressen oder „ich“
+    pub helpers: Option<Vec<String>>,
     /// Alle Schlagworte, ersetzt die bisherigen
     pub tags: Option<Vec<String>>,
     /// Kommt nach dem Erledigen wieder: day, weekday, week, month oder year, auch „2 week“. Leer: nicht
@@ -365,6 +372,10 @@ pub fn update(ctx: &Ctx, a: UpdateArgs) -> Result<Value> {
     if let Some(who) = &a.assignee
         && talk::assign(ctx, &board, a.note, who)? {
             parts.push("Zuständig");
+        }
+    if let Some(who) = &a.helpers
+        && talk::set_helpers(ctx, &board, a.note, who)? {
+            parts.push("Helfer");
         }
     if !parts.is_empty() {
         ctx.tx.execute("UPDATE notes SET updated_at = ?2 WHERE id = ?1", params![a.note, util::now()])?;

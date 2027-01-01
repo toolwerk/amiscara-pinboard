@@ -4,7 +4,7 @@ Kanban-Board und Notizzettel auf einer großen Tafel. Zettel hängen frei oder s
 
 ![Board mit drei Spalten, freien Zetteln und einem Unterboard](docs/bilder/board-hell.png)
 
-**Stand:** Version 0.11.0. Alles im Einzelnen erklärt das [Handbuch](docs/README.md), was noch kommt, steht im [Umsetzungsplan](docs/umsetzungsplan.md).
+**Stand:** Version 0.12.0. Alles im Einzelnen erklärt das [Handbuch](docs/README.md), was noch kommt, steht im [Umsetzungsplan](docs/umsetzungsplan.md).
 
 ## Was es kann
 
@@ -18,7 +18,7 @@ Kanban-Board und Notizzettel auf einer großen Tafel. Zettel hängen frei oder s
 - [Schlagworte, Filter, Mehrfachauswahl und Archiv](docs/viele-zettel.md) für volle Tafeln
 - [Vorlagen und Zettel, die wiederkommen](docs/vorlagen-und-wiederholung.md)
 - [Kalender](docs/kalender.md) über alle Boards und [Wochenrückblick](docs/rueckblick.md), auch montags per Mail
-- [Regeln pro Board](docs/regeln.md): „Kommt ein Zettel in ‚In Arbeit‘, wird zuständig, wer ihn bewegt“
+- [Regeln pro Board](docs/regeln.md): „Kommt ein Zettel in ‚In Arbeit‘, wird zuständig, wer ihn bewegt“, auch nach Zeit: „Drei Tage überfällig, dann rosa“
 - [Abstimmen mit Punkten](docs/abstimmen.md) und die Zettel nach dem Ergebnis ordnen
 - [Präsentieren](docs/praesentieren.md): die Tafel am Beamer, Bereich für Bereich
 - [Import](docs/import.md) aus Trello, Nextcloud Deck und anderen Pinboards
@@ -29,9 +29,9 @@ Kanban-Board und Notizzettel auf einer großen Tafel. Zettel hängen frei oder s
 **Im Team**
 
 - [Mehrere Personen gleichzeitig](docs/zusammenarbeit.md) auf einer Tafel, mit Mauszeigern und Schutz vor gegenseitigem Überschreiben
-- Boards mit Personen und Gruppen teilen: Lesen, Bearbeiten, Verwalten
+- Boards mit Personen und Gruppen teilen: Lesen, Kommentieren, Bearbeiten, Verwalten
 - [Lese-Link](docs/lese-link.md): ein Board Leuten ohne Konto zeigen
-- [Zuständige Person, „Meine Zettel“ und Kommentare](docs/zustaendige-und-kommentare.md) mit `@Name`
+- [Zuständige Person, Helfer, „Meine Zettel“ und Kommentare](docs/zustaendige-und-kommentare.md) mit `@Name`
 - [Benachrichtigungen](docs/benachrichtigungen.md) mit Glocke, im Browser, per Mail oder mit ntfy aufs Handy
 
 **Verbunden**
@@ -60,7 +60,7 @@ Kanban-Board und Notizzettel auf einer großen Tafel. Zettel hängen frei oder s
 | **Abstimmen** | **Präsentieren** |
 | ![Board mit laufender Abstimmung, auf einigen Zetteln kleben Punkte](docs/bilder/abstimmen.png) | ![Ein Bereich füllt den Bildschirm](docs/bilder/praesentieren.png) |
 | **Regeln pro Board** | **Import** |
-| ![Drei Regeln eines Boards](docs/bilder/regeln.png) | ![Dialog zum Importieren aus Pinboard, Trello und Nextcloud Deck](docs/bilder/import.png) |
+| ![Vier Regeln eines Boards](docs/bilder/regeln.png) | ![Dialog zum Importieren aus Pinboard, Trello und Nextcloud Deck](docs/bilder/import.png) |
 | **Lese-Link für Gäste** | **Anmelden mit Passkey** |
 | ![Das Board, wie ein Gast es sieht](docs/bilder/gast.png) | ![Anmeldeseite mit dem Knopf für Passkeys](docs/bilder/anmelden.png) |
 | **Dunkel** | **Nur frei** |

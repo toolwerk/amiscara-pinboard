@@ -204,13 +204,24 @@ def main():
 
         # ---- Regeln
         ablauf = board("Reparaturen")
-        for r in ({"when": "column", "column": "In Arbeit", "then": {"assign": "actor", "color": "blue"}}, {"when": "tag", "tag": "Eilig", "then": {"color": "pink", "due_in": 1, "overwrite": True}}, {"when": "created", "then": {"add_tags": ["Neu"]}}):
+        for r in ({"when": "column", "column": "In Arbeit", "then": {"assign": "actor", "color": "blue"}}, {"when": "tag", "tag": "Eilig", "then": {"color": "pink", "due_in": 1, "overwrite": True}}, {"when": "overdue", "days": 3, "then": {"color": "pink", "add_helpers": ["ich"]}}, {"when": "created", "then": {"add_tags": ["Neu"]}}):
             last = api(c, "rule_create", board=ablauf, rule=r)["id"]
         api(c, "rule_update", id=last, enabled=False)
         note(ablauf, "Dachrinne tropft", column="Offen", tags=["Eilig"]); api(c, "note_move", note=note(ablauf, "Schloss klemmt", column="Offen"), column="In Arbeit")
         at(f"/board/{ablauf}", ".pb-note"); g.get_by_label("Board-Optionen").click(); g.get_by_role("menuitem", name="Regeln").click(); g.wait_for_selector(".pb-rule"); shot("regeln")
         g.get_by_label("Regel ändern").first.click(); g.wait_for_selector("#rule-when"); shot("regel-anlegen"); close()
         api(c, "board_delete", board=ablauf)
+
+        # ---- Helfer und Höchstzahl
+        team = board("Aufbau")
+        for who in ("Berta Beispiel", "Carl Muster"): api(c, "member_set", board=team, account=who, role="edit")
+        cols = api(c, "board_get", board=team)["columns"]; api(c, "column_update", column=cols[1]["id"], max_notes=2)
+        zelt = note(team, "Zelt aufbauen", column="In Arbeit", assignee="ich", helpers=["Berta Beispiel", "Carl Muster"], due=day(3))
+        for t, k in (("Kabel verlegen", {"assignee": "Carl Muster", "color": "blue"}), ("Bänke holen", {"helpers": ["Berta Beispiel"], "color": "green"})): note(team, t, column="In Arbeit", **k)
+        note(team, "Getränke kühlen", column="Offen", color="pink")
+        at(f"/board/{team}", ".pb-count.is-over"); shot("hoechstzahl")
+        at(f"/board/{team}?zettel={zelt}", ".pb-note-side"); shot("helfer"); close()
+        api(c, "board_delete", board=team)
 
         # ---- Abstimmen und Importieren
         probe = board("Was wir anschaffen")

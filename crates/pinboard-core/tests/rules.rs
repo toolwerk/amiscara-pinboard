@@ -160,3 +160,40 @@ fn a_copy_has_its_own_rules() {
     assert_eq!(w.see(n)["color"], "blue");
     assert_eq!(w.run("board_get", json!({"board": "K"}))["rules"], 1);
 }
+
+#[test]
+fn rules_that_wait() {
+    let w = world();
+    let day = |n: i64| {
+        let t = pinboard_core::util::iso(pinboard_core::util::unix_now() + n * 24 * 3600);
+        t[..10].to_owned()
+    };
+    w.rule(json!({"when": "overdue", "days": 3, "then": {"color": "pink", "add_helpers": ["Berta"]}}));
+    w.rule(json!({"when": "soon", "days": 1, "then": {"add_tags": ["Bald"]}}));
+    let rest = w.rule(json!({"when": "resting", "column": "In Arbeit", "days": 1, "then": {"color": "white"}}));
+    for bad in [json!({"when": "overdue", "then": {"color": "pink"}}), json!({"when": "overdue", "days": 0, "then": {"color": "pink"}}), json!({"when": "soon", "days": 1, "then": {"assign": "actor"}}), json!({"when": "resting", "days": 1, "then": {"color": "pink"}})] {
+        w.fails("rule_create", json!({"board": "P", "rule": bad}));
+    }
+    let (old, fresh, soon, work) = (w.note(json!({"due": day(-3)})), w.note(json!({"due": day(-2)})), w.note(json!({"due": day(1)})), w.note(json!({"column": "In Arbeit"})));
+    let done = w.note(json!({"due": day(-9)}));
+    w.run("note_done", json!({"note": done}));
+    w.core.rules_timed(&day(0)).unwrap();
+    assert_eq!((&w.see(old)["color"], &w.see(old)["helpers"][0]["name"]), (&json!("pink"), &json!("Berta")));
+    assert_eq!((&w.see(fresh)["color"], &w.see(done)["color"], &w.see(work)["color"]), (&json!("yellow"), &json!("yellow"), &json!("yellow")));
+    assert_eq!(w.see(soon)["tags"], json!(["Bald"]));
+    assert_eq!(w.last(), "2 Zettel: Helfer, Farbe, Schlagworte. Regel: Ein Zettel ist seit 3 Tagen überfällig; Ein Zettel ist in einem Tag fällig");
+    let heard = w.by(&w.berta, "notification_list", json!({}))["notifications"].clone();
+    assert_eq!((&heard[0]["kind"], &heard[0]["actor"]), (&json!("helper"), &json!("Eine Regel")));
+    // Once for each date: what somebody changes back stays so.
+    w.run("note_update", json!({"note": old, "color": "green"}));
+    w.core.rules_timed(&day(0)).unwrap();
+    assert_eq!(w.see(old)["color"], "green");
+    w.run("note_update", json!({"note": old, "due": day(-4)}));
+    w.core.rules_timed(&day(0)).unwrap();
+    assert_eq!(w.see(old)["color"], "pink");
+    // A day later for the second; stopped rules rest.
+    w.run("rule_update", json!({"id": rest, "enabled": false}));
+    w.core.rules_timed(&day(1)).unwrap();
+    assert_eq!(w.see(fresh)["color"], "pink");
+    assert!(w.run("rule_list", json!({"board": "P"}))["rules"][2]["when_text"] == "Ein Zettel liegt seit einem Tag in „In Arbeit“");
+}

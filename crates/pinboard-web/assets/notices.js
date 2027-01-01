@@ -6,7 +6,7 @@ import { connected, onNotice } from './live.js';
 const bell = document.getElementById('bell');
 let unread = 0, newest = null;
 
-const KINDS = { assigned: ['user', (n) => `${n.actor} hat dir „${n.title}“ gegeben`], mention: ['at-sign', (n) => `${n.actor} hat dich bei „${n.title}“ erwähnt`],
+const KINDS = { assigned: ['user', (n) => `${n.actor} hat dir „${n.title}“ gegeben`], helper: ['users', (n) => `${n.actor} hat dich als Helfer bei „${n.title}“ eingetragen`], mention: ['at-sign', (n) => `${n.actor} hat dich bei „${n.title}“ erwähnt`],
   comment: ['messages-square', (n) => `${n.actor} hat „${n.title}“ kommentiert`], due: ['calendar-clock', (n) => `„${n.title}“ ist fällig: ${dateText(n.due)}`] };
 const say = (n) => KINDS[n.kind][1](n);
 const short = (text) => { const words = text.replace(/[*`]/g, '').replace(/\s+/g, ' ').trim(); return words.length > 140 ? `${words.slice(0, 140)} (mehr)` : words; };
@@ -72,7 +72,7 @@ export async function noticesPage(show, card, row) {
   const check = (label, checked, change, disabled = false) => h('input', { type: 'checkbox', class: 'checkbox', 'aria-label': label, checked, disabled, onchange: (e) => change(e.target.checked) });
   const url = h('input', { class: 'input w-full', id: 'ntfy', type: 'url', value: now.ntfy_url, placeholder: 'https://ntfy.sh/mein-thema', autocomplete: 'off', spellcheck: 'false' });
   const token = h('input', { class: 'input w-full', id: 'ntfy-token', type: 'password', autocomplete: 'new-password', placeholder: now.ntfy_has_token ? 'Gespeichert, leer lassen behält es' : '' });
-  const kinds = [['assigned', 'Jemand gibt mir einen Zettel'], ['mention', 'Jemand erwähnt mich mit @'], ['comment', 'Neuer Kommentar', 'Zu Zetteln, für die ich zuständig bin oder die ich kommentiert habe'], ['due', 'Etwas ist fällig', 'Morgens am Tag selbst']];
+  const kinds = [['assigned', 'Jemand gibt mir einen Zettel'], ['helper', 'Jemand trägt mich als Helfer ein'], ['mention', 'Jemand erwähnt mich mit @'], ['comment', 'Neuer Kommentar', 'Zu Zetteln, für die ich zuständig bin, bei denen ich mithelfe oder die ich kommentiert habe'], ['due', 'Etwas ist fällig', 'Morgens am Tag selbst']];
   const on = now.mail || now.ntfy_url;
   show(h('div', { class: 'pb-cards' },
     card('In diesem Browser', null, row('Meldungen des Systems', !can ? 'Dieser Browser kann das hier nicht. Die Adresse muss mit https:// beginnen.' : Notification.permission === 'denied' ? 'Der Browser lässt sie nicht zu. Neben der Adresse kannst du sie erlauben.' : 'Wenn das Pinboard offen ist, du aber gerade woanders bist. Die Glocke zeigt immer alles.',

@@ -1,7 +1,7 @@
 // The search field also does things: „neu Lampe tauschen in Dorfkino morgen“,
 // „48 erledigt“, „Kalender“. Here is what it understands; nothing runs
 // before it is chosen from the list.
-import { api, toast, dateText, today } from './ui.js';
+import { api, toast, dateText, today, mayEdit } from './ui.js';
 import { app, go, home, newBoard, importBoards } from './app.js';
 import { current, boardCommands, reload } from './board.js';
 import { plus, refreshPlan } from './plan.js';
@@ -77,7 +77,7 @@ async function act(op, args, text, board) {
 const details = (x) => [x.day ? `fällig ${dateText(x.day)}` : null, x.who ? (x.who === 'ich' ? 'für mich' : `für ${x.who}`) : null, ...x.tags.map((t) => `#${t}`)].filter(Boolean);
 
 async function make(text) {
-  const boards = app.boards.filter((b) => b.role !== 'read' && !b.template), x = understand(text, { boards, people: await names() });
+  const boards = app.boards.filter((b) => mayEdit(b) && !b.template), x = understand(text, { boards, people: await names() });
   const board = x.board || boards.find((b) => b.id === current()?.id) || boards.find((b) => b.id === home()?.id) || boards[0];
   if (!x.rest || !board) return [];
   return [{ icon: 'plus', text: `„${x.rest}“ anlegen`, sub: [`auf „${board.title}“`, ...details(x)].join(', '), run: async () => {
@@ -92,7 +92,7 @@ async function withNote(id, text) {
   if (!note) return [];
   const where = app.boards.find((b) => b.id === note.board_id), sub = `Zettel ${id} auf „${where?.title ?? ''}“`, name = `„${note.title}“`;
   const open = { icon: 'arrow-up-right', text: `${name} öffnen`, sub, run: () => go(`/board/${note.board_id}?zettel=${id}`) };
-  if (!where || where.role === 'read') return [open];
+  if (!mayEdit(where)) return [open];
   const change = (args, say) => act('notes_change', { notes: [id], ...args }, `${name}: ${say}`, note.board_id);
   const done = note.done ? { icon: 'rotate-ccw', text: `${name} wieder öffnen`, sub, run: () => change({ done: false }, 'wieder offen') } : { icon: 'check', text: `${name} auf erledigt setzen`, sub, run: () => change({ done: true }, 'erledigt') };
   const t = text.trim();
@@ -104,7 +104,7 @@ async function withNote(id, text) {
   if (to) {
     const board = current()?.id === note.board_id ? current() : await api('board_get', { board: note.board_id }), word = low(to[1]);
     const columns = board.arrangement === 'free' ? [] : board.columns.filter((c) => low(c.title).startsWith(word));
-    const others = app.boards.filter((b) => b.role !== 'read' && b.id !== note.board_id && low(b.title).startsWith(word));
+    const others = app.boards.filter((b) => mayEdit(b) && b.id !== note.board_id && low(b.title).startsWith(word));
     return [...columns.map((c) => ({ icon: 'arrow-right', text: `${name} nach „${c.title}“`, sub, run: () => change({ column: c.id }, `in „${c.title}“`) })),
       ...others.map((b) => ({ icon: 'folder', text: `${name} auf das Board „${b.title}“`, sub, run: () => act('note_move', { note: id, board: b.id }, `${name} liegt jetzt auf „${b.title}“`, note.board_id) }))].slice(0, 6);
   }

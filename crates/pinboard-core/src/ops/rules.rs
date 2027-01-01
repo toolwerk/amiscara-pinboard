@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use time::Duration;
 
 use super::{accounts, boards, many, notes, talk};
-use crate::Channel;
+use crate::{Channel, Core};
 use crate::ctx::{Ctx, Role};
 use crate::error::{CoreError, Result};
 use crate::util;
@@ -20,7 +20,9 @@ use crate::util;
 const MAX_RULES: i64 = 30;
 /// These put notes where they have been or bring them in from elsewhere.
 /// Nothing has happened to them that a rule would answer.
-const SILENT: [&str; 5] = ["undo", "board_import", "board_copy", "board_restore", "board_delete"];
+const SILENT: [&str; 6] = [TIMED, "undo", "board_import", "board_copy", "board_restore", "board_delete"];
+/// The operation of rules that look at the time.
+const TIMED: &str = "rule_timed";
 /// Whoever makes the change, and nobody.
 const ACTOR: &str = "actor";
 const NOBODY: &str = "none";
@@ -36,6 +38,12 @@ pub enum When {
     Done,
     /// Ein Zettel bekommt das Schlagwort tag
     Tag,
+    /// Ein offener Zettel ist seit days Tagen überfällig
+    Overdue,
+    /// Ein offener Zettel ist in days Tagen fällig, 0 am Tag selbst
+    Soon,
+    /// Ein offener Zettel liegt seit days Tagen in der Spalte column
+    Resting,
 }
 
 impl When {
@@ -45,7 +53,15 @@ impl When {
             Self::Column => "column",
             Self::Done => "done",
             Self::Tag => "tag",
+            Self::Overdue => "overdue",
+            Self::Soon => "soon",
+            Self::Resting => "resting",
         }
+    }
+
+    /// Whether the time sets it off and not a change.
+    fn waits(self) -> bool {
+        matches!(self, Self::Overdue | Self::Soon | Self::Resting)
     }
 }
 
@@ -54,10 +70,12 @@ impl When {
 pub struct Rule {
     /// Wann sie gilt
     pub when: When,
-    /// Bei column: Id oder Titel der Spalte
+    /// Bei column und resting: Id oder Titel der Spalte
     pub column: Option<String>,
     /// Bei tag: das Schlagwort
     pub tag: Option<String>,
+    /// Bei overdue, soon und resting: Zahl der Tage
+    pub days: Option<i64>,
     #[serde(default)]
     pub then: Then,
 }
@@ -69,6 +87,9 @@ pub struct Then {
     /// Wer zuständig wird: Id, Name oder E-Mail-Adresse, „actor“ für die Person, die die Änderung macht, „none“ für niemanden
     #[serde(skip_serializing_if = "Option::is_none")]
     pub assign: Option<String>,
+    /// Wer zusätzlich mithilft: Ids, Namen oder „actor“
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub add_helpers: Vec<String>,
     /// yellow, pink, green, blue oder white
     #[serde(skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
@@ -101,11 +122,28 @@ fn column(ctx: &Ctx, board: &str, name: &str) -> Result<String> {
 fn clean(ctx: &Ctx, board: &str, r: Rule) -> Result<Rule> {
     let need = |v: Option<String>, text: &str| v.map(|t| t.trim().to_owned()).filter(|t| !t.is_empty()).ok_or_else(|| CoreError::Invalid(text.into()));
     let (at, tag) = match r.when {
-        When::Column => (Some(column(ctx, board, &need(r.column, "Nenne die Spalte.")?)?), None),
+        When::Column | When::Resting => (Some(column(ctx, board, &need(r.column, "Nenne die Spalte.")?)?), None),
         When::Tag => (None, many::clean(ctx, board, &[need(r.tag, "Nenne das Schlagwort.")?])?.pop()),
         _ => (None, None),
     };
+    let days = if r.when.waits() {
+        let least = i64::from(r.when != When::Soon);
+        Some(r.days.filter(|d| (least..=365).contains(d)).ok_or_else(|| CoreError::Invalid(format!("Nenne die Zahl der Tage, {least} bis 365.")))?)
+    } else {
+        None
+    };
     let mut then = r.then;
+    if r.when.waits() && (then.assign.as_deref() == Some(ACTOR) || then.add_helpers.iter().any(|h| h == ACTOR)) {
+        return Err(CoreError::Invalid("Diese Regel löst die Zeit aus und keine Person. Nenne jemanden.".into()));
+    }
+    let mut helpers = Vec::new();
+    for h in then.add_helpers.iter().map(|h| h.trim()).filter(|h| !h.is_empty()) {
+        let id = if h == ACTOR { h.to_owned() } else { talk::candidate(ctx, board, h)? };
+        if !helpers.contains(&id) {
+            helpers.push(id);
+        }
+    }
+    then.add_helpers = helpers;
     if let Some(who) = then.assign.as_deref().map(str::trim).filter(|w| ![ACTOR, NOBODY].contains(w)) {
         if who.is_empty() {
             return Err(CoreError::Invalid("Nenne, wer zuständig wird.".into()));
@@ -133,7 +171,7 @@ fn clean(ctx: &Ctx, board: &str, r: Rule) -> Result<Rule> {
     if then.is_empty() {
         return Err(CoreError::Invalid("Nenne, was dann geschehen soll.".into()));
     }
-    Ok(Rule { when: r.when, column: at, tag, then })
+    Ok(Rule { when: r.when, column: at, tag, days, then })
 }
 
 struct Row {
@@ -143,12 +181,12 @@ struct Row {
 }
 
 fn rows(ctx: &Ctx, board: &str) -> Result<Vec<Row>> {
-    let mut stmt = ctx.tx.prepare("SELECT id, event, column_id, tag, actions, enabled FROM rules WHERE board_id = ?1 AND deleted_at IS NULL ORDER BY created_at, id")?;
+    let mut stmt = ctx.tx.prepare("SELECT id, event, column_id, tag, actions, enabled, days FROM rules WHERE board_id = ?1 AND deleted_at IS NULL ORDER BY created_at, id")?;
     let found = stmt.query_map([board], |r| {
         let (event, actions): (String, String) = (r.get(1)?, r.get(4)?);
         let (when, then) = (serde_json::from_value(json!(event)).ok(), serde_json::from_str(&actions).ok());
-        let (id, column, tag, enabled) = (r.get(0)?, r.get(2)?, r.get(3)?, r.get(5)?);
-        Ok(when.zip(then).map(|(when, then)| Row { id, rule: Rule { when, column, tag, then }, enabled }))
+        let (id, column, tag, enabled, days) = (r.get(0)?, r.get(2)?, r.get(3)?, r.get(5)?, r.get(6)?);
+        Ok(when.zip(then).map(|(when, then)| Row { id, rule: Rule { when, column, tag, days, then }, enabled }))
     })?;
     Ok(found.collect::<rusqlite::Result<Vec<_>>>()?.into_iter().flatten().collect())
 }
@@ -190,15 +228,22 @@ fn shown(ctx: &Ctx, board: &str, row: &Row) -> Result<Value> {
         }
         Ok((name.as_ref().map_or("gelöschte Spalte".into(), |n| format!("„{n}“")), json!({"id": id, "title": name})))
     };
+    let after = match r.days {
+        Some(1) => "einem Tag".into(),
+        n => format!("{} Tagen", n.unwrap_or_default()),
+    };
     let (mut at, mut to) = (Value::Null, Value::Null);
     let when = match r.when {
         When::Created => "Ein Zettel ist neu auf dem Board".into(),
         When::Done => "Ein Zettel wird erledigt".into(),
         When::Tag => format!("Ein Zettel bekommt #{}", r.tag.as_deref().unwrap_or_default()),
-        When::Column => {
+        When::Overdue => format!("Ein Zettel ist seit {after} überfällig"),
+        When::Soon if r.days == Some(0) => "Ein Zettel ist heute fällig".into(),
+        When::Soon => format!("Ein Zettel ist in {after} fällig"),
+        When::Column | When::Resting => {
             let (text, v) = place(r.column.as_deref().unwrap_or_default())?;
             at = v;
-            format!("Ein Zettel kommt in {text}")
+            if r.when == When::Column { format!("Ein Zettel kommt in {text}") } else { format!("Ein Zettel liegt seit {after} in {text}") }
         }
     };
     let mut then = Vec::new();
@@ -221,6 +266,19 @@ fn shown(ctx: &Ctx, board: &str, row: &Row) -> Result<Value> {
         }
         None => {}
     }
+    let mut helping = Vec::new();
+    for h in &r.then.add_helpers {
+        if h == ACTOR {
+            then.push("es hilft mit, wer es tut".into());
+            continue;
+        }
+        let (name, sees) = person(ctx, board, h)?;
+        then.push(format!("{name} hilft mit"));
+        if !sees {
+            wrong.push(format!("{name} hat keinen Zugriff mehr."));
+        }
+        helping.push(json!({"id": h, "name": name}));
+    }
     match r.then.due_in {
         Some(0) => then.push("fällig heute".into()),
         Some(1) => then.push("fällig morgen".into()),
@@ -232,7 +290,7 @@ fn shown(ctx: &Ctx, board: &str, row: &Row) -> Result<Value> {
     }
     then.extend(r.then.add_tags.iter().map(|t| format!("#{t} dazu")));
     then.extend(r.then.remove_tags.iter().map(|t| format!("#{t} weg")));
-    Ok(json!({"id": row.id, "enabled": row.enabled, "when": r.when, "column": at, "tag": r.tag, "then": r.then, "then_column": to, "account": who,
+    Ok(json!({"id": row.id, "enabled": row.enabled, "when": r.when, "column": at, "tag": r.tag, "days": r.days, "then": r.then, "then_column": to, "account": who, "helpers": helping,
         "when_text": when, "then_text": then.join(", "), "problem": if wrong.is_empty() { Value::Null } else { json!(wrong.join(" ")) }}))
 }
 
@@ -259,8 +317,8 @@ pub struct CreateArgs {
 fn insert(ctx: &Ctx, board: &str, r: &Rule, enabled: bool) -> Result<String> {
     let id = util::new_id();
     ctx.tx.execute(
-        "INSERT INTO rules (id, board_id, event, column_id, tag, actions, enabled, created_by, created_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)",
-        params![id, board, r.when.as_str(), r.column, r.tag, serde_json::to_string(&r.then)?, enabled, ctx.who.id, util::now()])?;
+        "INSERT INTO rules (id, board_id, event, column_id, tag, actions, enabled, created_by, created_at, days) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)",
+        params![id, board, r.when.as_str(), r.column, r.tag, serde_json::to_string(&r.then)?, enabled, ctx.who.id, util::now(), r.days])?;
     ctx.created("rules", id.clone());
     Ok(id)
 }
@@ -315,7 +373,7 @@ pub fn update(ctx: &Ctx, a: UpdateArgs) -> Result<Value> {
     }
     if let Some(r) = a.rule {
         let r = clean(ctx, &board, r)?;
-        ctx.tx.execute("UPDATE rules SET event = ?2, column_id = ?3, tag = ?4, actions = ?5 WHERE id = ?1", params![a.id, r.when.as_str(), r.column, r.tag, serde_json::to_string(&r.then)?])?;
+        ctx.tx.execute("UPDATE rules SET event = ?2, column_id = ?3, tag = ?4, actions = ?5, days = ?6 WHERE id = ?1", params![a.id, r.when.as_str(), r.column, r.tag, serde_json::to_string(&r.then)?, r.days])?;
         row.rule = r;
         word = "geändert";
     }
@@ -372,6 +430,7 @@ pub(crate) fn follow(ctx: &Ctx, op: &str, touched: &[(i64, Option<Value>)]) -> R
                 When::Created => was.is_none(),
                 When::Column => at.is_some() && at == r.rule.column && was.is_none_or(|b| b["column_id"].as_str() != at.as_deref()),
                 When::Done => done && before.as_ref().is_some_and(|b| b["done"] == 0),
+                When::Overdue | When::Soon | When::Resting => false,
                 When::Tag => r.rule.tag.as_ref().is_some_and(|t| tags.contains(&t.to_lowercase()) && !old_tags.contains(&t.to_lowercase())),
             })
             .collect();
@@ -417,6 +476,18 @@ fn apply(ctx: &Ctx, board: &str, note: i64, then: &Then) -> Result<Vec<&'static 
         && talk::assign(ctx, board, note, &who)? {
             said.push("Zuständig");
         }
+    let machine = matches!(ctx.who.channel, Channel::Nextcloud | Channel::Github | Channel::Auto);
+    let mut helpers = Vec::new();
+    for h in &then.add_helpers {
+        if h == ACTOR && !machine {
+            helpers.push(ctx.who.id.clone());
+        } else if h != ACTOR && person(ctx, board, h)?.1 {
+            helpers.push(h.clone());
+        }
+    }
+    if !helpers.is_empty() && talk::helper_rows(ctx, note)?.len() + helpers.len() <= talk::MAX_HELPERS && talk::change_helpers(ctx, board, note, &helpers, &[])? {
+        said.push("Helfer");
+    }
     if let Some(days) = then.due_in.filter(|_| then.overwrite || due.is_none()) {
         let day = many::iso(many::date(&util::now()[..10])? + Duration::days(days));
         if due.as_deref() != Some(day.as_str()) {
@@ -446,6 +517,80 @@ fn apply(ctx: &Ctx, board: &str, note: i64, then: &Then) -> Result<Vec<&'static 
     Ok(said)
 }
 
+// ---- rules that look at the time
+
+/// The open notes a rule is for now, each with what it is for: for the same
+/// date or the same stay in a column it runs only once.
+fn ripe(ctx: &Ctx, board: &str, r: &Rule, today: &str) -> Result<Vec<(i64, String)>> {
+    let days = r.days.unwrap_or_default();
+    let day = |plus: i64| -> Result<String> { Ok(many::iso(many::date(today)? + Duration::days(plus))) };
+    let base = "FROM notes WHERE board_id = ?1 AND deleted_at IS NULL AND archived_at IS NULL AND NOT done";
+    let (sql, a, b) = match r.when {
+        When::Overdue => (format!("SELECT id, due {base} AND due <= ?2 AND ?3 = ?3"), day(-days)?, String::new()),
+        When::Soon => (format!("SELECT id, due {base} AND due <= ?2 AND due >= ?3"), day(days)?, day(0)?),
+        When::Resting => (format!("SELECT id, column_since {base} AND column_id = ?2 AND column_since <= ?3"), r.column.clone().unwrap_or_default(), util::ago(days * 24 * 3600)),
+        _ => return Ok(Vec::new()),
+    };
+    let mut stmt = ctx.tx.prepare(&sql)?;
+    Ok(stmt.query_map([board, &a, &b], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?)
+}
+
+fn run_timed(ctx: &Ctx, board: &str, today: &str) -> Result<()> {
+    *ctx.guest.borrow_mut() = Some("Eine Regel".into());
+    let (mut said, mut changed, mut why) = (Vec::new(), Vec::new(), Vec::new());
+    for row in rows(ctx, board)?.into_iter().filter(|r| r.enabled && r.rule.when.waits()) {
+        for (note, occasion) in ripe(ctx, board, &row.rule, today)? {
+            if ctx.tx.execute("INSERT OR IGNORE INTO rule_runs (rule_id, note_id, occasion) VALUES (?1,?2,?3)", params![row.id, note, occasion])? == 0 {
+                continue;
+            }
+            let words = apply(ctx, board, note, &row.rule.then)?;
+            if words.is_empty() {
+                continue;
+            }
+            ctx.tx.execute("UPDATE notes SET updated_at = ?2 WHERE id = ?1", params![note, util::now()])?;
+            for w in words {
+                if !said.contains(&w) {
+                    said.push(w);
+                }
+            }
+            if !changed.contains(&note) {
+                changed.push(note);
+            }
+            let text = shown(ctx, board, &row)?["when_text"].as_str().unwrap_or_default().to_owned();
+            if !why.contains(&text) {
+                why.push(text);
+            }
+        }
+    }
+    let what = match changed.as_slice() {
+        [] => return Ok(()),
+        [one] => format!("„{}“", notes::title_of(ctx, *one)?),
+        all => format!("{} Zettel", all.len()),
+    };
+    ctx.change(board, changed.first().copied().filter(|_| changed.len() == 1), format!("{what}: {}. Regel: {}", said.join(", "), why.join("; ")));
+    Ok(())
+}
+
+impl Core {
+    /// Runs the rules for which the time has come. `today` is the day where
+    /// the server stands.
+    pub fn rules_timed(&self, today: &str) -> Result<()> {
+        let boards: Vec<(String, String)> = {
+            let conn = self.db();
+            let mut stmt = conn.prepare(
+                "SELECT b.id, (SELECT a.id FROM members m JOIN accounts a ON a.id = m.account_id AND a.disabled_at IS NULL AND a.kind = 'person'
+                   WHERE m.board_id = b.id AND m.role = 'manage' ORDER BY a.id <> b.created_by, a.id LIMIT 1) AS who
+                 FROM boards b WHERE b.deleted_at IS NULL AND NOT b.template AND who IS NOT NULL
+                   AND EXISTS (SELECT 1 FROM rules r WHERE r.board_id = b.id AND r.deleted_at IS NULL AND r.enabled AND r.event IN ('overdue','soon','resting'))")?;
+            stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?
+        };
+        for (board, who) in boards {
+            self.as_owner(&who, Channel::Auto, TIMED, |ctx| run_timed(ctx, &board, today))?;
+        }
+        Ok(())
+    }
+}
+
 // ---- taking them along
 
 /// For a copy of a board: the same rules for its own columns.
@@ -458,7 +603,14 @@ pub(super) fn copy(ctx: &Ctx, from: &str, to: &str, columns: &HashMap<String, St
             && !person(ctx, to, &id)?.1 {
                 row.rule.then.assign = None;
             }
-        if row.rule.then.is_empty() || (row.rule.when == When::Column && row.rule.column.is_none()) {
+        let mut helpers = Vec::new();
+        for h in row.rule.then.add_helpers {
+            if h == ACTOR || person(ctx, to, &h)?.1 {
+                helpers.push(h);
+            }
+        }
+        row.rule.then.add_helpers = helpers;
+        if row.rule.then.is_empty() || (matches!(row.rule.when, When::Column | When::Resting) && row.rule.column.is_none()) {
             continue;
         }
         insert(ctx, to, &row.rule, row.enabled)?;
@@ -474,7 +626,10 @@ pub(super) fn plain(ctx: &Ctx, board: &str) -> Result<Vec<Value>> {
             if let Some(id) = r.rule.then.assign.clone().filter(|a| ![ACTOR, NOBODY].contains(&a.as_str())) {
                 r.rule.then.assign = Some(person(ctx, board, &id)?.0);
             }
-            Ok(json!({"enabled": r.enabled, "when": r.rule.when, "column": r.rule.column, "tag": r.rule.tag, "then": r.rule.then}))
+            for h in r.rule.then.add_helpers.iter_mut().filter(|h| *h != ACTOR) {
+                *h = person(ctx, board, h)?.0;
+            }
+            Ok(json!({"enabled": r.enabled, "when": r.rule.when, "column": r.rule.column, "tag": r.rule.tag, "days": r.rule.days, "then": r.rule.then}))
         })
         .collect()
 }
@@ -491,10 +646,20 @@ pub(super) fn bring(ctx: &Ctx, board: &str, v: &Value, columns: &HashMap<&str, S
                 then.assign = None;
             }
     }
+    let mut helpers = Vec::new();
+    for h in &then.add_helpers {
+        if h == ACTOR {
+            helpers.push(h.clone());
+        } else if let Ok(id) = accounts::find(ctx, h)
+            && person(ctx, board, &id)?.1 {
+                helpers.push(id);
+            }
+    }
+    then.add_helpers = helpers;
     if count(ctx, board)? >= MAX_RULES {
         return Ok(false);
     }
-    let rule = Rule { when, column: here(&v["column"]), tag: v["tag"].as_str().map(Into::into), then };
+    let rule = Rule { when, column: here(&v["column"]), tag: v["tag"].as_str().map(Into::into), days: v["days"].as_i64(), then };
     match clean(ctx, board, rule) {
         Ok(rule) => insert(ctx, board, &rule, v["enabled"] != false).map(|_| true),
         Err(CoreError::Invalid(_) | CoreError::NotFound(_)) => Ok(false),

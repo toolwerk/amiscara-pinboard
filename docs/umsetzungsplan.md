@@ -81,6 +81,19 @@
 
 - [x] Regeln pro Board
 
+### M12 Genauer im Team (0.12)
+
+- [x] Höchstzahl pro Spalte (#31)
+- [x] Zeitgesteuerte Regeln (#35)
+- [x] Recht „Kommentieren“ (#29)
+- [x] Helfer neben der zuständigen Person (#28)
+
+### M13 Nach draußen (0.13)
+
+- [ ] Drucken und PDF (#26)
+- [ ] Webhooks (#36)
+- [ ] Zweiter Faktor für die Anmeldung mit Passwort (#37)
+
 ### Später in Stufe 1
 
 - [ ] Fertiges Image veröffentlichen

@@ -107,6 +107,8 @@ fn round(core: &Core, set: &Settings, post: &mut post::Post, now: &Zoned) -> pin
         core.archive_old()?;
         core.set_house_value("archived_on", &today.to_string())?;
     }
+    // Cheap while nothing is due, and a new rule shows its work soon.
+    core.rules_timed(&today.to_string())?;
     post.deliver(core)?;
     // On Tuesday for a server that was off on Monday; later it is old news.
     if matches!(now.weekday(), jiff::civil::Weekday::Monday | jiff::civil::Weekday::Tuesday) && now.hour() >= MORNING {

@@ -8,10 +8,12 @@
 
 | Recht | Darf |
 |---|---|
-| Lesen | ansehen |
-| Bearbeiten | Zettel, Spalten, Kommentare und Verknüpfungen ändern |
+| Lesen | ansehen und [abstimmen](abstimmen.md) |
+| Kommentieren | zusätzlich [Kommentare](zustaendige-und-kommentare.md#kommentare) schreiben. Zettel und Spalten bleiben, wie sie sind |
+| Bearbeiten | zusätzlich Zettel, Spalten, Regeln und Verknüpfungen ändern |
 | Verwalten | zusätzlich teilen, [Lese-Links](lese-link.md) anlegen, löschen, mit einem Repo verbinden, fremde Kommentare löschen |
 
+- „Kommentieren“ passt für alle, deren Meinung du willst, ohne dass versehentlich etwas verrutscht.
 - Rechte gelten für das ganze Board. Hat jemand selbst und über eine Gruppe Zugriff, zählt das höhere Recht.
 - Neue Unterboards übernehmen die Rechte des Boards, auf dem sie entstehen. Danach haben sie eigene.
 - Zeigt ein Zettel auf ein Board, das jemand nicht sehen darf, erfährt er nur das.

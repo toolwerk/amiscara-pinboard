@@ -1,12 +1,12 @@
 // One note, open: text, checklist, images, links and history.
-import { h, icon, noteIcon, api, toast, modal, closeButton, dateText, guest } from './ui.js';
+import { h, icon, noteIcon, api, toast, modal, closeButton, dateText, guest, mayEdit } from './ui.js';
 import { facePicker, readImage } from './face.js';
 import { current, changeRow, swatches, setOpened } from './board.js';
 import { write, writers } from './live.js';
 import { linkRows, refreshLists } from './links.js';
 import { canDictate, listen, weave, NOTHING } from './speech.js';
 import { single } from './quick.js';
-import { assigneeSelect, talk } from './talk.js';
+import { assigneeSelect, helperPicker, talk } from './talk.js';
 import { tagEditor, repeatSelect, ruleText } from './many.js';
 import { arrowRows } from './draw.js';
 
@@ -141,7 +141,7 @@ export async function openNote(id, { reload, fresh = false }) {
     const field = comments.el.contains(document.activeElement) ? document.activeElement : null;
     const marked = field?.matches('textarea') ? [field.selectionStart, field.selectionEnd] : null;
     const places = [box, ...box.children].map((el) => el.scrollTop);
-    const board = current(), may = board && board.role !== 'read';
+    const board = current(), may = mayEdit(board), say = !guest && board && board.role !== 'read';
     box.style.setProperty('--paper', `var(--n-${note.color})`);
     const title = h('textarea', { class: 'pb-title', 'aria-label': 'Titel', rows: 1, maxlength: 200, onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } }, onchange: (e) => e.target.value.trim() && change({ title: e.target.value }) }, note.title);
     title.readOnly = !may;
@@ -179,6 +179,7 @@ export async function openNote(id, { reload, fresh = false }) {
       h('aside', { class: 'pb-note-side' }, h('div', { class: 'pb-actions' }, h('h2', { class: 'pb-side-title flex-1' }, 'Eigenschaften'), closeButton()),
         h('div', {},
           guest && !note.assignee ? null : row('Zuständig', may ? assigneeSelect(note, (assignee) => change({ assignee })) : note.assignee?.name || 'niemand'),
+          may || note.helpers.length ? row('Helfer', may ? helperPicker(note.helpers, (board?.members || []).filter((m) => m.id !== note.assignee?.id), (helpers) => change({ helpers })) : h('span', { class: 'pb-side-value' }, note.helpers.map((p) => p.name).join(', '))) : null,
           row('Fällig', may ? h('input', { type: 'date', class: 'input w-auto', 'aria-label': 'Fällig', value: note.due || '', onchange: (e) => change({ due: e.target.value }) }) : note.due ? dateText(note.due) : 'kein Datum'),
           note.due ? row('Wiederholen', may ? repeatSelect(note, change) : note.repeat ? ruleText(note.repeat) : 'nicht') : null,
           may && board && board.arrangement !== 'free' && board.columns.length ? row('Spalte', h('select', { class: 'select w-auto', 'aria-label': 'Spalte', onchange: async (e) => {
@@ -194,7 +195,7 @@ export async function openNote(id, { reload, fresh = false }) {
         arrows.length ? h('div', {}, h('h2', { class: 'pb-side-title' }, 'Pfeile'), arrows) : null,
         guest ? null : h('div', {}, h('h2', { class: 'pb-side-title' }, 'Verlauf'), h('ul', { class: 'pb-changes' }, note.history.map((c) => changeRow(c, () => load().catch(() => d.close()))))),
         may ? h('div', { class: 'pb-actions' }, h('button', { type: 'button', class: 'btn btn-sm', onclick: async () => { await api('note_delete', { note: id }); d.close(); toast(`„${note.title}“ gelöscht`, false, { text: 'Rückgängig', run: async () => { await api('undo', { board: note.board_id }); reload(); } }); } }, icon('trash-2'), 'Zettel löschen')) : null));
-    comments.show(note.comment_list, may, note.links);
+    comments.show(note.comment_list, say, note.links);
     [box, ...box.children].forEach((el, i) => { el.scrollTop = places[i] || 0; });
     if (marked) { field.focus({ preventScroll: true }); field.setSelectionRange(...marked); }
     people();
@@ -223,11 +224,11 @@ export async function openNote(id, { reload, fresh = false }) {
   await load();
   seen();
   setOpened({ changed, people });
-  if (current() && current().role !== 'read') refreshLists();
+  if (mayEdit(current())) refreshLists();
   d = modal(box, () => { hush(); comments.leave(); setOpened(null); if (editing) write(null); if (location.search) history.replaceState(null, '', location.pathname); reload(); });
-  d.addEventListener('paste', (e) => { const files = [...e.clipboardData.files]; if (files.length && current()?.role !== 'read') { e.preventDefault(); addFiles(files); } });
-  d.addEventListener('keydown', (e) => { if (e.key.toLowerCase() === 'd' && canDictate && !editing && single(e) && !document.querySelector('.pb-menu') && [...document.querySelectorAll('dialog[open]')].at(-1) === d && current()?.role !== 'read') { e.preventDefault(); dictateMore(); } });
+  d.addEventListener('paste', (e) => { const files = [...e.clipboardData.files]; if (files.length && mayEdit(current())) { e.preventDefault(); addFiles(files); } });
+  d.addEventListener('keydown', (e) => { if (e.key.toLowerCase() === 'd' && canDictate && !editing && single(e) && !document.querySelector('.pb-menu') && [...document.querySelectorAll('dialog[open]')].at(-1) === d && mayEdit(current())) { e.preventDefault(); dictateMore(); } });
   d.addEventListener('dragover', (e) => e.preventDefault());
-  d.addEventListener('drop', (e) => { e.preventDefault(); if (current()?.role !== 'read' && e.dataTransfer.files.length) addFiles([...e.dataTransfer.files]); });
+  d.addEventListener('drop', (e) => { e.preventDefault(); if (mayEdit(current()) && e.dataTransfer.files.length) addFiles([...e.dataTransfer.files]); });
   if (fresh) box.querySelector('.pb-title').select();
 }

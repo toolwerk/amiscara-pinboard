@@ -1,5 +1,5 @@
 // Who looks after a note, and the comments on it.
-import { h, icon, noteIcon, api, menu, confirmDialog, face, dateText, today, timeText } from './ui.js';
+import { h, icon, noteIcon, api, menu, confirmDialog, face, dateText, today, timeText, mayEdit } from './ui.js';
 import { page } from './app.js';
 import { current } from './board.js';
 import { canDictate, listen, weave, NOTHING } from './speech.js';
@@ -12,6 +12,13 @@ export function assigneeSelect(note, change) {
   return h('select', { class: 'select w-auto', 'aria-label': 'Zuständig', onchange: (e) => change(e.target.value) },
     h('option', { value: '', selected: !note.assignee }, 'Niemand'),
     people.map((p) => h('option', { value: p.id, selected: p.id === note.assignee?.id }, p.kind === 'service' ? `${p.name} (Dienst)` : p.name)));
+}
+
+/** Names with a cross, and a list to add one. `change` gets all the ids. */
+export function helperPicker(list, people, change, label = 'Helfer hinzufügen') {
+  const left = people.filter((p) => !list.some((x) => x.id === p.id)).sort((a, b) => a.name.localeCompare(b.name, 'de'));
+  return h('div', { class: 'pb-tag-editor' }, list.map((p) => h('span', { class: 'pb-tag' }, p.name, h('button', { type: 'button', 'aria-label': `${p.name} austragen`, onclick: () => change(list.filter((x) => x !== p).map((x) => x.id)) }, icon('x', 'size-3')))),
+    left.length ? h('select', { class: 'select select-sm w-auto', 'aria-label': label, onchange: (e) => e.target.value && change([...list.map((x) => x.id), e.target.value]) }, h('option', { value: '' }, 'Hinzufügen'), left.map((p) => h('option', { value: p.id }, p.kind === 'service' ? `${p.name} (Dienst)` : p.name))) : null);
 }
 
 /** A field for Markdown that offers names after an @ and can listen. */
@@ -137,11 +144,11 @@ export async function minePage() {
   const now = today(), week = today(7);
   const parts = [['Überfällig', (n) => n.due && n.due < now], ['In den nächsten sieben Tagen', (n) => n.due >= now && n.due <= week], ['Später', (n) => n.due > week], ['Ohne Datum', (n) => !n.due]];
   const row = (n) => h('div', { class: 'pb-row px-5' },
-    h('button', { type: 'button', class: 'pb-check is-plain', 'aria-pressed': 'false', 'aria-label': `„${n.title}“ auf erledigt setzen`, onclick: async () => { await api('note_done', { note: n.id }); await minePage(); } }, h('span')),
+    h('button', { type: 'button', class: 'pb-check is-plain', disabled: !mayEdit(n), 'aria-pressed': 'false', 'aria-label': `„${n.title}“ auf erledigt setzen`, onclick: async () => { await api('note_done', { note: n.id }); await minePage(); } }, h('span')),
     n.icon ? noteIcon(n.icon, 'size-5') : null,
-    h('a', { class: 'pb-row-link', href: `/board/${n.board_id}?zettel=${n.id}` }, n.title, h('small', {}, n.column ? `${n.board} / ${n.column}` : n.board)),
+    h('a', { class: 'pb-row-link', href: `/board/${n.board_id}?zettel=${n.id}` }, n.title, h('small', {}, `${n.column ? `${n.board} / ${n.column}` : n.board}${n.helping ? ', du hilfst mit' : ''}`)),
     n.due ? h('span', { class: n.due < now ? 'text-error font-medium' : '' }, dateText(n.due)) : null);
   const cards = parts.map(([title, fits]) => [title, notes.filter(fits)]).filter(([, all]) => all.length)
     .map(([title, all]) => h('section', { class: 'admin-card' }, h('div', { class: 'admin-card-head' }, h('h2', { class: 'pb-card-title' }, `${title} (${all.length})`)), all.map(row)));
-  page([{ text: 'Meine Zettel', icon: 'user' }], h('div', { class: 'pb-cards' }, cards.length ? cards : h('section', { class: 'admin-card' }, h('p', { class: 'pb-hint p-5' }, 'Du bist für keinen offenen Zettel zuständig. Im geöffneten Zettel steht rechts „Zuständig“, dort kannst du dich eintragen.'))));
+  page([{ text: 'Meine Zettel', icon: 'user' }], h('div', { class: 'pb-cards' }, cards.length ? cards : h('section', { class: 'admin-card' }, h('p', { class: 'pb-hint p-5' }, 'Du bist für keinen offenen Zettel zuständig. Im geöffneten Zettel steht rechts „Zuständig“, dort kannst du dich eintragen. Auch Zettel, bei denen du mithilfst, erscheinen hier.'))));
 }

@@ -46,7 +46,7 @@ Geprüft mit Deck 1.16 unter Nextcloud 32.
 
 ## Personen und Zeiten
 
-- **Zuständige** bleiben, wenn hier ein Konto genau so heißt und das neue Board sehen darf. Sonst stehen die Namen unten im Text des Zettels, und das Pinboard sagt dir nach dem Import, wer fehlt. Hat eine Karte mehrere Personen, wird die erste zuständig und die anderen stehen im Text.
+- **Zuständige** bleiben, wenn hier ein Konto genau so heißt und das neue Board sehen darf. Sonst stehen die Namen unten im Text des Zettels, und das Pinboard sagt dir nach dem Import, wer fehlt. Hat eine Karte mehrere Personen, wird die erste zuständig und die anderen werden [Helfer](zustaendige-und-kommentare.md#helfer).
 - **Kommentare** gehören nach dem Import dir, denn die Konten von dort gibt es hier nicht. Davor steht, wer sie wann geschrieben hat.
 - **Angelegt und erledigt** behalten ihr altes Datum. Der [Wochenrückblick](rueckblick.md) zählt also nichts doppelt.
 - Niemand bekommt [Benachrichtigungen](benachrichtigungen.md) wegen eines Imports.
