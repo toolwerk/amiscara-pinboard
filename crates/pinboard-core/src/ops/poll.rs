@@ -176,6 +176,9 @@ struct Spot {
     column: Option<String>,
 }
 
+/// The column, or the area for loose notes.
+type Key = (Option<String>, Option<usize>);
+
 /// Notes in the order one reads them: row by row, and what lies at nearly
 /// the same height is one row.
 fn read_order(spots: &mut [Spot]) {
@@ -210,7 +213,7 @@ pub fn sort(ctx: &Ctx, a: PollArgs) -> Result<Value> {
         })
     };
     // A group is a column, or the loose notes in one area.
-    let mut groups: Vec<((Option<String>, Option<usize>), Vec<Spot>)> = Vec::new();
+    let mut groups: Vec<(Key, Vec<Spot>)> = Vec::new();
     for s in all {
         let key = match &s.column {
             Some(c) if !free => (Some(c.clone()), None),
