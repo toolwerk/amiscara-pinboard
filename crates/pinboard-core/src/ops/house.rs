@@ -5,7 +5,7 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{Nothing, accounts, boards, notes, talk};
+use super::{Nothing, accounts, boards, draw, notes, talk};
 use crate::ctx::{Ctx, Role};
 use crate::error::Result;
 use crate::util;
@@ -84,9 +84,9 @@ fn collect(ctx: &Ctx, board: &str) -> Result<Value> {
         all.push(json!({"id": id, "title": n["title"], "body": n["body"], "color": n["color"], "icon": n["icon"], "cover": n["cover"], "column_id": n["column_id"], "x": n["x"], "y": n["y"],
             "done": n["done"], "due": n["due"], "assignee": n["assignee"]["name"], "created_at": created, "updated_at": n["updated_at"], "tags": n["tags"], "repeat": n["repeat"], "archived": n["archived"],
             "child_board": if n["child"]["accessible"] == true { n["child"]["title"].clone() } else { Value::Null }, "child_board_id": n["child"]["id"],
-            "urls": links, "comments": comments}));
+            "urls": links, "files": draw::files_of(ctx, id)?, "comments": comments}));
     }
-    Ok(json!({"format": "amiscara-pinboard", "version": 1, "exported_at": util::now(), "board": {"id": board, "title": title, "arrangement": arrangement}, "columns": columns, "notes": all}))
+    Ok(json!({"format": "amiscara-pinboard", "version": 1, "exported_at": util::now(), "board": {"id": board, "title": title, "arrangement": arrangement}, "columns": columns, "notes": all, "arrows": draw::arrows_of(ctx, board)?, "areas": draw::areas_of(ctx, board)?}))
 }
 
 fn markdown(data: &Value) -> String {
@@ -108,9 +108,16 @@ fn markdown(data: &Value) -> String {
             let tags: Vec<String> = n["tags"].as_array().into_iter().flatten().filter_map(Value::as_str).map(|t| format!("#{}", t.replace(' ', "-"))).collect();
             if !tags.is_empty() { facts.push(tags.join(" ")); }
             facts.extend(n["urls"].as_array().into_iter().flatten().map(&word));
+            for a in data["arrows"].as_array().into_iter().flatten().filter(|a| a["from"] == n["id"]) {
+                let to = all.iter().find(|t| t["id"] == a["to"]).map(|t| word(&t["title"])).unwrap_or_default();
+                facts.push(if a["label"] == "" { format!("Pfeil zu „{to}“") } else { format!("Pfeil zu „{to}“ ({})", word(&a["label"])) });
+            }
             if !facts.is_empty() { out += &format!("\n{}\n", facts.join(", ")); }
             if n["cover"].is_string() { out += &format!("\n![Titelbild](/bilder/{})\n", word(&n["cover"])); }
             if !word(&n["body"]).is_empty() { out += &format!("\n{}\n", word(&n["body"])); }
+            for f in n["files"].as_array().into_iter().flatten() {
+                out += &format!("\n[{}](/anhaenge/{})\n", word(&f["name"]).replace(['[', ']'], ""), word(&f["id"]));
+            }
             for c in n["comments"].as_array().into_iter().flatten() {
                 let at: String = word(&c["at"]).chars().take(10).collect();
                 out += &format!("\n> **{}, {at}:** {}\n", word(&c["account"]), word(&c["body"]).replace('\n', "\n> "));
@@ -171,6 +178,12 @@ pub(crate) fn files(ctx: &Ctx, board: &str) -> Result<Export> {
         for (image, file, bytes) in pictures {
             text = text.replace(&format!("/bilder/{image}"), &format!("bilder/{file}"));
             out.push((format!("bilder/{file}"), bytes));
+        }
+        for (file, title, bytes) in draw::files_on(ctx, &id)? {
+            // The id keeps two files of one name apart.
+            let path = format!("anhaenge/{}-{title}", &file[..8.min(file.len())]);
+            text = text.replace(&format!("(/anhaenge/{file})"), &format!("(<{path}>)"));
+            out.push((path, bytes));
         }
         out.push((format!("{name}.md"), text.into_bytes()));
         out.push((format!("{name}.json"), serde_json::to_vec_pretty(&data)?));

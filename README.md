@@ -4,7 +4,7 @@ Kanban-Board und Notizzettel auf einer großen Tafel. Zettel hängen frei oder s
 
 ![Board mit drei Spalten, freien Zetteln und einem Unterboard](docs/bilder/board-hell.png)
 
-**Stand:** Version 0.6.0. Alles im Einzelnen erklärt das [Handbuch](docs/README.md), was noch kommt, steht im [Umsetzungsplan](docs/umsetzungsplan.md).
+**Stand:** Version 0.7.0. Alles im Einzelnen erklärt das [Handbuch](docs/README.md), was noch kommt, steht im [Umsetzungsplan](docs/umsetzungsplan.md).
 
 ## Was es kann
 
@@ -12,6 +12,8 @@ Kanban-Board und Notizzettel auf einer großen Tafel. Zettel hängen frei oder s
 
 - [Anordnung pro Board](docs/boards.md): gemischt, nur Spalten oder nur frei. Zoom, Vollbild, in alle Richtungen verschieben
 - [Zettel](docs/zettel.md) mit Markdown, Checklisten, Bildern, Farbe, Icon, Fälligkeit und Erledigt-Haken
+- [Pfeile zwischen Zetteln und benannte Bereiche](docs/pfeile-und-bereiche.md) auf der freien Tafel
+- [Dateien](docs/anhaenge.md) an jedem Zettel
 - Jeder Zettel kann [selbst ein Board sein](docs/boards.md#boards-in-boards) und zeigt dann „n von y erledigt“
 - [Schlagworte, Filter, Mehrfachauswahl und Archiv](docs/viele-zettel.md) für volle Tafeln
 - [Vorlagen und Zettel, die wiederkommen](docs/vorlagen-und-wiederholung.md)
@@ -44,6 +46,8 @@ Kanban-Board und Notizzettel auf einer großen Tafel. Zettel hängen frei oder s
 | ![Geöffneter Zettel, dessen Text gerade diktiert wird](docs/bilder/diktat.png) | ![Die Glocke mit neuen Nachrichten](docs/bilder/glocke.png) |
 | **Mehrere Zettel auf einmal** | **Filtern** |
 | ![Drei ausgewählte Zettel mit der Leiste für gemeinsame Änderungen](docs/bilder/auswahl.png) | ![Board, gefiltert nach einem Schlagwort](docs/bilder/filter.png) |
+| **Pfeile und Bereiche** | **Dateien am Zettel** |
+| ![Tafel mit zwei benannten Bereichen und Zetteln, die Pfeile verbinden](docs/bilder/pfeile.png) | ![Geöffneter Zettel mit zwei angehängten Dateien](docs/bilder/anhaenge.png) |
 | **Dunkel** | **Nur frei** |
 | ![Das Board im Dunkelmodus](docs/bilder/board-dunkel.png) | ![Tafel ohne Spalten](docs/bilder/anordnung-frei.png) |
 

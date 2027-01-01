@@ -31,27 +31,30 @@ export function boardPoint(x, y) {
   return { x: (x - o.left) / zoom(), y: (y - o.top) / zoom() };
 }
 
+/** Not the mice of others, and not the arrows. */
+const solid = (e) => !e.matches('.pb-cursor, .pb-lines, .pb-arrow');
 /** Room for a new note, with air around it. */
 const ROOM = { width: 232, height: 84, air: 16 };
 /** A place in view where nothing lies, row by row. If the view is full, one
-    a little different each time. */
-export function placeInView() {
+    a little different each time; for another size than a note's: null. */
+export function placeInView(size = ROOM) {
   const r = surface.getBoundingClientRect(), some = () => 60 + Math.random() * 60;
   // The buttons at the bottom cover the board.
   const from = boardPoint(r.left + 24, r.top + 24), to = boardPoint(r.right - 24, r.bottom - 90);
-  const taken = [...canvas.children].filter((e) => !e.classList.contains('pb-cursor')).map((e) => ({ left: e.offsetLeft - ROOM.air, top: e.offsetTop - ROOM.air, right: e.offsetLeft + e.offsetWidth + ROOM.air, bottom: e.offsetTop + e.offsetHeight + ROOM.air }));
-  for (let y = from.y; y + ROOM.height <= to.y; y += 24) {
-    for (let x = from.x; x + ROOM.width <= to.x; x += 24) {
-      if (!taken.some((t) => x < t.right && x + ROOM.width > t.left && y < t.bottom && y + ROOM.height > t.top)) return { x: Math.round(x), y: Math.round(y) };
+  const taken = [...canvas.children].filter((e) => solid(e) && (size !== ROOM || !e.matches('.pb-zone'))).map((e) => ({ left: e.offsetLeft - ROOM.air, top: e.offsetTop - ROOM.air, right: e.offsetLeft + e.offsetWidth + ROOM.air, bottom: e.offsetTop + e.offsetHeight + ROOM.air }));
+  for (let y = from.y; y + size.height <= to.y; y += 24) {
+    for (let x = from.x; x + size.width <= to.x; x += 24) {
+      if (!taken.some((t) => x < t.right && x + size.width > t.left && y < t.bottom && y + size.height > t.top)) return { x: Math.round(x), y: Math.round(y) };
     }
   }
+  if (size !== ROOM) return null;
   return boardPoint(r.left + some() + Math.random() * Math.max(0, r.width - 400), r.top + some() + Math.random() * Math.max(0, r.height - 320));
 }
 
 /** The rectangle around all notes and columns, in lengths of the board. */
 function bounds() {
   if (canvas.classList.contains('is-row')) return { left: 0, top: 0, right: canvas.offsetWidth, bottom: canvas.offsetHeight };
-  const all = [...canvas.children].filter((e) => !e.classList.contains('pb-cursor'));
+  const all = [...canvas.children].filter(solid);
   if (!all.length) return { left: 0, top: 0, right: 0, bottom: 0 };
   return {
     left: Math.min(...all.map((e) => e.offsetLeft)), top: Math.min(...all.map((e) => e.offsetTop)),
@@ -165,7 +168,7 @@ export function viewTools() {
 function pan(e) {
   const middle = e.button === 1;
   if (e.pointerType === 'touch' || (e.button && !middle)) return;
-  if (!middle && e.target.closest('.pb-note, .pb-col')) return;
+  if (!middle && e.target.closest('.pb-note, .pb-col, button')) return;
   e.preventDefault();
   document.activeElement?.blur?.();
   closeMenu();

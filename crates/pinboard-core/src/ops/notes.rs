@@ -7,7 +7,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::boards::{self, Arrangement};
-use super::{many, talk};
+use super::{draw, many, talk};
 use crate::ctx::{Ctx, Role};
 use crate::error::{CoreError, Result};
 use crate::icons::ICONS;
@@ -142,6 +142,7 @@ pub(super) fn view(ctx: &Ctx, id: i64) -> Result<Value> {
     };
     note["links"] = json!(super::links::of_note(ctx, id)?);
     note["comments"] = json!(talk::count(ctx, id)?);
+    note["files"] = json!(draw::file_count(ctx, id)?);
     many::extras(ctx, id, &mut note)?;
     note["assignee"] = match assignee {
         Some(a) => ctx.tx.query_row("SELECT id, name, kind FROM accounts WHERE id = ?1", [a], |r| Ok(json!({"id": r.get::<_, String>(0)?, "name": r.get::<_, String>(1)?, "kind": r.get::<_, String>(2)?})))?,
@@ -161,6 +162,7 @@ pub fn get(ctx: &Ctx, a: NoteArgs) -> Result<Value> {
     let board = board_of(ctx, a.note, Role::Read)?;
     let mut note = view(ctx, a.note)?;
     note["body_html"] = json!(util::markdown(note["body"].as_str().unwrap_or_default()));
+    note["file_list"] = json!(draw::files_of(ctx, a.note)?);
     note["comment_list"] = json!(talk::of_note(ctx, a.note)?);
     note["history"] = json!(boards::history_rows(ctx, &board, Some(a.note), 20)?);
     Ok(note)
@@ -195,7 +197,7 @@ fn check_body(body: &str) -> Result<()> {
     Ok(())
 }
 
-fn check_color(color: &str) -> Result<()> {
+pub(super) fn check_color(color: &str) -> Result<()> {
     if COLORS.contains(&color) {
         Ok(())
     } else {

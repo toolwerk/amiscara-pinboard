@@ -37,6 +37,29 @@ impl Client {
         let body: Value = response.body_mut().read_json().map_err(|_| format!("{} antwortet nicht wie ein Pinboard.", self.url))?;
         if ok { Ok(body) } else { Err(body["error"]["message"].as_str().unwrap_or("Unbekannter Fehler").to_owned()) }
     }
+
+    fn agent() -> ureq::Agent {
+        ureq::Agent::config_builder().http_status_as_error(false).build().into()
+    }
+
+    fn attach(&self, note: i64, name: &str, bytes: &[u8]) -> Result<Value, String> {
+        let silent = || format!("{} antwortet nicht wie ein Pinboard.", self.url);
+        let mut response = Self::agent().post(format!("{}/anhaenge/{note}", self.url)).query("name", name)
+            .header("authorization", format!("Bearer {}", self.token)).header("x-pinboard-client", "cli").header("content-type", "application/octet-stream")
+            .send(bytes).map_err(|e| format!("{} antwortet nicht: {e}", self.url))?;
+        let ok = response.status().is_success();
+        let body: Value = response.body_mut().read_json().map_err(|_| silent())?;
+        if ok { Ok(body) } else { Err(s(&body["error"]["message"]).to_owned()) }
+    }
+
+    fn download(&self, id: &str) -> Result<Vec<u8>, String> {
+        let mut response = Self::agent().get(format!("{}/anhaenge/{id}", self.url)).header("authorization", format!("Bearer {}", self.token))
+            .call().map_err(|e| format!("{} antwortet nicht: {e}", self.url))?;
+        if !response.status().is_success() {
+            return Err("Diese Datei gibt es nicht.".into());
+        }
+        response.body_mut().with_config().limit(64 * 1024 * 1024).read_to_vec().map_err(|e| e.to_string())
+    }
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -61,6 +84,85 @@ pub enum Right {
     Read,
     Edit,
     Manage,
+}
+
+#[derive(Subcommand)]
+pub enum Arrow {
+    /// Listet die Pfeile eines Boards
+    List { board: String },
+    /// Zeichnet einen Pfeil von einem Zettel zu einem anderen
+    Add {
+        from: i64,
+        to: i64,
+        #[arg(long)]
+        label: Option<String>,
+    },
+    /// Ändert Beschriftung oder Richtung, id aus `arrow list`
+    Edit {
+        id: String,
+        /// Leer: ohne Beschriftung
+        #[arg(long)]
+        label: Option<String>,
+        /// Dreht die Richtung um
+        #[arg(long)]
+        flip: bool,
+    },
+    /// Löscht einen Pfeil
+    Delete { id: String },
+}
+
+#[derive(Subcommand)]
+pub enum Area {
+    /// Listet die Bereiche eines Boards
+    List { board: String },
+    /// Legt einen Bereich auf die freie Tafel
+    Add {
+        board: String,
+        title: String,
+        #[arg(long, allow_hyphen_values = true)]
+        x: f64,
+        #[arg(long, allow_hyphen_values = true)]
+        y: f64,
+        #[arg(long, default_value_t = 560.0)]
+        width: f64,
+        #[arg(long, default_value_t = 360.0)]
+        height: f64,
+        #[arg(long)]
+        color: Option<String>,
+    },
+    /// Ändert einen Bereich, id aus `area list`
+    Edit {
+        id: String,
+        #[arg(long)]
+        title: Option<String>,
+        #[arg(long)]
+        color: Option<String>,
+        #[arg(long, allow_hyphen_values = true)]
+        x: Option<f64>,
+        #[arg(long, allow_hyphen_values = true)]
+        y: Option<f64>,
+        #[arg(long)]
+        width: Option<f64>,
+        #[arg(long)]
+        height: Option<f64>,
+        /// Lässt beim Verschieben liegen, was darin ist
+        #[arg(long)]
+        alone: bool,
+    },
+    /// Löscht einen Bereich, sein Inhalt bleibt
+    Delete { id: String },
+}
+
+#[derive(Subcommand)]
+pub enum File {
+    /// Hängt eine Datei an einen Zettel
+    Add { note: i64, file: PathBuf },
+    /// Lädt eine Datei herunter, id aus `note`
+    Get { id: String, to: PathBuf },
+    /// Gibt eine Textdatei aus, id aus `note`
+    Read { id: String },
+    /// Löscht eine Datei, id aus `note`
+    Delete { id: String },
 }
 
 #[derive(Subcommand)]
@@ -439,6 +541,15 @@ pub enum Command {
         #[arg(long)]
         off: bool,
     },
+    /// Pfeile zwischen Zetteln
+    #[command(subcommand)]
+    Arrow(Arrow),
+    /// Benannte Bereiche auf der Tafel
+    #[command(subcommand)]
+    Area(Area),
+    /// Dateien an Zetteln
+    #[command(subcommand)]
+    File(File),
     /// Archiv eines Boards für Erledigtes
     #[command(subcommand)]
     Archive(Archive),
@@ -728,7 +839,9 @@ pub fn run(client: &Client, command: Command) -> Result<String, String> {
             let links = if links.is_empty() { links } else { format!("Verknüpft\n{links}\n\n") };
             let comments = list(&n["comment_list"], |c| format!("  {}  {} ({}): {}", s(&c["at"]), s(&c["account"]), c["id"], s(&c["body"]).replace('\n', "\n    ")), "");
             let comments = if comments.is_empty() { comments } else { format!("Kommentare\n{comments}\n\n") };
-            format!("{}\n\n{}\n\n{links}{comments}Verlauf\n{changes}", note_line(&n).trim_start(), s(&n["body"]))
+            let files = list(&n["file_list"], |f| format!("  {}  {} KB  {}", s(&f["id"]), (f["size"].as_i64().unwrap_or_default() + 1023) / 1024, s(&f["name"])), "");
+            let files = if files.is_empty() { files } else { format!("Dateien\n{files}\n\n") };
+            format!("{}\n\n{}\n\n{files}{links}{comments}Verlauf\n{changes}", note_line(&n).trim_start(), s(&n["body"]))
         }
         Command::Edit { note, title, body, due, color, icon, repeat } => {
             call("note_update", json!({"note": note, "title": title, "body": body, "due": due, "color": color, "icon": icon, "repeat": repeat}))?;
@@ -760,6 +873,52 @@ pub fn run(client: &Client, command: Command) -> Result<String, String> {
         Command::Template { board, off } => {
             call("board_update", json!({"board": board, "template": !off}))?;
             if off { format!("„{board}“ ist keine Vorlage mehr") } else { format!("„{board}“ ist jetzt eine Vorlage") }
+        }
+        Command::Arrow(Arrow::List { board }) => {
+            let b = call("board_get", json!({"board": board}))?;
+            let name = |id: &Value| b["notes"].as_array().into_iter().flatten().find(|n| n["id"] == *id).map(|n| s(&n["title"]).to_owned()).unwrap_or_default();
+            list(&b["arrows"], |a| format!("{}  {} „{}“ → {} „{}“  {}", s(&a["id"]), a["from"], name(&a["from"]), a["to"], name(&a["to"]), s(&a["label"])), "Noch keine Pfeile")
+        }
+        Command::Arrow(Arrow::Add { from, to, label }) => {
+            call("arrow_create", json!({"from": from, "to": to, "label": label}))?;
+            format!("Pfeil von {from} zu {to} gezeichnet")
+        }
+        Command::Arrow(Arrow::Edit { id, label, flip }) => {
+            call("arrow_update", json!({"arrow": id, "label": label, "flip": flip}))?;
+            "Pfeil geändert".into()
+        }
+        Command::Arrow(Arrow::Delete { id }) => {
+            call("arrow_delete", json!({"arrow": id}))?;
+            "Pfeil gelöscht".into()
+        }
+        Command::Area(Area::List { board }) => list(&call("board_get", json!({"board": board}))?["areas"], |a| format!("{}  {}  bei {}, {}  Größe {} x {}", s(&a["id"]), s(&a["title"]), a["x"], a["y"], a["w"], a["h"]), "Noch keine Bereiche"),
+        Command::Area(Area::Add { board, title, x, y, width, height, color }) => {
+            call("area_create", json!({"board": board, "title": title, "x": x, "y": y, "w": width, "h": height, "color": color}))?;
+            format!("Bereich „{title}“ angelegt")
+        }
+        Command::Area(Area::Edit { id, title, color, x, y, width, height, alone }) => {
+            call("area_update", json!({"area": id, "title": title, "color": color, "x": x, "y": y, "w": width, "h": height, "with_content": !alone}))?;
+            "Bereich geändert".into()
+        }
+        Command::Area(Area::Delete { id }) => {
+            call("area_delete", json!({"area": id}))?;
+            "Bereich gelöscht, sein Inhalt ist noch da".into()
+        }
+        // The operation is "file_add"; here the file goes as it is, without Base64.
+        Command::File(File::Add { note, file }) => {
+            let bytes = std::fs::read(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+            let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            client.attach(note, &name, &bytes)?;
+            format!("„{name}“ hängt an Zettel {note}")
+        }
+        Command::File(File::Get { id, to }) => {
+            std::fs::write(&to, client.download(&id)?).map_err(|e| format!("{}: {e}", to.display()))?;
+            format!("Gespeichert als {}", to.display())
+        }
+        Command::File(File::Read { id }) => call("file_get", json!({"file": id}))?["text"].as_str().map(str::to_owned).ok_or("Das ist keine Textdatei. Mit `pinboard file get` kannst du sie herunterladen.")?,
+        Command::File(File::Delete { id }) => {
+            call("file_delete", json!({"file": id}))?;
+            "Datei gelöscht. Mit undo kommt sie zurück.".into()
         }
         Command::Archive(Archive::List { board, query }) => {
             let all = call("archive_list", json!({"board": board, "query": query}))?;

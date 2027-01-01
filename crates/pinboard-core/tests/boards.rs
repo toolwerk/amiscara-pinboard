@@ -677,3 +677,72 @@ fn finished_notes_go_to_the_archive_and_still_count() {
     w.core.archive_old().unwrap();
     assert_eq!(titles(&w, "P").len(), 2, "not yet");
 }
+
+#[test]
+fn arrows_join_notes_of_one_board() {
+    let w = world();
+    w.run("board_create", json!({"title": "P"}));
+    w.run("board_create", json!({"title": "Q"}));
+    let (a, b, c) = (w.note("P", "a", None), w.note("P", "b", Some("Offen")), w.note("Q", "c", None));
+    let id = w.run("arrow_create", json!({"from": a, "to": b, "label": "dann"}))["id"].clone();
+    let err = |from: i64, to: i64| w.core.execute(&w.frank, "arrow_create", json!({"from": from, "to": to})).is_err();
+    assert!(err(a, b) && err(a, a) && err(a, c));
+    assert_eq!(w.board("P")["arrows"], json!([{"id": id, "from": a, "to": b, "label": "dann"}]));
+    w.run("arrow_update", json!({"arrow": id, "flip": true, "label": ""}));
+    assert_eq!(w.board("P")["arrows"], json!([{"id": id, "from": b, "to": a, "label": ""}]));
+    // It goes and comes with its notes.
+    w.run("note_move", json!({"note": b, "board": "Q"}));
+    assert_eq!((&w.board("P")["arrows"], &w.board("Q")["arrows"]), (&json!([]), &json!([])));
+    w.run("undo", json!({"board": "P"}));
+    assert_eq!(w.board("P")["arrows"].as_array().unwrap().len(), 1);
+    w.run("arrow_delete", json!({"arrow": id}));
+    w.run("undo", json!({"board": "P"}));
+    assert_eq!(w.board("P")["arrows"].as_array().unwrap().len(), 1);
+    let anna = w.person("Anna");
+    assert!(w.core.execute(&anna, "arrow_delete", json!({"arrow": id})).is_err());
+}
+
+#[test]
+fn an_area_takes_along_what_lies_inside() {
+    let w = world();
+    w.run("board_create", json!({"title": "P", "columns": []}));
+    let at = |title: &str, x: f64, y: f64| w.run("note_create", json!({"board": "P", "title": title, "x": x, "y": y}))["id"].as_i64().unwrap();
+    let (inside, outside) = (at("drin", 150.0, 150.0), at("draußen", 900.0, 150.0));
+    let big = w.run("area_create", json!({"board": "P", "title": "Ideen", "x": 100, "y": 100, "w": 600, "h": 400}))["id"].clone();
+    w.run("area_create", json!({"board": "P", "title": "klein", "x": 200, "y": 200, "w": 100, "h": 100}));
+    w.run("area_update", json!({"area": big, "x": 300, "y": 50, "with_content": true}));
+    let place = |id: i64| { let n = w.run("note_get", json!({"note": id})); (n["x"].as_f64().unwrap(), n["y"].as_f64().unwrap()) };
+    assert_eq!((place(inside), place(outside)), ((350.0, 100.0), (900.0, 150.0)));
+    assert_eq!(w.board("P")["areas"][1]["x"], 400.0);
+    w.run("undo", json!({"board": "P"}));
+    assert_eq!((place(inside), &w.board("P")["areas"][0]["x"]), ((150.0, 150.0), &json!(100.0)));
+    assert!(w.core.execute(&w.frank, "area_update", json!({"area": big, "w": 10})).is_err());
+    w.run("area_delete", json!({"area": big}));
+    assert_eq!(w.board("P")["notes"].as_array().unwrap().len(), 2);
+    w.run("board_create", json!({"title": "K", "arrangement": "columns"}));
+    assert!(w.core.execute(&w.frank, "area_create", json!({"board": "K", "title": "x", "x": 0, "y": 0, "w": 100, "h": 100})).is_err());
+}
+
+#[test]
+fn files_hang_on_a_note_and_come_along_with_a_copy() {
+    let w = world();
+    w.run("board_create", json!({"title": "P"}));
+    let (n, m) = (w.note("P", "a", None), w.note("P", "b", None));
+    w.run("arrow_create", json!({"from": n, "to": m}));
+    w.run("area_create", json!({"board": "P", "title": "B", "x": 0, "y": 0, "w": 300, "h": 300}));
+    let f = w.run("file_add", json!({"note": n, "name": "../ordner/Notiz.txt", "content_base64": "SGFsbG8="}))["id"].clone();
+    assert_eq!(w.run("file_get", json!({"file": f})), json!({"note": n, "name": "Notiz.txt", "text": "Hallo"}));
+    w.run("file_delete", json!({"file": f}));
+    assert!(w.core.execute(&w.frank, "file_get", json!({"file": f})).is_err());
+    w.run("undo", json!({"board": "P"}));
+    assert_eq!(w.run("file_get", json!({"file": f}))["text"], "Hallo", "the content is still there");
+    let copy = w.run("board_copy", json!({"board": "P", "title": "Q"}))["id"].clone();
+    let q = w.run("board_get", json!({"board": copy}));
+    assert_eq!((q["arrows"].as_array().unwrap().len(), q["areas"].as_array().unwrap().len(), &q["notes"][0]["files"]), (1, 1, &json!(1)));
+    let export = w.core.export(&w.frank, "P").unwrap();
+    assert!(export.files.iter().any(|(p, b)| p.starts_with("anhaenge/") && p.ends_with("-Notiz.txt") && b == b"Hallo"));
+    let text = String::from_utf8(export.files.iter().find(|(p, _)| p == "P.md").unwrap().1.clone()).unwrap();
+    assert!(text.contains("Pfeil zu „b“") && text.contains("[Notiz.txt](<anhaenge/"), "{text}");
+    let anna = w.person("Anna");
+    assert!(w.core.file(&anna, f.as_str().unwrap()).is_err());
+}

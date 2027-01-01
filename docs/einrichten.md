@@ -26,7 +26,7 @@ Ist Port 8080 schon belegt, in der `.env` bei `PINBOARD_PORT` einen anderen eint
 
 `PINBOARD_PUBLIC_URL` auf die öffentliche Adresse setzen, zum Beispiel `https://pinboard.example.org`. Mit `https://` wird das Anmelde-Cookie nur verschlüsselt gesendet. Die Adresse steht auch in den Links von Mails und ntfy.
 
-HTTPS ist nötig für [Diktat](diktat.md) und Systemmeldungen des Browsers. Für die Live-Zusammenarbeit darf der Proxy Antworten unter `/api/live` nicht sammeln. Mit nginx, Caddy und Traefik ist dafür nichts einzustellen. HTTP/2 ist zu empfehlen, sonst hält ein Browser höchstens sechs Verbindungen zugleich offen.
+HTTPS ist nötig für [Diktat](diktat.md) und Systemmeldungen des Browsers. Für die Live-Zusammenarbeit darf der Proxy Antworten unter `/api/live` nicht sammeln. Mit nginx, Caddy und Traefik ist dafür nichts einzustellen. Damit sich [Dateien](anhaenge.md) bis 25 MB anhängen lassen, muss der Proxy so große Anfragen annehmen, bei nginx mit `client_max_body_size 30m;`. HTTP/2 ist zu empfehlen, sonst hält ein Browser höchstens sechs Verbindungen zugleich offen.
 
 ## Variablen
 

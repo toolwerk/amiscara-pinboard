@@ -10,6 +10,8 @@ Jede Funktion des Pinboards, einzeln beschrieben.
 
 - [Boards](boards.md): Anordnungen, Spalten, Unterboards, Zoom, Suche, Verlauf, Papierkorb, Handy
 - [Zettel](zettel.md): Text, Checklisten, Bilder, Icons, Fälligkeit, erledigt, verschieben
+- [Dateien anhängen](anhaenge.md): Angebote, Pläne, Protokolle am Zettel
+- [Pfeile und Bereiche](pfeile-und-bereiche.md): Zusammenhänge zeigen, die Tafel gliedern
 - [Viele Zettel im Griff](viele-zettel.md): Schlagworte, Filter, mehrere auf einmal ändern, Archiv
 - [Vorlagen und Wiederholung](vorlagen-und-wiederholung.md): Boards aus Vorlagen, Zettel, die wiederkommen
 - [Zettel diktieren](diktat.md): Titel und Text sprechen statt tippen

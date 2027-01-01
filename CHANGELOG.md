@@ -4,6 +4,20 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unreleased]
 
+## [0.7.0] - 2027-01-01
+
+### Hinzugefügt
+
+- Pfeile zwischen Zetteln, mit Beschriftung. Sie gehen mit, wenn ein Zettel verschoben wird
+- Benannte, farbige Bereiche auf der Tafel. Beim Verschieben kommt ihr Inhalt mit
+- Dateien bis 25 MB an jedem Zettel, auch per Ziehen und Einfügen
+- Kopien, Vorlagen und Export enthalten Pfeile, Bereiche und Dateien
+- Neue Vorgänge: `arrow_create`, `arrow_update`, `arrow_delete`, `area_create`, `area_update`, `area_delete`, `file_add`, `file_get`, `file_delete`
+
+### Geändert
+
+- Meldungen unten haben einen deutlichen Kasten und sind auf der Tafel besser zu lesen
+
 ## [0.6.0] - 2027-01-01
 
 ### Hinzugefügt

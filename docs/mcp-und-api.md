@@ -33,6 +33,8 @@ curl https://pinboard.example.org/api/v1/note_create \
   -d '{"board": "Gartenhaus", "title": "Dachpappe besorgen", "due": "2027-01-08", "assignee": "Berta Beispiel"}'
 ```
 
+Dateien gehen auch ohne Base64: `POST /anhaenge/48?name=Angebot.pdf` mit dem Inhalt als `application/octet-stream` hängt eine an, `GET /anhaenge/<id>` lädt sie, beides mit demselben Token.
+
 Fehler kommen mit passendem Statuscode und `{"error": {"code": "…", "message": "…"}}`. Boards und Konten lassen sich mit Id oder genauem Namen angeben.
 
 Die vollständige Beschreibung (OpenAPI 3.1) liefert der Server unter `/api/openapi.json`. Kurz gelistet zeigt sie `pinboard ops`.

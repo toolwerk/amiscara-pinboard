@@ -29,7 +29,7 @@ use error::{CoreError, Result};
 use ops::OpSpec;
 use vault::Vault;
 
-const SCHEMA_VERSION: i64 = 8;
+const SCHEMA_VERSION: i64 = 9;
 
 pub struct Core {
     conn: Mutex<Connection>,
@@ -63,7 +63,7 @@ impl Core {
         }
         // Each step runs once, in order. A released step never changes.
         for (step, sql) in [(1, include_str!("schema.sql")), (2, include_str!("schema-2.sql")), (3, include_str!("schema-3.sql")),
-            (4, include_str!("schema-4.sql")), (5, include_str!("schema-5.sql")), (6, include_str!("schema-6.sql")), (7, include_str!("schema-7.sql")), (8, include_str!("schema-8.sql"))] {
+            (4, include_str!("schema-4.sql")), (5, include_str!("schema-5.sql")), (6, include_str!("schema-6.sql")), (7, include_str!("schema-7.sql")), (8, include_str!("schema-8.sql")), (9, include_str!("schema-9.sql"))] {
             if version < step {
                 let tx = conn.transaction()?;
                 tx.execute_batch(sql)?;

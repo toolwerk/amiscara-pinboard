@@ -89,6 +89,23 @@ Boards, Spalten, Personen und Gruppen gibst du mit ihrem Namen an, Zettel mit ih
 | `to-board <NOTE>` | Macht aus einem Zettel ein Board |
 | `link <NOTE>` | Lässt einen Zettel auf ein vorhandenes Board zeigen, ohne --board löst es den Verweis |
 
+### Pfeile, Bereiche, Dateien
+
+| Befehl | Wirkung |
+|---|---|
+| `arrow list <BOARD>` | Listet die Pfeile eines Boards |
+| `arrow add <FROM> <TO>` | Zeichnet einen Pfeil von einem Zettel zu einem anderen |
+| `arrow edit <ID>` | Ändert Beschriftung oder Richtung, id aus `arrow list` |
+| `arrow delete <ID>` | Löscht einen Pfeil |
+| `area list <BOARD>` | Listet die Bereiche eines Boards |
+| `area add --x <X> --y <Y> <BOARD> <TITLE>` | Legt einen Bereich auf die freie Tafel |
+| `area edit <ID>` | Ändert einen Bereich, id aus `area list` |
+| `area delete <ID>` | Löscht einen Bereich, sein Inhalt bleibt |
+| `file add <NOTE> <FILE>` | Hängt eine Datei an einen Zettel |
+| `file get <ID> <TO>` | Lädt eine Datei herunter, id aus `note` |
+| `file read <ID>` | Gibt eine Textdatei aus, id aus `note` |
+| `file delete <ID>` | Löscht eine Datei, id aus `note` |
+
 ### Nextcloud und GitHub
 
 | Befehl | Wirkung |

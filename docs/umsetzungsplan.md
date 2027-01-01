@@ -54,11 +54,11 @@
 - [x] Wiederkehrende Zettel, Board-Vorlagen, Kopieren
 - [x] Mehrere Zettel nacheinander diktieren, als App installierbar
 
-### M7 Zeichnen und Anhängen
+### M7 Zeichnen und Anhängen (0.7)
 
-- [ ] Pfeile zwischen Zetteln
-- [ ] Benannte Bereiche auf der Tafel
-- [ ] Dateianhänge
+- [x] Pfeile zwischen Zetteln
+- [x] Benannte Bereiche auf der Tafel
+- [x] Dateianhänge
 
 ### Später in Stufe 1
 

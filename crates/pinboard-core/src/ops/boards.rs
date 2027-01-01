@@ -5,7 +5,7 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{Nothing, accounts, groups, links, notes};
+use super::{Nothing, accounts, draw, groups, links, notes};
 use crate::auth::Principal;
 use crate::ctx::{Ctx, Role};
 use crate::error::{CoreError, Result};
@@ -155,6 +155,7 @@ pub fn get(ctx: &Ctx, a: GetArgs) -> Result<Value> {
     let done = notes.iter().filter(|n| n["done"] == true).count() + archived;
     Ok(json!({"id": id, "title": title, "arrangement": arrangement, "version": version, "role": role,
               "done": done, "total": notes.len() + archived, "archived": archived, "template": template, "archive_after": archive_after, "columns": columns, "notes": notes,
+              "arrows": draw::arrows_of(ctx, &id)?, "areas": draw::areas_of(ctx, &id)?,
               "members": member_rows(ctx, &id, "access")?, "repo": links::of_board(ctx, &id)?}))
 }
 

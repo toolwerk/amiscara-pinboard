@@ -28,7 +28,7 @@ Der dunkle Knopf daneben sagt, wie viele Zettel gerade zu sehen sind, und hebt d
 | Am Handy | im Menü des Zettels „Auswählen“, danach weitere antippen |
 | Alle | in der Leiste unter den drei Punkten |
 
-Die Leiste unten setzt alle auf erledigt, legt sie in eine Spalte oder auf ein anderes Board, ändert Farbe, Schlagworte, Zuständige und Datum, räumt sie ins Archiv oder löscht sie. Ziehst du einen ausgewählten Zettel, kommen die anderen mit und behalten ihren Abstand zueinander.
+Die Leiste unten setzt alle auf erledigt, legt sie in eine Spalte oder auf ein anderes Board, ändert Farbe, Schlagworte, Zuständige und Datum, räumt sie ins Archiv oder löscht sie. Unter den drei Punkten legt sie auch einen [Bereich](pfeile-und-bereiche.md#bereiche) darum. Ziehst du einen ausgewählten Zettel, kommen die anderen mit und behalten ihren Abstand zueinander.
 
 Alles steht als **eine** Änderung im Verlauf. Ein „Rückgängig“ nimmt sie für alle zurück. Esc hebt die Auswahl auf. Auf einmal gehen höchstens 200 Zettel.
 

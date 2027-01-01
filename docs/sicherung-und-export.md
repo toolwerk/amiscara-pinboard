@@ -12,7 +12,7 @@ Jede Nacht ab 3 Uhr kopiert der Server seine Datenbank, während er weiterläuft
 | `PINBOARD_BACKUP_KEEP` | So viele bleiben, `0` schaltet die nächtliche aus | `14` |
 | `PINBOARD_TIMEZONE` | Wonach sich „nachts“ richtet | `Europe/Berlin` |
 
-**Was drin ist:** alle Boards, Zettel, Bilder, Kommentare, Konten und der Verlauf. Wer eine Sicherung hat, kann alles lesen.
+**Was drin ist:** alle Boards, Zettel, Bilder, Dateien, Kommentare, Konten und der Verlauf. Wer eine Sicherung hat, kann alles lesen.
 
 **Was nicht drin ist:** die Datei `pinboard.key` neben der Datenbank. Mit ihr sind die Zugangsdaten für Nextcloud, GitHub und ntfy verschlüsselt. Bewahre sie einmal getrennt auf. Ohne sie geht alles andere, nur diese Verbindungen müssen neu eingerichtet werden.
 
@@ -60,9 +60,9 @@ docker compose exec pinboard pinboard backup /data/vor-dem-umbau.sqlite
 
 Board-Optionen, „Exportieren“ lädt eine ZIP-Datei herunter. Darin sind für das Board und jedes Unterboard, das du sehen darfst:
 
-- eine **Markdown-Datei** zum Lesen und Weiterverarbeiten, etwa in Obsidian: Spalten als Überschriften, Zettel mit Text, Fälligkeit, Zuständigen und Kommentaren
-- eine **JSON-Datei** mit allen Angaben, auch Farbe, Platz auf der Tafel, Icon und Wiederholung
-- der Ordner `bilder`
+- eine **Markdown-Datei** zum Lesen und Weiterverarbeiten, etwa in Obsidian: Spalten als Überschriften, Zettel mit Text, Fälligkeit, Zuständigen, Pfeilen und Kommentaren
+- eine **JSON-Datei** mit allen Angaben, auch Farbe, Platz auf der Tafel, Icon, Wiederholung und Bereichen
+- die Ordner `bilder` und `anhaenge`
 
 Der Export braucht nur das Recht „Lesen“. Einen Import gibt es noch nicht, zum Zurückspielen sind die Sicherungen da.
 

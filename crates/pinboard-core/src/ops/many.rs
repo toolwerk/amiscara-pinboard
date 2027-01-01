@@ -9,7 +9,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use time::{Date, Duration, Month, Weekday};
 
-use super::{boards, notes};
+use super::{boards, draw, notes};
 use crate::ctx::{Ctx, Role};
 use crate::error::{CoreError, Result};
 use crate::{Channel, Core, util};
@@ -232,6 +232,7 @@ fn copy_note(ctx: &Ctx, from: i64, board: &str, column: Option<&str>) -> Result<
     ctx.tx.execute(
         "UPDATE notes SET body = ?2, x = ?3, y = ?4, icon = ?5, cover_image_id = ?6, tags = ?7 WHERE id = ?1",
         params![id, util::uncheck(&body), x, y, icon, new_cover, tags])?;
+    draw::copy_files(ctx, from, id)?;
     if let Some(c) = column {
         ctx.tx.execute(
             "UPDATE notes SET column_id = ?2, pos = (SELECT COALESCE(MAX(pos), 0) + 1 FROM notes WHERE column_id = ?2 AND deleted_at IS NULL) WHERE id = ?1", params![id, c])?;
@@ -325,9 +326,11 @@ fn copy_board(ctx: &Ctx, from: &str, title: &str, people: Option<&str>, made: &m
     }
     let mut stmt = ctx.tx.prepare("SELECT id, child_board_id FROM notes WHERE board_id = ?1 AND deleted_at IS NULL AND archived_at IS NULL ORDER BY pos, id")?;
     let rows: Vec<(i64, Option<String>)> = stmt.query_map([from], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
+    let mut twins = HashMap::new();
     for (old, child) in rows {
         let column = open_column(ctx, old, from)?.and_then(|c| columns.get(&c).cloned());
         let note = copy_note(ctx, old, &id, column.as_deref())?;
+        twins.insert(old, note);
         let Some(child) = child.filter(|c| ctx.role(c).is_ok()) else { continue };
         let copy = match made.get(&child) {
             Some(c) => c.clone(),
@@ -337,6 +340,20 @@ fn copy_board(ctx: &Ctx, from: &str, title: &str, people: Option<&str>, made: &m
             }
         };
         ctx.tx.execute("UPDATE notes SET child_board_id = ?2 WHERE id = ?1", params![note, copy])?;
+    }
+    for a in draw::arrows_of(ctx, from)? {
+        let twin = |key: &str| a[key].as_i64().and_then(|n| twins.get(&n));
+        if let (Some(f), Some(t)) = (twin("from"), twin("to")) {
+            let arrow = util::new_id();
+            ctx.tx.execute("INSERT INTO arrows (id, from_note, to_note, label, created_at) VALUES (?1,?2,?3,?4,?5)", params![arrow, f, t, a["label"].as_str(), util::now()])?;
+            ctx.created("arrows", arrow);
+        }
+    }
+    let mut stmt = ctx.tx.prepare("SELECT id FROM areas WHERE board_id = ?1 AND deleted_at IS NULL")?;
+    for old in stmt.query_map([from], |r| r.get::<_, String>(0))?.collect::<rusqlite::Result<Vec<_>>>()? {
+        let area = util::new_id();
+        ctx.tx.execute("INSERT INTO areas (id, board_id, title, color, x, y, w, h, created_at) SELECT ?1, ?2, title, color, x, y, w, h, ?4 FROM areas WHERE id = ?3", params![area, id, old, util::now()])?;
+        ctx.created("areas", area);
     }
     Ok(id)
 }

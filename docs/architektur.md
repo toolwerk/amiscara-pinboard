@@ -33,13 +33,21 @@ Ein Board ist mit Konten (`members`) und Gruppen (`board_groups`) geteilt. Die S
 
 Erledigt wird ein Zettel auf vielen Wegen: Haken, Spalte, Abgleich, mehrere auf einmal. Was daraus folgt, hängt deshalb nicht am einzelnen Vorgang. Zeitpunkt und Archiv pflegen Trigger der Datenbank, den nächsten Zettel einer Wiederholung legt eine gemeinsame Stelle in `ops/many.rs` in derselben Transaktion an. So bleibt es ein Eintrag im Verlauf und ein Schritt zurück.
 
+## Pfeile, Bereiche und Dateien
+
+Ein Pfeil speichert nur seine zwei Zettel, kein Board und keinen Platz. Ob er zu sehen ist, ergibt sich beim Lesen: wenn beide auf demselben Board liegen und dort auch zu sehen sind. Deshalb muss beim Verschieben, Archivieren und Löschen niemand an Pfeile denken.
+
+Auch was in einem Bereich liegt, ist nirgends eingetragen. Der Platz der Zettel entscheidet. Beim Verschieben nimmt der Kern den Inhalt in derselben Transaktion mit.
+
+Der Inhalt von Dateien liegt unter seiner Prüfsumme in einer eigenen Tabelle, gleiche Dateien also nur einmal. Im Verlauf stehen nur Name und Größe. Ausgeliefert werden sie immer als Download und nie mit ihrem eigenen Typ, damit im Namen des Pinboards kein fremdes HTML läuft.
+
 ## Abgleich mit Nextcloud und GitHub
 
 Die Vorgänge schreiben nur auf, was verknüpft sein soll. Mit den Diensten spricht ein eigener Thread: kurz nach einer Änderung im Pinboard und einmal pro Minute für Änderungen dort. Das Pinboard muss dafür nicht aus dem Internet erreichbar sein.
 
 Zu jeder Verknüpfung ist der Stand beider Seiten nach dem letzten Abgleich gespeichert. Verglichen wird jedes Feld einzeln (Titel, Text, erledigt, Fälligkeit). Hat sich eine Seite geändert, gilt sie. Haben sich beide geändert, gilt der andere Dienst, weil die Fassung aus dem Pinboard im Verlauf bleibt. Die Regel steht in `pinboard-core/src/sync.rs`.
 
-Der Abgleich handelt im Namen des Kontos, dem die Verbindung gehört. Darf es das Board nicht mehr bearbeiten, geht nichts mehr hinaus und nichts mehr herein. Einträge in Nextcloud werden zeilenweise geändert, damit Uhrzeit, Ort und Erinnerungen bleiben. Bilder bleiben im Pinboard.
+Der Abgleich handelt im Namen des Kontos, dem die Verbindung gehört. Darf es das Board nicht mehr bearbeiten, geht nichts mehr hinaus und nichts mehr herein. Einträge in Nextcloud werden zeilenweise geändert, damit Uhrzeit, Ort und Erinnerungen bleiben. Bilder und Dateien bleiben im Pinboard.
 
 **Kommentare** haben eine eigene, einfachere Regel: Jeder gehört dem, der ihn geschrieben hat, also gibt es keinen Konflikt. Gespeichert ist der Text, den der andere Dienst zuletzt bekommen hat. Vor dem Senden wird ein Kommentar als unterwegs markiert. Geht die Antwort verloren, sucht der nächste Versuch erst nach ihm, statt ihn doppelt zu schreiben.
 

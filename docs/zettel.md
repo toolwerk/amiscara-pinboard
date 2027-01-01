@@ -19,7 +19,9 @@ Strg oder Cmd und Eingabe speichert.
 
 ## Bilder
 
-Einfügen aus der Zwischenablage, hineinziehen oder „Bild“ drücken. PNG, JPEG, GIF und WebP bis 8 MB. Bilder liegen in der Datenbank und sind nur für Leute mit Zugriff auf das Board sichtbar.
+Einfügen aus der Zwischenablage, hineinziehen oder „Bild oder Datei“ drücken. PNG, JPEG, GIF und WebP bis 8 MB. Bilder liegen in der Datenbank und sind nur für Leute mit Zugriff auf das Board sichtbar.
+
+Alles andere, etwa ein PDF, hängt als [Datei](anhaenge.md) am Zettel.
 
 ## Icon und Titelbild
 
@@ -43,4 +45,4 @@ Jeder Zettel hat einen Haken, unabhängig von Spalten. Gibt es eine Spalte für 
 
 ![Menü eines Zettels](bilder/zettelmenue.png)
 
-Die drei Punkte sparen das Öffnen: erledigen, selbst übernehmen, in ein Board verwandeln, in eine andere Spalte oder auf ein anderes Board legen, Farbe wechseln, kopieren, auswählen, archivieren, löschen. Ein gelöschter Zettel kommt mit „Rückgängig“ oder über den Verlauf wieder.
+Die drei Punkte sparen das Öffnen: erledigen, selbst übernehmen, einen [Pfeil](pfeile-und-bereiche.md) zeichnen, in ein Board verwandeln, in eine andere Spalte oder auf ein anderes Board legen, Farbe wechseln, kopieren, auswählen, archivieren, löschen. Ein gelöschter Zettel kommt mit „Rückgängig“ oder über den Verlauf wieder.

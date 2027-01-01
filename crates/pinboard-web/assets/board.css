@@ -250,5 +250,24 @@ button.pb-twist { cursor: pointer; } button.pb-twist:hover { background: color-m
 .is-narrow .pb-pick-bar { flex-wrap: wrap; justify-content: center; width: calc(100% - 24px); bottom: 12px; } .is-narrow .pb-pick-count { flex-basis: 100%; text-align: center; padding-top: 4px; } .is-narrow .pb-pick-word { display: none; }
 .pb-link { text-align: left; cursor: pointer; overflow-wrap: anywhere; } .pb-link:hover { text-decoration: underline; }
 .pb-said { list-style: decimal; padding-left: 1.5rem; font-size: var(--text-sm); max-height: 30vh; overflow: auto; }
+/* ---- arrows and areas */
+:root { --pb-line: color-mix(in oklab, var(--color-base-content) 78%, var(--color-base-100)); } [data-surface=schultafel] { --pb-line: #fff; }
+.pb-lines { position: absolute; left: 0; top: 0; overflow: visible; z-index: 6; pointer-events: none; }
+.pb-lines path { fill: none; stroke: var(--pb-line); stroke-width: 2.5; stroke-linecap: round; } .pb-lines marker path { fill: var(--pb-line); stroke: none; }
+.pb-lines .is-new { stroke-dasharray: 6 6; } .can-edit .pb-lines .pb-line-hit { stroke: transparent; stroke-width: 18; pointer-events: stroke; cursor: pointer; } .pb-lines .pb-line-hit { stroke: transparent; }
+.pb-arrow { position: absolute; z-index: 7; width: 16px; height: 16px; transform: translate(-50%, -50%); border-radius: 50%; background: var(--pb-line); border: 2px solid var(--pb-ground); opacity: 0; cursor: pointer; }
+.pb-arrow:is(:hover, :focus-visible, .is-near) { opacity: 1; } .pb-arrow:disabled { cursor: default; }
+.pb-arrow.has-label { width: max-content; max-width: 180px; height: auto; padding: 1px 8px; border-radius: 8px; opacity: 1; background: var(--color-base-100); color: var(--color-base-content); border: 1px solid var(--color-base-300); font-size: 12px; line-height: 18px; overflow-wrap: anywhere; }
+.pb-port { position: absolute; z-index: 8; right: -11px; top: 50%; width: 22px; height: 22px; margin-top: -11px; border-radius: 50%; background: var(--color-primary); border: 3px solid var(--pb-ground); opacity: 0; cursor: crosshair; transition: opacity .12s; }
+.pb-note:hover > .pb-port { opacity: 1; } .is-drag > .pb-port, .is-drawing .pb-port { opacity: 0 !important; } @media (hover: none) { .pb-port { display: none; } }
+.is-drawing, .is-drawing * { cursor: crosshair !important; } .is-drawing .pb-note:hover { outline: 3px solid var(--color-primary); outline-offset: 2px; }
+.pb-draw-hint { position: absolute; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: 20; padding: 8px 16px; border-radius: 12px; background: var(--color-base-content); color: var(--color-base-100); font-size: var(--text-sm); width: max-content; max-width: calc(100% - 32px); }
+.pb-zone { position: absolute; border: 2px solid color-mix(in oklab, var(--paper) 70%, var(--color-base-content)); border-radius: 14px; background: color-mix(in oklab, var(--paper) 42%, transparent); }
+.pb-zone-head { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px 0 14px; } .can-edit .pb-zone-head { cursor: grab; touch-action: none; }
+.pb-zone-head h2 { flex: 1; min-width: 0; font-size: 15px; font-weight: 600; color: var(--n-ink); overflow-wrap: anywhere; } .pb-zone-head .pb-more { margin: 0; }
+[data-surface=schultafel] .pb-zone[data-swatch=white] h2, [data-surface=kork] .pb-zone[data-swatch=white] h2 { color: var(--n-ink); }
+.pb-zone-grip { position: absolute; right: 0; bottom: 0; width: 24px; height: 24px; cursor: nwse-resize; touch-action: none; } .pb-zone-grip::after { content: ''; position: absolute; right: 5px; bottom: 5px; width: 10px; height: 10px; border: solid var(--n-ink2); border-width: 0 2px 2px 0; border-radius: 0 0 6px 0; }
+@media (max-width: 1240px) { .pb-tools:not(.pb-pick-bar) .pb-tool-word { display: none; } .pb-pick-bar .pb-pick-word { display: none; } }
 /* Messages stand above the buttons at the bottom of a board. */
 .pb-toasts { bottom: 80px; }
+.pb-toasts .alert:not(.alert-error) { background: var(--color-base-100); border: 1px solid var(--color-base-300); box-shadow: 0 6px 20px rgb(0 0 0 / .18); }

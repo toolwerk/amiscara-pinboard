@@ -161,7 +161,7 @@ function search() {
 
 document.addEventListener('click', (e) => {
   const a = e.target.closest('a[href^="/"]');
-  if (!a || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.button || a.getAttribute('href').startsWith('/bilder/')) return;
+  if (!a || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.button || a.getAttribute('href').match(/^\/(bilder|anhaenge)\//)) return;
   e.preventDefault();
   document.querySelectorAll('dialog[open]').forEach((d) => d.close());
   history.pushState(null, '', a.getAttribute('href'));

@@ -248,7 +248,7 @@ impl<'a> Ctx<'a> {
         let parsed: Vec<(&'static str, Sql, &Value)> = rows
             .iter()
             .filter_map(|r| {
-                let table = ["boards", "columns", "notes", "links", "comments"].into_iter().find(|t| r["table"] == *t)?;
+                let table = ["boards", "columns", "notes", "links", "comments", "arrows", "areas", "files"].into_iter().find(|t| r["table"] == *t)?;
                 let id = match &r["id"] {
                     Value::Number(n) => Sql::Integer(n.as_i64()?),
                     Value::String(s) => Sql::Text(s.clone()),

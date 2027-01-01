@@ -41,6 +41,8 @@ Die Seitenleiste zeigt alle Boards als Baum zum Auf- und Zuklappen. Boards von a
 - Der Vollbildknopf blendet alles außer der Tafel aus.
 - Doppelklick auf die Tafel legt genau dort einen Zettel an.
 
+Zusammenhänge zeigen [Pfeile, und benannte Bereiche](pfeile-und-bereiche.md) gliedern die Tafel.
+
 ## Suchen
 
 ![Suchfeld mit einem Treffer](bilder/suche.png)

@@ -157,6 +157,15 @@ def main():
         for i, (t, col) in enumerate((("Lesekreis", "yellow"), ("Repair-Café im Frühjahr", "blue"), ("Bücherschrank am Bahnhof", "green"), ("Spieleabend", "pink"), ("Kleidertausch", "white"))):
             note(ideen, t, color=col, x=60 + (i % 3) * 300, y=50 + (i // 3) * 190 + (i % 2) * 40, assignee="ich" if i == 0 else None) if i == 0 else note(ideen, t, color=col, x=60 + (i % 3) * 300, y=50 + (i // 3) * 190 + (i % 2) * 40)
 
+        markt = board("Sommerfest", arrangement="free")
+        m = {t: note(markt, t, x=x, y=y, **k) for t, x, y, k in (("Platz anfragen", 60, 90, {"color": "blue"}), ("Strom und Wasser", 60, 250, {}), ("Programm festlegen", 400, 90, {"icon": "music"}), ("Plakat gestalten", 760, 90, {"color": "pink", "icon": "paintbrush"}), ("Plakat drucken", 760, 290, {"color": "pink"}), ("Kuchenliste", 400, 250, {"color": "green"}))}
+        for a, z, t in (("Platz anfragen", "Programm festlegen", "nach Zusage"), ("Platz anfragen", "Strom und Wasser", ""), ("Programm festlegen", "Plakat gestalten", ""), ("Plakat gestalten", "Plakat drucken", "bis 1. Mai")):
+            api(c, "arrow_create", **{"from": m[a], "to": m[z], "label": t})
+        api(c, "area_create", board=markt, title="Vorbereitung", x=36, y=30, w=620, h=340)
+        api(c, "area_create", board=markt, title="Werbung", x=736, y=30, w=290, h=380, color="pink")
+        for name, text in (("Lageplan.pdf", b"%PDF-1.4 " + b" " * 184_000), ("Nutzungsvertrag.docx", b"PK" + b" " * 42_000)):
+            api(c, "file_add", note=m["Platz anfragen"], name=name, content_base64=base64.b64encode(text).decode())
+
         c2 = b.new_context(**size)
         assert c2.request.post(f"{B}/api/login", data={"email": "berta@example.org", "password": PW}, headers={"Origin": B}).ok
         q = c2.new_page(); watch(q)
@@ -182,6 +191,9 @@ def main():
         at(f"/board/{kino}", ".pb-note"); shot("anordnung-spalten")
         at(f"/board/{ideen}", ".pb-note"); shot("anordnung-frei")
         at(f"/board/{fest}", ".pb-note"); shot("unterboard")
+        at(f"/board/{markt}", ".pb-arrow"); shot("pfeile")
+        g.locator(".pb-arrow", has_text="nach Zusage").click(); shot("pfeil-menue"); close()
+        at(f"/board/{markt}?zettel={m['Platz anfragen']}", ".pb-files .pb-row"); shot("anhaenge"); close()
 
         # ---- Zettel, Kommentare, Glocke
         first = api(c, "comment_add", note=holz, body="@Berta Beispiel, reicht uns der kleine Anhänger?")
@@ -237,7 +249,7 @@ def main():
         at(f"/board/{bau}", ".pb-note"); g.get_by_role("button", name="im Archiv").click(); g.wait_for_selector("dialog .pb-link"); shot("archiv"); close()
         note_of("Rasen").click(); g.wait_for_selector(".pb-tag-editor"); shot("wiederholen"); close()
         api(c, "board_update", board=fest, template=True)
-        at(f"/board/{ideen}", ".pb-note"); g.locator(".pb-tools").get_by_role("button", name="Board").click(); g.fill("#nb-title", "Sommerfest"); g.select_option("#nb-from", label="Einweihung"); shot("vorlage"); close()
+        at(f"/board/{ideen}", ".pb-note"); g.locator(".pb-tools").get_by_role("button", name="Board").click(); g.fill("#nb-title", "Einweihung Spielplatz"); g.select_option("#nb-from", label="Einweihung"); shot("vorlage"); close()
 
         # ---- Einstellungen
         pages = {"darstellung": ("darstellung", ".pb-preview"), "zugaenge": ("zugang", ".admin-card"), "benachrichtigungen": ("benachrichtigungen", "#ntfy"),

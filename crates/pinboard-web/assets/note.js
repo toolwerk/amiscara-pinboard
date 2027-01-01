@@ -8,6 +8,7 @@ import { canDictate, listen, weave, NOTHING } from './speech.js';
 import { single } from './quick.js';
 import { assigneeSelect, talk } from './talk.js';
 import { tagEditor, repeatSelect, ruleText } from './many.js';
+import { arrowRows } from './draw.js';
 
 export async function openNote(id, { reload, fresh = false }) {
   // `base` is the text the writing began with, `draft` what stands in the
@@ -117,6 +118,23 @@ export async function openNote(id, { reload, fresh = false }) {
     render();
   }
 
+  /** Pictures go into the text, everything else hangs on the note. */
+  async function addFiles(files) {
+    for (const file of files) {
+      if (file.type.match(/^image\/(png|jpeg|gif|webp)$/)) { await addImage(file); continue; }
+      if (file.size > 25 * 1024 * 1024) throw new Error(`„${file.name}“ ist größer als 25 MB.`);
+      if (file.size > 1024 * 1024) toast(`„${file.name}“ wird hochgeladen`);
+      const r = await fetch(`/anhaenge/${id}?name=${encodeURIComponent(file.name)}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file });
+      if (!r.ok) throw new Error((await r.json().catch(() => null))?.error?.message || 'Die Datei ließ sich nicht hochladen.');
+      if (editing) note = await api('note_get', { note: id });
+      else await load();
+    }
+    if (editing) render();
+  }
+  const size = (n) => (n < 1e6 ? `${Math.max(1, Math.round(n / 1e3))} KB` : `${(n / 1e6).toLocaleString('de-DE', { maximumFractionDigits: 1 })} MB`);
+  const fileRows = (may) => note.file_list.map((f) => h('div', { class: 'pb-row' }, icon('paperclip'), h('div', {}, h('a', { class: 'pb-link', href: `/anhaenge/${f.id}`, download: f.name }, f.name), h('small', {}, `${size(f.size)}, von ${f.account}`)),
+    may ? h('button', { type: 'button', class: 'btn btn-ghost btn-square btn-sm', 'aria-label': `„${f.name}“ löschen`, onclick: async () => { await api('file_delete', { file: f.id }); await load(); toast(`„${f.name}“ gelöscht`, false, { text: 'Rückgängig', run: async () => { await api('undo', { board: note.board_id }); await load().catch(() => {}); } }); } }, icon('x')) : null));
+
   function render() {
     hush();
     // The field for a comment is the same one as before: who writes goes on.
@@ -142,10 +160,11 @@ export async function openNote(id, { reload, fresh = false }) {
       text.querySelectorAll('a[href^="http"]').forEach((a) => { a.target = '_blank'; a.rel = 'noopener noreferrer'; });
     } else text.append(h('p', { class: 'pb-hint' }, may ? 'Noch kein Text.' : 'Kein Text.'));
 
-    const file = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/gif,image/webp', hidden: true, onchange: (e) => addImage(e.target.files[0]) });
+    const file = h('input', { type: 'file', multiple: true, hidden: true, onchange: (e) => addFiles([...e.target.files]) });
     const column = board?.columns.find((c) => c.id === note.column_id);
     const row = (label, control) => h('div', { class: 'pb-row' }, h('div', {}, label), control);
     const done = async () => { await api('note_done', { note: id, done: !note.done }); await load(); };
+    const arrows = arrowRows(id, may, (other) => { d.close(); openNote(other, { reload }); }, async () => { await reload(); await load(); });
     box.replaceChildren(
       h('div', { class: 'pb-note-main' }, h('div', { class: 'pb-note-top-close' }, closeButton()), h('div', { class: 'pb-hint' }, `Zettel ${note.id}, ${board?.title || ''}${column && board.arrangement !== 'free' ? ` / ${column.title}` : ''}${note.archived ? ', im Archiv' : note.done ? ', erledigt' : ''}`), note.cover ? h('img', { class: 'pb-cover-large', src: `/bilder/${note.cover}`, alt: 'Titelbild' }) : null, title, h('p', { class: 'pb-hint pb-others', role: 'status', hidden: true }), text, file,
         may && !editing ? h('div', { class: 'pb-actions' },
@@ -153,8 +172,9 @@ export async function openNote(id, { reload, fresh = false }) {
           h('button', { type: 'button', class: `btn btn-sm${note.done ? '' : ' btn-primary'}`, onclick: done }, icon(note.done ? 'rotate-ccw' : 'check'), note.done ? 'Wieder öffnen' : 'Auf erledigt setzen'),
           h('button', { type: 'button', class: 'btn btn-sm', onclick: () => { edit(true); box.querySelector('.pb-area').focus(); } }, icon('pencil'), 'Text bearbeiten'),
           canDictate ? h('button', { type: 'button', class: 'btn btn-sm', title: 'Text diktieren (D)', onclick: dictateMore }, noteIcon('mic', 'size-4'), 'Text diktieren') : null,
-          h('button', { type: 'button', class: 'btn btn-sm', onclick: () => file.click() }, icon('image'), 'Bild'),
-          note.child ? null : h('button', { type: 'button', class: 'btn btn-sm', onclick: async () => { await api('note_to_board', { note: id }); await load(); } }, icon('square-kanban'), 'In Board verwandeln')) : null, comments.el),
+          h('button', { type: 'button', class: 'btn btn-sm', onclick: () => file.click() }, icon('paperclip'), 'Bild oder Datei'),
+          note.child ? null : h('button', { type: 'button', class: 'btn btn-sm', onclick: async () => { await api('note_to_board', { note: id }); await load(); } }, icon('square-kanban'), 'In Board verwandeln')) : null,
+        note.file_list.length ? h('section', { class: 'pb-files' }, h('h2', { class: 'pb-side-title' }, 'Dateien'), fileRows(may)) : null, comments.el),
       h('aside', { class: 'pb-note-side' }, h('div', { class: 'pb-actions' }, h('h2', { class: 'pb-side-title flex-1' }, 'Eigenschaften'), closeButton()),
         h('div', {},
           row('Zuständig', may ? assigneeSelect(note, (assignee) => change({ assignee })) : note.assignee?.name || 'niemand'),
@@ -170,6 +190,7 @@ export async function openNote(id, { reload, fresh = false }) {
           may ? row('Icon oder Bild', h('button', { type: 'button', class: 'btn btn-sm', onclick: () => facePicker(note, load) }, note.icon ? noteIcon(note.icon) : icon('image'), note.icon || note.cover ? 'Ändern' : 'Wählen')) : null,
           note.child?.accessible ? row(h('span', {}, 'Board', h('small', {}, `${note.child.done} von ${note.child.total} erledigt`)), h('a', { class: 'btn btn-sm', href: `/board/${note.child.id}` }, 'Öffnen')) : null),
         may || note.links.length ? h('div', {}, h('h2', { class: 'pb-side-title' }, 'Verknüpft'), linkRows({ ...note, repo: board?.repo?.repo }, may, load)) : null,
+        arrows.length ? h('div', {}, h('h2', { class: 'pb-side-title' }, 'Pfeile'), arrows) : null,
         h('div', {}, h('h2', { class: 'pb-side-title' }, 'Verlauf'), h('ul', { class: 'pb-changes' }, note.history.map((c) => changeRow(c, () => load().catch(() => d.close()))))),
         may ? h('div', { class: 'pb-actions' }, h('button', { type: 'button', class: 'btn btn-sm', onclick: async () => { await api('note_delete', { note: id }); d.close(); toast(`„${note.title}“ gelöscht`, false, { text: 'Rückgängig', run: async () => { await api('undo', { board: note.board_id }); reload(); } }); } }, icon('trash-2'), 'Zettel löschen')) : null));
     comments.show(note.comment_list, may, note.links);
@@ -203,9 +224,9 @@ export async function openNote(id, { reload, fresh = false }) {
   setOpened({ changed, people });
   if (current() && current().role !== 'read') refreshLists();
   d = modal(box, () => { hush(); comments.leave(); setOpened(null); if (editing) write(null); if (location.search) history.replaceState(null, '', location.pathname); reload(); });
-  d.addEventListener('paste', (e) => { const f = [...e.clipboardData.files].find((x) => x.type.startsWith('image/')); if (f && current()?.role !== 'read') { e.preventDefault(); addImage(f); } });
+  d.addEventListener('paste', (e) => { const files = [...e.clipboardData.files]; if (files.length && current()?.role !== 'read') { e.preventDefault(); addFiles(files); } });
   d.addEventListener('keydown', (e) => { if (e.key.toLowerCase() === 'd' && canDictate && !editing && single(e) && !document.querySelector('.pb-menu') && [...document.querySelectorAll('dialog[open]')].at(-1) === d && current()?.role !== 'read') { e.preventDefault(); dictateMore(); } });
   d.addEventListener('dragover', (e) => e.preventDefault());
-  d.addEventListener('drop', (e) => { e.preventDefault(); if (current()?.role !== 'read' && e.dataTransfer.files[0]) addImage(e.dataTransfer.files[0]); });
+  d.addEventListener('drop', (e) => { e.preventDefault(); if (current()?.role !== 'read' && e.dataTransfer.files.length) addFiles([...e.dataTransfer.files]); });
   if (fresh) box.querySelector('.pb-title').select();
 }

@@ -108,6 +108,34 @@ fn post(path: &str, headers: &[(&str, &str)], body: Value) -> Request<Body> {
     r.body(Body::from(body.to_string())).unwrap()
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_file_goes_up_and_comes_back() {
+    let s = server().await;
+    let dir = std::env::temp_dir().join(format!("pinboard-{}", pinboard_core::util::new_id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let (from, to) = (dir.join("Plan für März.html"), dir.join("zurück"));
+    std::fs::write(&from, "<script>1</script>").unwrap();
+    cli(&s, Command::NewBoard { title: "P".into(), parent: None, arrangement: None }).await.unwrap();
+    let frank = s.core.token(&s.token, Channel::Api).unwrap();
+    let note = s.core.execute(&frank, "note_create", json!({"board": "P", "title": "a"})).unwrap()["id"].as_i64().unwrap();
+    cli(&s, Command::File(cli::File::Add { note, file: from.clone() })).await.unwrap();
+    let file = s.core.execute(&frank, "note_get", json!({"note": note})).unwrap()["file_list"][0].clone();
+    assert_eq!((&file["name"], &file["size"]), (&json!("Plan für März.html"), &json!(18)));
+    let id = file["id"].as_str().unwrap().to_owned();
+    cli(&s, Command::File(cli::File::Get { id: id.clone(), to: to.clone() })).await.unwrap();
+    assert_eq!(std::fs::read(&to).unwrap(), std::fs::read(&from).unwrap());
+    // Never shown as a page of this server, and not for strangers.
+    let get = |auth: Option<&str>| { let mut r = Request::get(format!("/anhaenge/{id}")); if let Some(a) = auth { r = r.header("authorization", format!("Bearer {a}")); } r.body(Body::empty()).unwrap() };
+    let answer = send(&s.core, get(Some(&s.token))).await;
+    assert!(answer.headers()["content-disposition"].to_str().unwrap().starts_with("attachment") && answer.headers()["content-type"] == "application/octet-stream");
+    assert_eq!(send(&s.core, get(None)).await.status(), StatusCode::UNAUTHORIZED);
+    let up = |origin: &str, kind: &str| Request::post(format!("/anhaenge/{note}?name=x")).header("host", "pinboard.example").header("origin", origin).header("content-type", kind).body(Body::from("x")).unwrap();
+    assert_eq!(send(&s.core, up("https://evil.example", "application/octet-stream")).await.status(), StatusCode::FORBIDDEN);
+    assert_eq!(send(&s.core, up("https://pinboard.example", "text/plain")).await.status(), StatusCode::FORBIDDEN);
+    assert_eq!(send(&s.core, up("https://pinboard.example", "application/octet-stream")).await.status(), StatusCode::UNAUTHORIZED);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
 #[tokio::test]
 async fn setup_login_and_the_cookie() {
     let core = Arc::new(Core::in_memory().unwrap());

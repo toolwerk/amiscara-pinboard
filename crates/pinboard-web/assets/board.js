@@ -8,6 +8,7 @@ import { linkMarks, boardRepo } from './links.js';
 import { quickNote, keys } from './quick.js';
 import { canDictate } from './speech.js';
 import { useBoard, passes, filterButton, filterChip, picked, isPicked, keepPicked, pick, pickBar, lasso, placesAround, tagChips, ruleText, newBoardDialog, copyBoard, archiveDialog } from './many.js';
+import { useDrawing, drawLines, isDrawing, stopDrawing, startArrow, finish, port, zoneEl, isPulling, around } from './draw.js';
 import { follow, unfollow, others, isHere, writers, drawMice } from './live.js';
 import { zoom, boardPoint, placeInView, viewTools, openView, closeView, isPanning } from './view.js';
 
@@ -29,7 +30,7 @@ export async function boardPage(id, note) {
   follow(board.id, { change: changed, people: showPeople, again: () => refreshBoard().catch(() => {}) });
   if (note) openNote(note, { reload });
 }
-export function leaveBoard() { board = null; drag = null; unfollow(); closeView(); }
+export function leaveBoard() { stopDrawing(); board = null; drag = null; unfollow(); closeView(); }
 
 /** Somebody has changed something, here or on a board that shows this one. */
 async function changed(e) {
@@ -77,13 +78,13 @@ export async function reload() {
 export async function refreshBoard() {
   if (!board) return;
   // While something is held, the board stays; it catches up afterwards.
-  if (drag || isPanning()) {
+  if (drag || isPanning() || isPulling() || isDrawing()) {
     if (!late) { late = true; addEventListener('pointerup', () => setTimeout(() => { late = false; refreshBoard().catch(() => {}); }, 300), { once: true }); }
     return;
   }
   const id = board.id;
   const fresh = await api('board_get', { board: id, known_version: board.version });
-  if (fresh.unchanged || board?.id !== id || drag || isPanning()) return;
+  if (fresh.unchanged || board?.id !== id || drag || isPanning() || isPulling() || isDrawing()) return;
   board = fresh;
   render();
   loadBoards();
@@ -151,7 +152,7 @@ function render() {
     if (narrow.matches) page.append(h('button', { type: 'button', class: 'btn btn-primary pb-mobile-add', onclick: () => addNote(typeof tab === 'string' ? tab : null) }, icon('plus'), 'Zettel anlegen'),
       canDictate ? h('button', { type: 'button', class: 'btn btn-square pb-mobile-mic', 'aria-label': 'Zettel diktieren', onclick: () => quick(true) }, noteIcon('mic', 'size-5')) : '');
     else {
-      tools.append(tool('sticky-note', 'Zettel', () => addNote()), ...(canDictate ? [h('button', { type: 'button', class: 'btn btn-ghost btn-square btn-sm', 'aria-label': 'Zettel diktieren', title: 'Zettel diktieren (D)', onclick: () => quick(true) }, noteIcon('mic', 'size-4'))] : []), ...(free() ? [] : [tool('table-2', 'Spalte', addColumn)]), tool('square-kanban', 'Board', addBoard), tool('undo-2', 'Rückgängig', () => undo()), tool('history', 'Verlauf', showHistory), h('span', { class: 'pb-tools-line', 'aria-hidden': 'true' }));
+      tools.append(tool('sticky-note', 'Zettel', () => addNote()), ...(canDictate ? [h('button', { type: 'button', class: 'btn btn-ghost btn-square btn-sm', 'aria-label': 'Zettel diktieren', title: 'Zettel diktieren (D)', onclick: () => quick(true) }, noteIcon('mic', 'size-4'))] : []), ...(free() ? [] : [tool('table-2', 'Spalte', addColumn)]), tool('square-kanban', 'Board', addBoard), ...(board.arrangement === 'columns' ? [] : [tool('sticky-note', 'Bereich', addZone, 'layout-grid')]), tool('undo-2', 'Rückgängig', () => undo()), tool('history', 'Verlauf', showHistory), h('span', { class: 'pb-tools-line', 'aria-hidden': 'true' }));
       surface.addEventListener('dblclick', (e) => {
         if (e.target.closest('.pb-note, .pb-col') || board.arrangement === 'columns') return;
         addNote(null, boardPoint(e.clientX, e.clientY));
@@ -160,7 +161,7 @@ function render() {
   }
   if (!narrow.matches) {
     tools.append(...viewTools());
-    page.append(picked.size && edit ? pickBar(board, { act, redraw: render, swatches, pickBoard: pickFor }) : tools);
+    page.append(picked.size && edit ? pickBar(board, { act, redraw: render, swatches, pickBoard: pickFor, frame: addZone }) : tools);
     if (edit) lasso(surface, render);
   } else if (picked.size && edit) {
     page.querySelectorAll('.pb-mobile-add, .pb-mobile-mic').forEach((el) => el.remove());
@@ -169,9 +170,10 @@ function render() {
   stage.replaceChildren(page);
   if (narrow.matches) surface.scrollTo(0, place);
   else { openView(surface); drawMice(); }
+  useDrawing(board, edit, act);
   if (focus) stage.querySelector(`.pb-note[data-id="${focus}"]`)?.focus({ preventScroll: true });
 }
-const tool = (name, text, run) => h('button', { type: 'button', class: 'btn btn-ghost btn-sm', onclick: run }, icon(name), text);
+const tool = (name, text, run, other) => h('button', { type: 'button', class: 'btn btn-ghost btn-sm', 'aria-label': text, title: text, onclick: run }, icon(other || name), h('span', { class: 'pb-tool-word' }, text));
 
 // ---- layouts
 const inColumn = (id) => board.notes.filter((n) => n.column_id === id && passes(n));
@@ -193,6 +195,7 @@ function row(canvas) {
 }
 
 function surfaceNotes(canvas) {
+  canvas.append(...board.areas.map((a) => zoneEl(a, { edit: canEdit(), act, swatches })));
   if (!free()) {
     for (const c of board.columns) {
       const el = columnEl(c, inColumn(c.id));
@@ -242,11 +245,13 @@ function noteEl(n) {
       n.due ? h('span', { class: !n.done && n.due < today() ? 'is-late' : '' }, icon('calendar', 'size-3.5'), !n.done && n.due < today() ? `überfällig, ${dateText(n.due)}` : dateText(n.due)) : null,
       n.repeat ? h('span', { title: ruleText(n.repeat) }, icon('repeat', 'size-3.5'), h('span', { class: 'sr-only' }, ruleText(n.repeat))) : null,
       n.checklist ? h('span', {}, icon('list-checks', 'size-3.5'), `${n.checklist.done} von ${n.checklist.total}`) : null,
+      n.files ? h('span', { title: n.files === 1 ? 'Eine Datei' : `${n.files} Dateien` }, icon('paperclip', 'size-3.5'), n.files) : null,
       n.comments ? h('span', { title: n.comments === 1 ? 'Ein Kommentar' : `${n.comments} Kommentare` }, icon('messages-square', 'size-3.5'), n.comments) : null, linkMarks(n),
       writers(n.id).length ? writingEl(writers(n.id)) : null),
     n.assignee ? h('span', { class: 'pb-who', title: `Zuständig: ${n.assignee.name}` }, face(n.assignee, true), h('span', { class: 'sr-only' }, `Zuständig: ${n.assignee.name}`)) : null,
     h('button', { type: 'button', class: 'pb-check', disabled: !edit, 'aria-pressed': String(n.done), 'aria-label': n.done ? `„${n.title}“ wieder öffnen` : `„${n.title}“ auf erledigt setzen`, onclick: () => act('note_done', { note: n.id, done: !n.done }) }, h('span', {}, n.done ? icon('check', 'size-3') : null))));
-  const show = (e) => (edit && (picked.size || e?.shiftKey || e?.ctrlKey || e?.metaKey) ? pick(n.id, render) : openNote(n.id, { reload }));
+  if (edit && !narrow.matches) el.append(port(n.id));
+  const show = (e) => (isDrawing() ? finish(n.id) : edit && (picked.size || e?.shiftKey || e?.ctrlKey || e?.metaKey) ? pick(n.id, render) : openNote(n.id, { reload }));
   el.addEventListener('keydown', (e) => { if (e.target !== el) return; if (e.key === 'Enter') show(e); if (e.key === ' ' && edit) { e.preventDefault(); pick(n.id, render); } });
   if (edit && !narrow.matches) el.addEventListener('pointerdown', (e) => dragNote(e, n, el, show));
   else el.addEventListener('click', (e) => { if (!e.target.closest('button,a')) show(e); });
@@ -285,6 +290,7 @@ function dragNote(e, n, el, show) {
     const o = canvas.getBoundingClientRect();
     el.style.left = `${(box.left + ev.clientX - start.x - o.left) / zoom()}px`;
     el.style.top = `${(box.top + ev.clientY - start.y - o.top) / zoom()}px`;
+    drawLines();
     const under = free() ? null : document.elementFromPoint(ev.clientX, ev.clientY)?.closest('.pb-col');
     canvas.querySelectorAll('.pb-col.is-over').forEach((c) => c.classList.toggle('is-over', c === under));
     under?.classList.add('is-over');
@@ -329,6 +335,7 @@ function dragColumn(e, c) {
     drag = c;
     at = { x: c.x + (ev.clientX - start.x) / zoom(), y: c.y + (ev.clientY - start.y) / zoom() };
     el.style.left = `${at.x}px`; el.style.top = `${at.y}px`;
+    drawLines();
   };
   const end = () => {
     el.removeEventListener('pointermove', move);
@@ -360,6 +367,13 @@ function quick(speak) {
 keys({ n: () => quick(false), ...(canDictate ? { d: () => quick(true) } : {}) });
 const addColumn = () => ask('Spalte anlegen', 'Titel', '', 'Spalte anlegen', (title) => act('column_create', { board: board.id, title }));
 const addBoard = () => newBoardDialog(app.boards, board.id, reload, narrow.matches || board.arrangement === 'columns' ? {} : placeInView());
+/** An empty area in view, or one around notes. */
+function addZone(ids) {
+  // As large as the free room in view allows, so that it covers nothing.
+  const room = () => { for (const [w, h] of [[560, 360], [440, 280], [320, 200]]) { const at = placeInView({ width: w, height: h }); if (at) return { ...at, w, h }; } return { ...placeInView(), w: 560, h: 360 }; };
+  const place = Array.isArray(ids) ? around(ids) : room();
+  ask('Bereich anlegen', 'Titel', '', 'Anlegen', (title) => act('area_create', { board: board.id, title, ...place }));
+}
 const archive = () => archiveDialog(board, canEdit(), (id) => openNote(id, { reload }), reload);
 /** Next to the original, if there is a board above it that may be changed. */
 const copy = () => { const up = app.boards.find((b) => b.id === app.boards.find((x) => x.id === board.id)?.parent_id); copyBoard(board, up && up.role !== 'read' ? up.id : null, async (made) => { await loadBoards(); go(`/board/${made.id}`); }); };
@@ -385,6 +399,7 @@ function noteMenu(anchor, n) {
     { icon: 'folder', text: 'Auf ein anderes Board', run: () => otherBoard(n) },
     { line: true }, { node: swatches(n.color, (color) => { closeMenu(); act('note_update', { note: n.id, color }); }) },
     { icon: 'image', text: 'Icon oder Bild', run: () => facePicker(n, reload) },
+    narrow.matches ? null : { icon: 'arrow-right', text: 'Pfeil zeichnen', run: () => startArrow(n.id) },
     { icon: 'copy', text: 'Kopieren', run: () => act('note_copy', { note: n.id }, `„${n.title}“ kopiert`) },
     { icon: 'list-checks', text: 'Auswählen', sub: 'Um mehrere auf einmal zu ändern', run: () => pick(n.id, render) },
     n.done ? { icon: 'archive', text: 'Ins Archiv', run: () => act('notes_change', { notes: [n.id], archived: true }, `„${n.title}“ liegt im Archiv`) } : null, { line: true },

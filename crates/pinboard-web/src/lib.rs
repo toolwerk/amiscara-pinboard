@@ -83,13 +83,16 @@ fn cookie(headers: &HeaderMap, name: &str) -> Option<String> {
 /// A page on another site must not act with the cookie of this one.
 fn same_origin(headers: &HeaderMap) -> bool {
     let text = |name: HeaderName| headers.get(name).and_then(|v| v.to_str().ok());
-    let json = text(header::CONTENT_TYPE).is_some_and(|t| t.starts_with("application/json"));
-    let origin = match (text(header::ORIGIN), text(header::HOST)) {
+    text(header::CONTENT_TYPE).is_some_and(|t| t.starts_with("application/json")) && from_here(headers)
+}
+
+fn from_here(headers: &HeaderMap) -> bool {
+    let text = |name: HeaderName| headers.get(name).and_then(|v| v.to_str().ok());
+    match (text(header::ORIGIN), text(header::HOST)) {
         (None, _) => true,
         (Some(o), Some(h)) => o.split_once("://").is_some_and(|(_, host)| host.eq_ignore_ascii_case(h)),
         _ => false,
-    };
-    json && origin
+    }
 }
 
 fn authenticate(core: &Core, headers: &HeaderMap) -> Result<Principal, CoreError> {
@@ -173,6 +176,36 @@ async fn me(State(web): State<Web>, headers: HeaderMap) -> ApiResult {
 async fn image(State(web): State<Web>, Path(id): Path<String>, headers: HeaderMap) -> ApiResult {
     let (mime, bytes) = blocking(move || web.core.image(&authenticate(&web.core, &headers)?, &id)).await?;
     Ok(([(header::CONTENT_TYPE, mime), (header::CACHE_CONTROL, "private, max-age=86400, immutable".into())], bytes).into_response())
+}
+
+/// A file, always to save and never to show: it may be a page with scripts.
+async fn file(State(web): State<Web>, Path(id): Path<String>, headers: HeaderMap) -> ApiResult {
+    let (name, bytes) = blocking(move || web.core.file(&authenticate(&web.core, &headers)?, &id)).await?;
+    let to = format!("attachment; filename=\"datei\"; filename*=UTF-8''{}", percent(&name));
+    Ok(([(header::CONTENT_TYPE, "application/octet-stream".to_owned()), (header::CONTENT_DISPOSITION, to)], bytes).into_response())
+}
+
+/// `POST /anhaenge/<note>?name=<name>` with the file as it is. Who asks is
+/// checked before the content is read.
+async fn attach(State(web): State<Web>, Path(note): Path<String>, Query(q): Query<HashMap<String, String>>, request: Request) -> ApiResult {
+    let (parts, body) = request.into_parts();
+    let headers = parts.headers;
+    // Not a type that a form of another site can send.
+    let ours = headers.get(header::CONTENT_TYPE).is_some_and(|t| t == "application/octet-stream");
+    if !ours || (!headers.contains_key(header::AUTHORIZATION) && !from_here(&headers)) {
+        return Err(CoreError::Forbidden.into());
+    }
+    let core = web.core.clone();
+    let who = blocking(move || authenticate(&core, &headers)).await?;
+    let max = pinboard_core::ops::draw::MAX_FILE;
+    let bytes = axum::body::to_bytes(body, max).await.map_err(|_| CoreError::Invalid("Die Datei ist größer als 25 MB.".into()))?;
+    let out = blocking(move || {
+        let note: i64 = note.parse().map_err(|_| CoreError::NotFound("Diesen Zettel gibt es nicht.".into()))?;
+        let content = base64::Engine::encode(&base64::engine::general_purpose::STANDARD, &bytes);
+        web.core.execute(&who, "file_add", json!({"note": note, "name": q.get("name"), "content_base64": content}))
+    })
+    .await?;
+    Ok(Json(out).into_response())
 }
 
 /// Leaves only what every browser understands in a header.
@@ -341,6 +374,7 @@ pub fn router(web: Web) -> Router {
         .route("/oidc/callback", get(oidc_callback))
         .route("/assets/{*path}", get(assets::serve))
         .route("/bilder/{id}", get(image))
+        .route("/anhaenge/{id}", get(file).post(attach))
         .route("/healthz", get(health))
         .route("/api/openapi.json", get(openapi))
         .route("/api/setup", post(setup))
