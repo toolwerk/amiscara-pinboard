@@ -61,6 +61,11 @@ Boards, Spalten, Personen und Gruppen gibst du mit ihrem Namen an, Zettel mit ih
 | `member remove <BOARD> <WHO>` | Nimmt ein Recht weg |
 | `history <BOARD>` | Zeigt den Verlauf eines Boards |
 | `undo <BOARD>` | Nimmt die letzte eigene Änderung zurück oder eine bestimmte aus dem Verlauf |
+| `rule list <BOARD>` | Listet die Regeln eines Boards |
+| `rule add --when <WHEN> <BOARD>` | Legt eine Regel an |
+| `rule off <ID>` | Hält eine Regel an |
+| `rule on <ID>` | Schaltet sie wieder ein |
+| `rule delete <ID>` | Löscht eine Regel |
 | `poll start <BOARD>` | Beginnt eine Abstimmung |
 | `poll vote <NOTE> <DOTS>` | Klebt so viele eigene Punkte auf einen Zettel, 0 nimmt sie weg |
 | `poll end <BOARD>` | Beendet die Abstimmung und zeigt das Ergebnis |

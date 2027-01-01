@@ -324,3 +324,10 @@ button.pb-twist { cursor: pointer; } button.pb-twist:hover { background: color-m
 .pb-present .btn { width: 40px; height: 40px; flex: none; }
 .pb-present p { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 10px; padding: 0 8px; font-size: var(--text-sm); } .pb-present p span { color: var(--muted); font-variant-numeric: tabular-nums; } .pb-present p strong { overflow-wrap: anywhere; }
 @media (prefers-reduced-motion: reduce) { #stage.is-presenting, #stage.is-presenting :is(.pb-canvas, .pb-note, .pb-col, .pb-zone) { transition: none; } }
+
+/* Rules */
+.pb-rule > div { min-width: 0; overflow-wrap: anywhere; } .pb-rule small { display: flex; align-items: baseline; gap: 6px; } .pb-rule small svg { flex: none; align-self: center; }
+.pb-rule.is-off > div { opacity: .6; }
+.pb-rule-part { display: grid; gap: 8px; } .pb-rule-part h3 { font-weight: 600; }
+.pb-rule-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 4px 16px; }
+.pb-rule-colors { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

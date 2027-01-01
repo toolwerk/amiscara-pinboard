@@ -5,7 +5,7 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{Nothing, accounts, boards, draw, notes, talk};
+use super::{Nothing, accounts, boards, draw, notes, rules, talk};
 use crate::ctx::{Ctx, Role};
 use crate::error::Result;
 use crate::util;
@@ -86,7 +86,7 @@ fn collect(ctx: &Ctx, board: &str) -> Result<Value> {
             "child_board": if n["child"]["accessible"] == true { n["child"]["title"].clone() } else { Value::Null }, "child_board_id": n["child"]["id"],
             "urls": links, "files": draw::files_of(ctx, id)?, "comments": comments}));
     }
-    Ok(json!({"format": "amiscara-pinboard", "version": 1, "exported_at": util::now(), "board": {"id": board, "title": title, "arrangement": arrangement}, "columns": columns, "notes": all, "arrows": draw::arrows_of(ctx, board)?, "areas": draw::areas_of(ctx, board)?}))
+    Ok(json!({"format": "amiscara-pinboard", "version": 1, "exported_at": util::now(), "board": {"id": board, "title": title, "arrangement": arrangement}, "columns": columns, "notes": all, "arrows": draw::arrows_of(ctx, board)?, "areas": draw::areas_of(ctx, board)?, "rules": rules::plain(ctx, board)?}))
 }
 
 fn markdown(data: &Value) -> String {

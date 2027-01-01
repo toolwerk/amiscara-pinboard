@@ -203,7 +203,20 @@ impl<'a> Ctx<'a> {
     }
 
     pub(crate) fn write_change(&self) -> Result<()> {
-        let Some(change) = self.change.borrow_mut().take() else { return Ok(()) };
+        let Some(mut change) = self.change.borrow_mut().take() else { return Ok(()) };
+        let notes: Vec<(i64, Option<Value>)> = self
+            .touched
+            .borrow()
+            .iter()
+            .filter_map(|t| match t.id {
+                Sql::Integer(id) if t.table == "notes" => Some((id, t.before.clone())),
+                _ => None,
+            })
+            .collect();
+        let more = crate::ops::rules::follow(self, self.op, &notes)?;
+        if !more.is_empty() {
+            change.summary += &format!(". Regel: {}", more.join(", "));
+        }
         let mut rows = Vec::new();
         for t in self.touched.borrow().iter() {
             let id = match &t.id {
@@ -253,7 +266,7 @@ impl<'a> Ctx<'a> {
         let parsed: Vec<(&'static str, Sql, &Value)> = rows
             .iter()
             .filter_map(|r| {
-                let table = ["boards", "columns", "notes", "links", "comments", "arrows", "areas", "files", "polls"].into_iter().find(|t| r["table"] == *t)?;
+                let table = ["boards", "columns", "notes", "links", "comments", "arrows", "areas", "files", "polls", "rules"].into_iter().find(|t| r["table"] == *t)?;
                 let id = match &r["id"] {
                     Value::Number(n) => Sql::Integer(n.as_i64()?),
                     Value::String(s) => Sql::Text(s.clone()),

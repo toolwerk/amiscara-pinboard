@@ -4,7 +4,7 @@ Kanban-Board und Notizzettel auf einer großen Tafel. Zettel hängen frei oder s
 
 ![Board mit drei Spalten, freien Zetteln und einem Unterboard](docs/bilder/board-hell.png)
 
-**Stand:** Version 0.10.0. Alles im Einzelnen erklärt das [Handbuch](docs/README.md), was noch kommt, steht im [Umsetzungsplan](docs/umsetzungsplan.md).
+**Stand:** Version 0.11.0. Alles im Einzelnen erklärt das [Handbuch](docs/README.md), was noch kommt, steht im [Umsetzungsplan](docs/umsetzungsplan.md).
 
 ## Was es kann
 
@@ -18,6 +18,7 @@ Kanban-Board und Notizzettel auf einer großen Tafel. Zettel hängen frei oder s
 - [Schlagworte, Filter, Mehrfachauswahl und Archiv](docs/viele-zettel.md) für volle Tafeln
 - [Vorlagen und Zettel, die wiederkommen](docs/vorlagen-und-wiederholung.md)
 - [Kalender](docs/kalender.md) über alle Boards und [Wochenrückblick](docs/rueckblick.md), auch montags per Mail
+- [Regeln pro Board](docs/regeln.md): „Kommt ein Zettel in ‚In Arbeit‘, wird zuständig, wer ihn bewegt“
 - [Abstimmen mit Punkten](docs/abstimmen.md) und die Zettel nach dem Ergebnis ordnen
 - [Präsentieren](docs/praesentieren.md): die Tafel am Beamer, Bereich für Bereich
 - [Import](docs/import.md) aus Trello, Nextcloud Deck und anderen Pinboards
@@ -58,6 +59,8 @@ Kanban-Board und Notizzettel auf einer großen Tafel. Zettel hängen frei oder s
 | ![Tafel mit zwei benannten Bereichen und Zetteln, die Pfeile verbinden](docs/bilder/pfeile.png) | ![Geöffneter Zettel mit zwei angehängten Dateien](docs/bilder/anhaenge.png) |
 | **Abstimmen** | **Präsentieren** |
 | ![Board mit laufender Abstimmung, auf einigen Zetteln kleben Punkte](docs/bilder/abstimmen.png) | ![Ein Bereich füllt den Bildschirm](docs/bilder/praesentieren.png) |
+| **Regeln pro Board** | **Import** |
+| ![Drei Regeln eines Boards](docs/bilder/regeln.png) | ![Dialog zum Importieren aus Pinboard, Trello und Nextcloud Deck](docs/bilder/import.png) |
 | **Lese-Link für Gäste** | **Anmelden mit Passkey** |
 | ![Das Board, wie ein Gast es sieht](docs/bilder/gast.png) | ![Anmeldeseite mit dem Knopf für Passkeys](docs/bilder/anmelden.png) |
 | **Dunkel** | **Nur frei** |

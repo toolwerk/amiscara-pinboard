@@ -4,6 +4,14 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unreleased]
 
+## [0.11.0] - 2027-01-01
+
+### Hinzugefügt
+
+- Regeln pro Board: Kommt ein Zettel in eine Spalte, ist er neu, wird er erledigt oder bekommt er ein Schlagwort, folgen Zuständige, Fälligkeit, Spalte, Farbe oder Schlagworte von selbst
+- Kopien, Vorlagen, Export und Import bringen die Regeln mit
+- Neue Vorgänge: `rule_list`, `rule_create`, `rule_update`, `rule_delete`
+
 ## [0.10.0] - 2027-01-01
 
 ### Hinzugefügt

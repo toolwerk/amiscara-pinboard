@@ -77,6 +77,10 @@
 - [x] Präsentieren, Bereich für Bereich
 - [x] Abstimmen mit Punkten
 
+### M11 Von selbst (0.11)
+
+- [x] Regeln pro Board
+
 ### Später in Stufe 1
 
 - [ ] Fertiges Image veröffentlichen

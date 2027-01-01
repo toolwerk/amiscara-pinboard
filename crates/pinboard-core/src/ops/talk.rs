@@ -18,7 +18,7 @@ pub(crate) const KINDS: [&str; 4] = ["assigned", "mention", "comment", "due"];
 // ---- who looks after a note
 
 /// An account that may see the board; „ich“ is the caller.
-fn candidate(ctx: &Ctx, board: &str, who: &str) -> Result<String> {
+pub(super) fn candidate(ctx: &Ctx, board: &str, who: &str) -> Result<String> {
     let id = if who.trim().eq_ignore_ascii_case("ich") { ctx.who.id.clone() } else { accounts::find(ctx, who)? };
     let sees: bool = ctx.tx.query_row("SELECT EXISTS (SELECT 1 FROM access WHERE board_id = ?1 AND account_id = ?2)", [board, &id], |r| r.get(0))?;
     if sees { Ok(id) } else { Err(CoreError::Invalid(format!("„{who}“ hat keinen Zugriff auf dieses Board. Teil es zuerst."))) }

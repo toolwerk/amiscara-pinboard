@@ -9,7 +9,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use time::{Date, Duration, Month, Weekday};
 
-use super::{boards, draw, notes};
+use super::{boards, draw, notes, rules};
 use crate::ctx::{Ctx, Role};
 use crate::error::{CoreError, Result};
 use crate::{Channel, Core, util};
@@ -24,7 +24,7 @@ fn count(n: usize) -> String {
 // ---- tags
 
 /// Cleans names of tags. A name that the board knows keeps its spelling.
-fn clean(ctx: &Ctx, board: &str, tags: &[String]) -> Result<Vec<String>> {
+pub(super) fn clean(ctx: &Ctx, board: &str, tags: &[String]) -> Result<Vec<String>> {
     let known = on_board(ctx, board)?;
     let mut out: Vec<String> = Vec::new();
     for t in tags {
@@ -324,6 +324,7 @@ fn copy_board(ctx: &Ctx, from: &str, title: &str, people: Option<&str>, made: &m
         ctx.created("columns", new.clone());
         columns.insert(old, new);
     }
+    rules::copy(ctx, from, &id, &columns)?;
     let mut stmt = ctx.tx.prepare("SELECT id, child_board_id FROM notes WHERE board_id = ?1 AND deleted_at IS NULL AND archived_at IS NULL ORDER BY pos, id")?;
     let rows: Vec<(i64, Option<String>)> = stmt.query_map([from], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
     let mut twins = HashMap::new();

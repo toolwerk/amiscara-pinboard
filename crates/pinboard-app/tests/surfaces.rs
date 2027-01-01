@@ -126,6 +126,8 @@ async fn an_export_comes_back_whole() {
     run("arrow_create", json!({"from": a, "to": b, "label": "zuerst"}));
     run("area_create", json!({"board": "Kino", "title": "Saal", "x": -80, "y": 200, "w": 400, "h": 300}));
     run("board_create", json!({"title": "Technik", "parent": "Kino"}));
+    let rule = Command::Rule(cli::Rule::Add { board: "Kino".into(), when: cli::When::Column, column: Some("In Arbeit".into()), tag: None, assign: Some("Frank".into()), color: Some("blue".into()), add_tags: vec!["Läuft".into()], remove_tags: vec![], due_in: Some(1), to: None, overwrite: false });
+    assert!(cli(&s, rule).await.unwrap().ends_with("Ein Zettel kommt in „In Arbeit“: zuständig wird Frank, fällig morgen, Farbe blau, #Läuft dazu"));
     let file = dir.join("Plan (März).txt");
     std::fs::write(&file, "Inhalt").unwrap();
     cli(&s, Command::File(cli::File::Add { note: a.as_i64().unwrap(), file })).await.unwrap();
@@ -152,6 +154,10 @@ async fn an_export_comes_back_whole() {
         let sorted = |b| { let mut v: Vec<String> = plain(b, key, fields).iter().map(Value::to_string).collect(); v.sort(); v };
         assert_eq!(sorted(&before), sorted(&after), "{key}");
     }
+    // The rule now means the new column.
+    let rules = run("rule_list", json!({"board": "Kino"}))["rules"].clone();
+    assert_eq!((rules.as_array().unwrap().len(), &rules[0]["problem"], &rules[0]["then_text"]), (1, &Value::Null, &json!("zuständig wird Frank, fällig morgen, Farbe blau, #Läuft dazu")));
+    assert!(after["columns"].as_array().unwrap().iter().any(|c| c["id"] == rules[0]["column"]["id"]));
     let find = |b: &Value, title: &str| b["notes"].as_array().unwrap().iter().find(|n| n["title"] == title).unwrap().clone();
     let (lamp, below) = (find(&after, "Lampe"), find(&after, "Technik"));
     assert_eq!(below["child"]["title"], "Technik");

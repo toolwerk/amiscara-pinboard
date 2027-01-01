@@ -202,6 +202,16 @@ def main():
 
         at(f"/board/{markt}", ".pb-zone"); g.get_by_label("Präsentieren").click(); g.keyboard.press("ArrowRight"); g.wait_for_timeout(900); shot("praesentieren"); g.keyboard.press("Escape"); g.wait_for_timeout(300)
 
+        # ---- Regeln
+        ablauf = board("Reparaturen")
+        for r in ({"when": "column", "column": "In Arbeit", "then": {"assign": "actor", "color": "blue"}}, {"when": "tag", "tag": "Eilig", "then": {"color": "pink", "due_in": 1, "overwrite": True}}, {"when": "created", "then": {"add_tags": ["Neu"]}}):
+            last = api(c, "rule_create", board=ablauf, rule=r)["id"]
+        api(c, "rule_update", id=last, enabled=False)
+        note(ablauf, "Dachrinne tropft", column="Offen", tags=["Eilig"]); api(c, "note_move", note=note(ablauf, "Schloss klemmt", column="Offen"), column="In Arbeit")
+        at(f"/board/{ablauf}", ".pb-note"); g.get_by_label("Board-Optionen").click(); g.get_by_role("menuitem", name="Regeln").click(); g.wait_for_selector(".pb-rule"); shot("regeln")
+        g.get_by_label("Regel ändern").first.click(); g.wait_for_selector("#rule-when"); shot("regel-anlegen"); close()
+        api(c, "board_delete", board=ablauf)
+
         # ---- Abstimmen und Importieren
         probe = board("Was wir anschaffen")
         api(c, "member_set", board=probe, account="Berta Beispiel", role="read")

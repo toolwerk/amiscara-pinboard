@@ -176,6 +176,61 @@ pub enum File {
     Delete { id: String },
 }
 
+#[derive(Clone, Copy, ValueEnum)]
+pub enum When {
+    /// neu auf dem Board
+    Created,
+    /// kommt in die Spalte --column
+    Column,
+    /// wird erledigt
+    Done,
+    /// bekommt das Schlagwort --tag
+    Tag,
+}
+
+#[derive(Subcommand)]
+pub enum Rule {
+    /// Listet die Regeln eines Boards
+    List { board: String },
+    /// Legt eine Regel an
+    Add {
+        board: String,
+        /// Wann sie gilt
+        #[arg(long, value_enum)]
+        when: When,
+        #[arg(long)]
+        column: Option<String>,
+        #[arg(long)]
+        tag: Option<String>,
+        /// Wer zuständig wird: Name, actor (wer es tut) oder none (niemand)
+        #[arg(long)]
+        assign: Option<String>,
+        #[arg(long)]
+        color: Option<String>,
+        /// Schlagworte dazu, mit Komma getrennt
+        #[arg(long, value_delimiter = ',')]
+        add_tags: Vec<String>,
+        /// Schlagworte weg, mit Komma getrennt
+        #[arg(long, value_delimiter = ',')]
+        remove_tags: Vec<String>,
+        /// Fällig in so vielen Tagen
+        #[arg(long)]
+        due_in: Option<i64>,
+        /// Spalte, in die der Zettel wandert
+        #[arg(long)]
+        to: Option<String>,
+        /// Ersetzt auch, wer schon zuständig ist und welches Datum schon dransteht
+        #[arg(long)]
+        overwrite: bool,
+    },
+    /// Hält eine Regel an
+    Off { id: String },
+    /// Schaltet sie wieder ein
+    On { id: String },
+    /// Löscht eine Regel
+    Delete { id: String },
+}
+
 #[derive(Subcommand)]
 pub enum Poll {
     /// Beginnt eine Abstimmung
@@ -670,6 +725,9 @@ pub enum Command {
         #[arg(long)]
         parent: Option<String>,
     },
+    /// Regeln eines Boards: geschieht etwas mit einem Zettel, folgt etwas daraus
+    #[command(subcommand)]
+    Rule(Rule),
     /// Abstimmung mit Punkten auf einem Board
     #[command(subcommand)]
     Poll(Poll),
@@ -1132,6 +1190,27 @@ pub fn run(client: &Client, command: Command) -> Result<String, String> {
                 text += &format!("\nDateien, die im Export fehlen: {}", made["missing_files"]);
             }
             text
+        }
+        Command::Rule(r) => {
+            let line = |r: &Value| {
+                let off = if r["enabled"] == false { "  (angehalten)" } else { "" };
+                let problem = r["problem"].as_str().map(|p| format!("  Achtung: {p}")).unwrap_or_default();
+                format!("{}  {}: {}{off}{problem}", s(&r["id"]), s(&r["when_text"]), s(&r["then_text"]))
+            };
+            match r {
+                Rule::List { board } => list(&call("rule_list", json!({"board": board}))?["rules"], line, "Keine Regeln."),
+                Rule::Add { board, when, column, tag, assign, color, add_tags, remove_tags, due_in, to, overwrite } => {
+                    let when = match when { When::Created => "created", When::Column => "column", When::Done => "done", When::Tag => "tag" };
+                    let then = json!({"assign": assign, "color": color, "add_tags": add_tags, "remove_tags": remove_tags, "due_in": due_in, "column": to, "overwrite": overwrite});
+                    line(&call("rule_create", json!({"board": board, "rule": {"when": when, "column": column, "tag": tag, "then": then}}))?)
+                }
+                Rule::On { id } => line(&call("rule_update", json!({"id": id, "enabled": true}))?),
+                Rule::Off { id } => line(&call("rule_update", json!({"id": id, "enabled": false}))?),
+                Rule::Delete { id } => {
+                    call("rule_delete", json!({"id": id}))?;
+                    "Regel gelöscht".into()
+                }
+            }
         }
         Command::Poll(p) => match p {
             Poll::Start { board, title, dots, hidden } => {

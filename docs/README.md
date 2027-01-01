@@ -15,6 +15,7 @@ Jede Funktion des Pinboards, einzeln beschrieben.
 - [Viele Zettel im Griff](viele-zettel.md): Schlagworte, Filter, mehrere auf einmal ändern, Archiv
 - [Vorlagen und Wiederholung](vorlagen-und-wiederholung.md): Boards aus Vorlagen, Zettel, die wiederkommen
 - [Suchen und ausführen](befehlsleiste.md): Zettel anlegen und ändern, ohne die Maus
+- [Regeln pro Board](regeln.md): was von selbst geschieht, wenn ein Zettel die Spalte wechselt
 - [Abstimmen](abstimmen.md): Punkte auf Zettel kleben und danach sortieren
 - [Präsentieren](praesentieren.md): die Tafel am Beamer, Bereich für Bereich
 - [Boards importieren](import.md): aus Trello, Nextcloud Deck oder einem anderen Pinboard

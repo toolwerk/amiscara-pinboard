@@ -11,7 +11,7 @@ Ein Import legt immer neue Boards an. Vorhandene ändert er nie, und zweimal die
 
 ## Aus dem Pinboard
 
-Die ZIP-Datei aus [„Exportieren“](sicherung-und-export.md#ein-board-mitnehmen) bringt alles mit: Spalten, Zettel, Pfeile, Bereiche, Bilder, Dateien, Kommentare, Archiv und die Unterboards, die beim Export dabei waren. So zieht ein Board auf einen anderen Server um. Eine einzelne JSON-Datei geht auch, dann ohne Bilder und Dateien.
+Die ZIP-Datei aus [„Exportieren“](sicherung-und-export.md#ein-board-mitnehmen) bringt alles mit: Spalten, Zettel, Pfeile, Bereiche, Regeln, Bilder, Dateien, Kommentare, Archiv und die Unterboards, die beim Export dabei waren. So zieht ein Board auf einen anderen Server um. Eine einzelne JSON-Datei geht auch, dann ohne Bilder und Dateien.
 
 ## Aus Trello
 

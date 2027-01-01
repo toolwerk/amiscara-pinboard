@@ -12,6 +12,7 @@ pub mod notes;
 pub mod open;
 pub mod plan;
 pub mod poll;
+pub mod rules;
 pub mod take;
 pub mod talk;
 
@@ -96,6 +97,10 @@ pub static OPS: &[OpSpec] = &[
     op!("poll_end", Write, poll::PollArgs, poll::end, "Beendet die Abstimmung eines Boards und nennt das Ergebnis, das meiste zuerst."),
     op!("poll_sort", Write, poll::PollArgs, poll::sort, "Ordnet die Zettel nach dem Ergebnis der beendeten Abstimmung: in jeder Spalte von oben nach unten, freie Zettel tauschen innerhalb ihres Bereichs die Plätze."),
     op!("poll_clear", Write, poll::PollArgs, poll::clear, "Nimmt Abstimmung und Punkte vom Board."),
+    op!("rule_list", Read, rules::BoardArgs, rules::list, "Listet die Regeln eines Boards: when_text sagt, wann eine gilt, then_text, was dann geschieht, problem, was sie gerade hindert."),
+    op!("rule_create", Write, rules::CreateArgs, rules::create, "Legt eine Regel für ein Board an: Geschieht etwas mit einem Zettel (neu, in eine Spalte, erledigt, Schlagwort), folgt von selbst etwas daraus (zuständig, Farbe, Schlagworte, Fälligkeit, Spalte). Regeln lösen keine weiteren Regeln aus."),
+    op!("rule_update", Write, rules::UpdateArgs, rules::update, "Hält eine Regel an, schaltet sie wieder ein oder ersetzt sie."),
+    op!("rule_delete", Destructive, rules::RuleArgs, rules::delete, "Löscht eine Regel. undo holt sie zurück."),
     op!("board_import", Write, take::ImportArgs, take::board_import, "Legt Boards aus einer JSON-Datei an: aus dem Export des Pinboards, von Trello oder von Nextcloud Deck. Mit parent entstehen dort Zettel, die auf die neuen Boards zeigen. Ein Export mit Bildern und Dateien (ZIP) geht nur im Browser und auf der Command Line."),
     op!("backup_list", Read, Nothing, house::backup_list, "Zeigt die Sicherungen des Servers, nur für die Verwaltung."),
     op!("backup_now", Write, Nothing, house::backup_now, "Startet eine Sicherung sofort, nur für die Verwaltung. Den Stand zeigt backup_list."),

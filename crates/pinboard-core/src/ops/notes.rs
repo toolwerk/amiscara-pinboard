@@ -35,7 +35,7 @@ pub(super) fn title_of(ctx: &Ctx, note: i64) -> Result<String> {
     Ok(ctx.tx.query_row("SELECT title FROM notes WHERE id = ?1", [note], |r| r.get(0))?)
 }
 
-fn find_column(ctx: &Ctx, board: &str, column: &str) -> Result<(String, String, bool)> {
+pub(super) fn find_column(ctx: &Ctx, board: &str, column: &str) -> Result<(String, String, bool)> {
     let mut stmt = ctx.tx.prepare(
         "SELECT id, title, marks_done FROM columns WHERE board_id = ?1 AND deleted_at IS NULL AND (id = ?2 OR title = ?2 COLLATE NOCASE) LIMIT 2",
     )?;

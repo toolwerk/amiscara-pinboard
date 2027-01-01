@@ -11,6 +11,7 @@ import { useBoard, passes, filterButton, filterChip, picked, isPicked, keepPicke
 import { useDrawing, drawLines, isDrawing, stopDrawing, startArrow, finish, port, zoneEl, isPulling, around } from './draw.js';
 import { readLinks } from './share.js';
 import { follow, unfollow, others, isHere, writers, drawMice } from './live.js';
+import { rulesDialog } from './rules.js';
 import { pollDialog, pollBar, voteRow } from './poll.js';
 import { present, presentAgain, stopPresenting, isPresenting } from './present.js';
 import { zoom, boardPoint, placeInView, viewTools, openView, closeView, isPanning } from './view.js';
@@ -431,6 +432,7 @@ function columnMenu(anchor, c) {
   ]);
 }
 
+const rules = () => rulesDialog(board, canEdit(), reload);
 const vote = () => pollDialog(board, act);
 
 function options(anchor) {
@@ -440,6 +442,7 @@ function options(anchor) {
     ...(canEdit() ? [{ title: 'Anordnung' }, ...kinds.map(([v, text, sub]) => ({ text, sub, checked: board.arrangement === v, run: () => set(v) })), { line: true },
       { icon: 'pencil', text: 'Board umbenennen', run: () => ask('Board umbenennen', 'Titel', board.title, 'Speichern', (title) => act('board_update', { board: board.id, title })) }] : []),
     canEdit() && !board.poll?.running ? { icon: 'circle-check', text: 'Abstimmen', sub: 'Punkte auf Zettel kleben', run: vote } : null,
+    canEdit() || board.rules ? { icon: 'sliders-horizontal', text: 'Regeln', sub: board.rules ? (board.rules === 1 ? 'Eine Regel' : `${board.rules} Regeln`) : 'Was von selbst geschieht', run: rules } : null,
     board.role === 'manage' ? { icon: 'code-xml', text: board.repo ? 'GitHub-Repo' : 'Mit GitHub-Repo verbinden', sub: board.repo ? (board.repo.error ? 'Der Abgleich klappt gerade nicht' : board.repo.repo) : null, run: () => boardRepo(board, reload) } : null,
     { icon: 'history', text: 'Verlauf', run: showHistory },
     { icon: 'archive', text: 'Archiv', sub: board.archived ? `${board.archived} Zettel` : null, run: archive },
@@ -497,6 +500,7 @@ export function boardCommands() {
     { icon: 'history', text: 'Verlauf', words: 'änderungen', run: showHistory },
     { icon: 'users', text: 'Teilen', words: 'rechte freigeben lese-link', run: share },
     { icon: 'archive', text: 'Archiv', words: 'erledigte', run: archive },
+    edit || board.rules ? { icon: 'sliders-horizontal', text: 'Regeln', words: 'automatik automatisch wenn dann', run: rules } : null,
     edit && !free() ? { icon: 'table-2', text: 'Spalte anlegen', words: 'neue spalte', run: addColumn } : null,
     edit && wide && board.arrangement !== 'columns' ? { icon: 'layout-grid', text: 'Bereich anlegen', words: 'neuer bereich', run: () => addZone() } : null,
     wide ? { icon: 'play', text: 'Präsentieren', words: 'präsentation vorführen beamer zeigen', run: show } : null,
