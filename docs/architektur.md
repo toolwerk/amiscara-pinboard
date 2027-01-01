@@ -43,6 +43,14 @@ Auch was in einem Bereich liegt, ist nirgends eingetragen. Der Platz der Zettel 
 
 Der Inhalt von Dateien liegt unter seiner Prüfsumme in einer eigenen Tabelle, gleiche Dateien also nur einmal. Im Verlauf stehen nur Name und Größe. Ausgeliefert werden sie immer als Download und nie mit ihrem eigenen Typ, damit im Namen des Pinboards kein fremdes HTML läuft.
 
+## Import
+
+Jede Quelle wird zuerst in dieselbe schlichte Form gelesen, erst danach schreibt eine einzige Stelle (`ops/take.rs`) die Boards, in einer Transaktion. Eine neue Quelle braucht also nur eine Funktion zum Lesen. Aus einem ZIP werden die Namen der Einträge nur nachgeschlagen und nie zu Dateien auf dem Server, und gezählt wird beim Auspacken, nicht nach der Größe, die das ZIP behauptet.
+
+## Abstimmen
+
+Punkte sind die Ausnahme von der Regel, dass jeder schreibende Vorgang im Verlauf steht: Dort wäre zu lesen, wer wofür gestimmt hat. Rückgängig heißt hier, den Punkt wieder wegzunehmen. Alle offenen Boards erfahren nur, dass sich etwas geändert hat. Summen einer verdeckten Abstimmung verlassen den Kern nicht, bevor sie beendet ist.
+
 ## Abgleich mit Nextcloud und GitHub
 
 Die Vorgänge schreiben nur auf, was verknüpft sein soll. Mit den Diensten spricht ein eigener Thread: kurz nach einer Änderung im Pinboard und einmal pro Minute für Änderungen dort. Das Pinboard muss dafür nicht aus dem Internet erreichbar sein.

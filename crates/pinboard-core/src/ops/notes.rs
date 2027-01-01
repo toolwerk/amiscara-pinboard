@@ -190,6 +190,15 @@ pub(super) fn stand_for(ctx: &Ctx, note: i64, child: &str, x: Option<f64>, y: Op
     Ok(())
 }
 
+/// For texts from elsewhere, which nobody can shorten first.
+pub(super) fn cut_body(body: &str) -> String {
+    let mut end = body.len().min(MAX_BODY);
+    while !body.is_char_boundary(end) {
+        end -= 1;
+    }
+    body[..end].to_owned()
+}
+
 fn check_body(body: &str) -> Result<()> {
     if body.len() > MAX_BODY {
         return Err(CoreError::Invalid("Der Text ist zu lang.".into()));
@@ -205,7 +214,7 @@ pub(super) fn check_color(color: &str) -> Result<()> {
     }
 }
 
-fn check_icon(icon: Option<&str>) -> Result<()> {
+pub(super) fn check_icon(icon: Option<&str>) -> Result<()> {
     match icon {
         Some(i) if !ICONS.iter().any(|(name, _)| *name == i) => Err(CoreError::Invalid(format!("Das Icon „{i}“ gibt es nicht. Alle Namen zeigt icon_list."))),
         _ => Ok(()),
@@ -569,7 +578,7 @@ pub struct ImageArgs {
 }
 
 /// The type comes from the content, never from the caller.
-fn image_type(bytes: &[u8]) -> Option<&'static str> {
+pub(super) fn image_type(bytes: &[u8]) -> Option<&'static str> {
     if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
         Some("image/png")
     } else if bytes.starts_with(b"\xff\xd8\xff") {

@@ -73,9 +73,9 @@
 
 ### M10 Umziehen und Besprechen (0.10)
 
-- [ ] Import aus Trello, Nextcloud Deck und dem eigenen Export
-- [ ] Präsentieren, Bereich für Bereich
-- [ ] Abstimmen mit Punkten
+- [x] Import aus Trello, Nextcloud Deck und dem eigenen Export
+- [x] Präsentieren, Bereich für Bereich
+- [x] Abstimmen mit Punkten
 
 ### Später in Stufe 1
 

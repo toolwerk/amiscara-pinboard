@@ -1,5 +1,6 @@
 // For boards with many notes: choosing several, filtering, tags, notes that
 // come again, templates and the archive.
+import { importDialog } from './import.js';
 import { h, icon, noteIcon, api, toast, menu, closeMenu, dialog, ask, face, dateText, timeText, COLORS } from './ui.js';
 import { boardPoint } from './view.js';
 
@@ -191,7 +192,7 @@ export function newBoardDialog(boards, parent, made, spot = {}) {
   } },
   h('div', { class: 'fieldset' }, h('label', { class: 'fieldset-legend', for: 'nb-title' }, 'Titel'), title),
   templates.length ? h('div', { class: 'fieldset' }, h('label', { class: 'fieldset-legend', for: 'nb-from' }, 'Vorlage'), from) : null, order,
-  h('div', { class: 'pb-actions' }, h('span', { class: 'flex-1' }), h('button', { type: 'submit', class: 'btn btn-primary' }, 'Board anlegen'))));
+  h('div', { class: 'pb-actions' }, h('button', { type: 'button', class: 'btn btn-ghost', onclick: () => { d.close(); importDialog(parent, made); } }, icon('upload'), 'Aus Datei importieren'), h('span', { class: 'flex-1' }), h('button', { type: 'submit', class: 'btn btn-primary' }, 'Board anlegen'))));
   title.focus();
 }
 export const copyBoard = (board, parent, made) => ask(board.template ? 'Neues Board aus der Vorlage' : 'Board kopieren', 'Titel', board.template ? '' : `${board.title} (Kopie)`.slice(0, 120), 'Anlegen', async (title) => made(await api('board_copy', { board: board.id, title, ...(parent ? { parent } : {}) })));

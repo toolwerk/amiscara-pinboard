@@ -1,0 +1,207 @@
+{
+ "id": "692d83400000000000000000",
+ "name": "Umzug",
+ "desc": "",
+ "closed": false,
+ "labels": [
+  {
+   "id": "l1",
+   "name": "Dringend",
+   "color": "red"
+  },
+  {
+   "id": "l2",
+   "name": "",
+   "color": "green_dark"
+  }
+ ],
+ "lists": [
+  {
+   "id": "L2",
+   "name": "Erledigt",
+   "closed": false,
+   "pos": 200
+  },
+  {
+   "id": "L1",
+   "name": "To Do",
+   "closed": false,
+   "pos": 100
+  },
+  {
+   "id": "L3",
+   "name": "Alt",
+   "closed": true,
+   "pos": 300
+  }
+ ],
+ "cards": [
+  {
+   "id": "692d83420000000000000002",
+   "name": "Kartons besorgen",
+   "desc": "Beim **Baumarkt**",
+   "idList": "L1",
+   "pos": 2,
+   "closed": false,
+   "due": "2027-01-08T23:30:00.000Z",
+   "dueComplete": false,
+   "idLabels": [
+    "l1"
+   ],
+   "labels": [
+    {
+     "id": "l1",
+     "name": "Dringend",
+     "color": "red"
+    }
+   ],
+   "idMembers": [
+    "m1",
+    "m2"
+   ],
+   "idChecklists": [
+    "c1"
+   ],
+   "dateLastActivity": "2026-12-03T10:00:00.000Z",
+   "attachments": [
+    {
+     "name": "Plan",
+     "url": "https://example.org/plan.pdf"
+    }
+   ]
+  },
+  {
+   "id": "692d83410000000000000001",
+   "name": "Transporter mieten",
+   "desc": "",
+   "idList": "L1",
+   "pos": 1,
+   "closed": false,
+   "due": null,
+   "dueComplete": false,
+   "idLabels": [
+    "l2"
+   ],
+   "labels": [
+    {
+     "id": "l2",
+     "name": "",
+     "color": "green_dark"
+    }
+   ],
+   "idMembers": [],
+   "idChecklists": [],
+   "dateLastActivity": "2026-12-02T10:00:00.000Z",
+   "attachments": []
+  },
+  {
+   "id": "692d83430000000000000003",
+   "name": "Vertrag kündigen",
+   "desc": "",
+   "idList": "L2",
+   "pos": 1,
+   "closed": false,
+   "due": "2026-12-05T11:00:00.000Z",
+   "dueComplete": true,
+   "idLabels": [],
+   "labels": [],
+   "idMembers": [],
+   "idChecklists": [],
+   "dateLastActivity": "2026-12-04T10:00:00.000Z",
+   "attachments": []
+  },
+  {
+   "id": "692d83440000000000000004",
+   "name": "Weggelegt",
+   "desc": "",
+   "idList": "L1",
+   "pos": 9,
+   "closed": true,
+   "due": null,
+   "dueComplete": false,
+   "idLabels": [],
+   "labels": [],
+   "idMembers": [],
+   "idChecklists": [],
+   "dateLastActivity": "2026-12-04T10:00:00.000Z",
+   "attachments": []
+  },
+  {
+   "id": "692d83450000000000000005",
+   "name": "In alter Liste",
+   "desc": "",
+   "idList": "L3",
+   "pos": 1,
+   "closed": false,
+   "due": null,
+   "dueComplete": false,
+   "idLabels": [],
+   "labels": [],
+   "idMembers": [],
+   "idChecklists": [],
+   "dateLastActivity": "2026-12-04T10:00:00.000Z",
+   "attachments": []
+  }
+ ],
+ "checklists": [
+  {
+   "id": "c1",
+   "name": "Größen",
+   "idCard": "692d83420000000000000002",
+   "pos": 1,
+   "checkItems": [
+    {
+     "name": "Klein",
+     "state": "incomplete",
+     "pos": 2
+    },
+    {
+     "name": "Groß",
+     "state": "complete",
+     "pos": 1
+    }
+   ]
+  }
+ ],
+ "members": [
+  {
+   "id": "m1",
+   "fullName": "Alex Beispiel",
+   "username": "alex"
+  },
+  {
+   "id": "m2",
+   "fullName": "Dora Fremd",
+   "username": "dora"
+  }
+ ],
+ "actions": [
+  {
+   "id": "a1",
+   "type": "commentCard",
+   "date": "2026-12-03T09:00:00.000Z",
+   "data": {
+    "text": "Ich habe noch **zehn**.",
+    "card": {
+     "id": "692d83420000000000000002"
+    }
+   },
+   "memberCreator": {
+    "fullName": "Dora Fremd"
+   }
+  },
+  {
+   "id": "a2",
+   "type": "updateCard",
+   "date": "2026-12-03T09:00:00.000Z",
+   "data": {
+    "card": {
+     "id": "692d83420000000000000002"
+    }
+   },
+   "memberCreator": {
+    "fullName": "Dora Fremd"
+   }
+  }
+ ]
+}

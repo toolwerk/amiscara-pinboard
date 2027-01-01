@@ -52,6 +52,17 @@ impl Client {
         if ok { Ok(body) } else { Err(s(&body["error"]["message"]).to_owned()) }
     }
 
+    fn import(&self, file: &std::path::Path, parent: Option<&str>) -> Result<Value, String> {
+        let bytes = std::fs::read(file).map_err(|e| format!("{}: {e}", file.display()))?;
+        let offset = jiff::Zoned::now().offset().seconds() / 60;
+        let mut response = Self::agent().post(format!("{}/import", self.url)).query("utc_offset", offset.to_string()).query("parent", parent.unwrap_or_default())
+            .header("authorization", format!("Bearer {}", self.token)).header("x-pinboard-client", "cli").header("content-type", "application/octet-stream")
+            .send(&bytes[..]).map_err(|e| format!("{} antwortet nicht: {e}", self.url))?;
+        let ok = response.status().is_success();
+        let body: Value = response.body_mut().read_json().map_err(|_| format!("{} antwortet nicht wie ein Pinboard.", self.url))?;
+        if ok { Ok(body) } else { Err(s(&body["error"]["message"]).to_owned()) }
+    }
+
     fn download(&self, id: &str) -> Result<Vec<u8>, String> {
         let mut response = Self::agent().get(format!("{}/anhaenge/{id}", self.url)).header("authorization", format!("Bearer {}", self.token))
             .call().map_err(|e| format!("{} antwortet nicht: {e}", self.url))?;
@@ -163,6 +174,31 @@ pub enum File {
     Read { id: String },
     /// Löscht eine Datei, id aus `note`
     Delete { id: String },
+}
+
+#[derive(Subcommand)]
+pub enum Poll {
+    /// Beginnt eine Abstimmung
+    Start {
+        board: String,
+        /// Worum es geht
+        #[arg(long)]
+        title: Option<String>,
+        /// Punkte je Person, 1 bis 20
+        #[arg(long, default_value_t = 3)]
+        dots: i64,
+        /// Zeigt die Stimmen der anderen erst am Ende
+        #[arg(long)]
+        hidden: bool,
+    },
+    /// Klebt so viele eigene Punkte auf einen Zettel, 0 nimmt sie weg
+    Vote { note: i64, dots: i64 },
+    /// Beendet die Abstimmung und zeigt das Ergebnis
+    End { board: String },
+    /// Ordnet die Zettel nach dem Ergebnis
+    Sort { board: String },
+    /// Nimmt Abstimmung und Punkte vom Board
+    Clear { board: String },
 }
 
 #[derive(Subcommand)]
@@ -627,6 +663,16 @@ pub enum Command {
         #[arg(long)]
         out: Option<PathBuf>,
     },
+    /// Legt Boards aus einer Datei an: Export des Pinboards (ZIP oder JSON), Trello oder Nextcloud Deck (JSON)
+    Import {
+        file: PathBuf,
+        /// Board, auf dem Zettel zu den neuen Boards entstehen
+        #[arg(long)]
+        parent: Option<String>,
+    },
+    /// Abstimmung mit Punkten auf einem Board
+    #[command(subcommand)]
+    Poll(Poll),
     /// Sicherungen des Servers, nur für die Verwaltung
     #[command(subcommand)]
     Backups(Backups),
@@ -792,6 +838,9 @@ fn note_line(n: &Value) -> String {
     if n["checklist"].is_object() {
         line += &format!("  {} von {}", n["checklist"]["done"], n["checklist"]["total"]);
     }
+    if let Some(votes) = n["votes"]["total"].as_i64().filter(|v| *v > 0) {
+        line += &format!("  Punkte: {votes}");
+    }
     if n["child"]["accessible"] == true {
         line += &format!("  → Board, {} von {} erledigt", n["child"]["done"], n["child"]["total"]);
     }
@@ -814,6 +863,12 @@ fn show(board: &Value) -> String {
     let empty = Vec::new();
     let notes = board["notes"].as_array().unwrap_or(&empty);
     let mut out = vec![format!("{}, {} von {} erledigt", s(&board["title"]), board["done"], board["total"])];
+    let p = &board["poll"];
+    if p["running"] == true {
+        out.push(format!("Abstimmung „{}“ läuft, du hast noch {} von {} Punkten", s(&p["title"]), p["left"], p["dots"]));
+    } else if p.is_object() {
+        out.push(format!("Ergebnis der Abstimmung „{}“", s(&p["title"])));
+    }
     let mut section = |title: &str, rows: Vec<&Value>| {
         out.push(format!("\n{title} ({})", rows.len()));
         out.extend(rows.into_iter().map(note_line));
@@ -1066,6 +1121,31 @@ pub fn run(client: &Client, command: Command) -> Result<String, String> {
             call("passkey_delete", json!({"passkey": id}))?;
             "Passkey gelöscht".into()
         }
+        // The operation is "board_import"; here pictures and files come along.
+        Command::Import { file, parent } => {
+            let made = client.import(&file, parent.as_deref())?;
+            let mut text = list(&made["boards"], |b| format!("„{}“, {} Zettel", s(&b["title"]), b["notes"]), "");
+            if let Some(people) = made["unknown_people"].as_array().filter(|p| !p.is_empty()) {
+                text += &format!("\nHier ohne Zugriff und deshalb nur im Text vermerkt: {}", people.iter().map(s).collect::<Vec<_>>().join(", "));
+            }
+            if made["missing_files"] != 0 {
+                text += &format!("\nDateien, die im Export fehlen: {}", made["missing_files"]);
+            }
+            text
+        }
+        Command::Poll(p) => match p {
+            Poll::Start { board, title, dots, hidden } => {
+                call("poll_start", json!({"board": board, "title": title, "dots": dots, "hidden": hidden}))?;
+                "Abstimmung begonnen".into()
+            }
+            Poll::Vote { note, dots } => format!("Noch frei: {}", call("poll_vote", json!({"note": note, "dots": dots}))?["left"]),
+            Poll::End { board } => list(&call("poll_end", json!({"board": board}))?["result"], |r| format!("{:>4}  {:>4}  {}", r["votes"], r["note"], s(&r["title"])), "Niemand hat abgestimmt."),
+            Poll::Sort { board } => format!("Zettel an neuem Platz: {}", call("poll_sort", json!({"board": board}))?["moved"]),
+            Poll::Clear { board } => {
+                call("poll_clear", json!({"board": board}))?;
+                "Abstimmung weggenommen".into()
+            }
+        },
         Command::Export { board, format, out } => {
             let format = match format { Format::Markdown => "markdown", Format::Json => "json" };
             let text = s(&call("board_export", json!({"board": board, "format": format}))?["content"]).to_owned();

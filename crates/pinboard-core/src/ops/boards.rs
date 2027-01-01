@@ -5,7 +5,7 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{Nothing, accounts, draw, groups, links, notes};
+use super::{Nothing, accounts, draw, groups, links, notes, poll};
 use crate::auth::Principal;
 use crate::ctx::{Ctx, Role};
 use crate::error::{CoreError, Result};
@@ -148,7 +148,8 @@ pub fn get(ctx: &Ctx, a: GetArgs) -> Result<Value> {
         .collect::<rusqlite::Result<_>>()?;
     let mut stmt = ctx.tx.prepare("SELECT id FROM notes WHERE board_id = ?1 AND deleted_at IS NULL AND archived_at IS NULL ORDER BY pos, id")?;
     let ids: Vec<i64> = stmt.query_map([&id], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
-    let notes = ids.into_iter().map(|n| notes::view(ctx, n)).collect::<Result<Vec<_>>>()?;
+    let mut notes = ids.into_iter().map(|n| notes::view(ctx, n)).collect::<Result<Vec<_>>>()?;
+    let poll = poll::show(ctx, &id, &mut notes)?;
     let archived: i64 = ctx.tx.query_row("SELECT COUNT(*) FROM notes WHERE board_id = ?1 AND deleted_at IS NULL AND archived_at IS NOT NULL", [&id], |r| r.get(0))?;
     let archived = usize::try_from(archived).unwrap_or_default();
     // What lies in the archive is done and still counts.
@@ -156,7 +157,7 @@ pub fn get(ctx: &Ctx, a: GetArgs) -> Result<Value> {
     Ok(json!({"id": id, "title": title, "arrangement": arrangement, "version": version, "role": role,
               "done": done, "total": notes.len() + archived, "archived": archived, "template": template, "archive_after": archive_after, "columns": columns, "notes": notes,
               "arrows": draw::arrows_of(ctx, &id)?, "areas": draw::areas_of(ctx, &id)?,
-              "members": member_rows(ctx, &id, "access")?, "repo": links::of_board(ctx, &id)?}))
+              "members": member_rows(ctx, &id, "access")?, "repo": links::of_board(ctx, &id)?, "poll": poll}))
 }
 
 #[derive(Deserialize, JsonSchema)]

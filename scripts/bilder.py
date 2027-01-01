@@ -200,6 +200,21 @@ def main():
         g.locator(".pb-arrow", has_text="nach Zusage").click(); shot("pfeil-menue"); close()
         at(f"/board/{markt}?zettel={m['Platz anfragen']}", ".pb-files .pb-row"); shot("anhaenge"); close()
 
+        at(f"/board/{markt}", ".pb-zone"); g.get_by_label("Präsentieren").click(); g.keyboard.press("ArrowRight"); g.wait_for_timeout(900); shot("praesentieren"); g.keyboard.press("Escape"); g.wait_for_timeout(300)
+
+        # ---- Abstimmen und Importieren
+        probe = board("Was wir anschaffen")
+        api(c, "member_set", board=probe, account="Berta Beispiel", role="read")
+        wish = {t: note(probe, t, **k) for t, k in (("Beamer", {"column": "Offen"}), ("Bierbänke", {"column": "Offen", "color": "green"}), ("Kaffeemaschine", {"column": "Offen", "color": "pink"}), ("Lastenrad", {"column": "Offen", "color": "blue"}))}
+        api(c, "poll_start", board=probe, title="Was kaufen wir zuerst?", dots=3)
+        for who, votes in ((c, {"Kaffeemaschine": 1, "Lastenrad": 1}), (c2, {"Lastenrad": 2, "Bierbänke": 1})):
+            for t, n in votes.items(): api(who, "poll_vote", note=wish[t], dots=n)
+        at(f"/board/{probe}", ".pb-dots"); shot("abstimmen")
+        api(c, "poll_end", board=probe); api(c, "poll_sort", board=probe)
+        at(f"/board/{probe}", ".pb-votes"); shot("abstimmen-ergebnis")
+        api(c, "board_delete", board=probe)
+        g.goto(f"{B}/board/{bau}"); g.wait_for_selector(".pb-note"); g.get_by_role("button", name="Board anlegen").first.click(); g.get_by_role("button", name="Aus Datei importieren").click(); g.wait_for_selector("#import-file"); shot("import"); close()
+
         # ---- Zettel, Kommentare, Glocke
         first = api(c, "comment_add", note=holz, body="@Berta Beispiel, reicht uns der kleine Anhänger?")
         api(c2, "comment_add", note=holz, body="Für die Bretter ja, für die **Balken** nicht. Ich frage beim Nachbarn.")

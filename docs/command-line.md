@@ -61,7 +61,13 @@ Boards, Spalten, Personen und Gruppen gibst du mit ihrem Namen an, Zettel mit ih
 | `member remove <BOARD> <WHO>` | Nimmt ein Recht weg |
 | `history <BOARD>` | Zeigt den Verlauf eines Boards |
 | `undo <BOARD>` | Nimmt die letzte eigene Änderung zurück oder eine bestimmte aus dem Verlauf |
+| `poll start <BOARD>` | Beginnt eine Abstimmung |
+| `poll vote <NOTE> <DOTS>` | Klebt so viele eigene Punkte auf einen Zettel, 0 nimmt sie weg |
+| `poll end <BOARD>` | Beendet die Abstimmung und zeigt das Ergebnis |
+| `poll sort <BOARD>` | Ordnet die Zettel nach dem Ergebnis |
+| `poll clear <BOARD>` | Nimmt Abstimmung und Punkte vom Board |
 | `export <BOARD>` | Gibt ein Board als Text aus, zum Lesen oder mit allen Angaben |
+| `import <FILE>` | Legt Boards aus einer Datei an: Export des Pinboards (ZIP oder JSON), Trello oder Nextcloud Deck (JSON) |
 
 ### Zettel
 

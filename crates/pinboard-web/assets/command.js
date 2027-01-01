@@ -2,7 +2,7 @@
 // „48 erledigt“, „Kalender“. Here is what it understands; nothing runs
 // before it is chosen from the list.
 import { api, toast, dateText, today } from './ui.js';
-import { app, go, home, newBoard } from './app.js';
+import { app, go, home, newBoard, importBoards } from './app.js';
 import { current, boardCommands, reload } from './board.js';
 import { plus, refreshPlan } from './plan.js';
 import { setFull } from './view.js';
@@ -120,6 +120,7 @@ function fixed() {
   return [
     page('calendar-days', 'Kalender', '/kalender', 'monat woche termine'), page('chart-column', 'Rückblick', '/rueckblick', 'woche bericht statistik'), page('user', 'Meine Zettel', '/meine', 'aufgaben zuständig'), page('calendar-clock', 'Fällig', '/faellig', 'überfällig termine'),
     { icon: 'square-kanban', text: 'Board anlegen', words: 'neues board', run: newBoard },
+    { icon: 'upload', text: 'Boards importieren', words: 'trello deck nextcloud datei json zip einlesen', run: importBoards },
     { icon: dark ? 'sun' : 'moon', text: dark ? 'Helles Design' : 'Dunkles Design', words: 'hell dunkel dunkelmodus darkmode', run: () => window.pinboardLook.set({ theme: dark ? 'light' : 'dark' }) },
     ...(current() ? [{ icon: 'maximize-2', text: 'Vollbild', words: 'fullscreen groß', run: () => setFull(true) }] : []), ...boardCommands(),
     page('palette', 'Einstellungen: Darstellung', '/einstellungen/darstellung', 'farbe design untergrund tasten'), page('key-round', 'Einstellungen: Mein Zugang', '/einstellungen/zugaenge', 'passwort passkey token'), page('bell', 'Einstellungen: Benachrichtigungen', '/einstellungen/benachrichtigungen', 'mail ntfy'), page('plug-zap', 'Einstellungen: Verbindungen', '/einstellungen/verbindungen', 'nextcloud github'), page('trash-2', 'Papierkorb', '/einstellungen/papierkorb', 'gelöscht wiederherstellen'),

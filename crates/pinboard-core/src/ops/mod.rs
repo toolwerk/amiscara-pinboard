@@ -11,6 +11,8 @@ pub mod many;
 pub mod notes;
 pub mod open;
 pub mod plan;
+pub mod poll;
+pub mod take;
 pub mod talk;
 
 use serde::Deserialize;
@@ -89,6 +91,12 @@ pub static OPS: &[OpSpec] = &[
     op!("notify_get", Read, Nothing, talk::notify_get, "Zeigt, wohin die eigenen Benachrichtigungen außerhalb des Browsers gehen."),
     op!("notify_set", Write, talk::NotifyArgs, talk::notify_set, "Stellt ein, ob eigene Benachrichtigungen auch per Mail oder ntfy kommen und welche.", true),
     op!("board_export", Read, house::ExportArgs, house::board_export, "Gibt ein Board als Text zurück: markdown zum Lesen oder json mit allen Angaben."),
+    op!("poll_start", Write, poll::StartArgs, poll::start, "Beginnt eine Abstimmung auf einem Board: Alle mit Zugriff kleben Punkte auf die Zettel. board_get zeigt sie unter poll und je Zettel unter votes. Ein altes Ergebnis verschwindet dabei."),
+    op!("poll_vote", Write, poll::VoteArgs, poll::vote, "Legt fest, wie viele eigene Punkte auf einem Zettel kleben, solange die Abstimmung läuft. Wer wofür gestimmt hat, zeigt das Pinboard niemandem."),
+    op!("poll_end", Write, poll::PollArgs, poll::end, "Beendet die Abstimmung eines Boards und nennt das Ergebnis, das meiste zuerst."),
+    op!("poll_sort", Write, poll::PollArgs, poll::sort, "Ordnet die Zettel nach dem Ergebnis der beendeten Abstimmung: in jeder Spalte von oben nach unten, freie Zettel tauschen innerhalb ihres Bereichs die Plätze."),
+    op!("poll_clear", Write, poll::PollArgs, poll::clear, "Nimmt Abstimmung und Punkte vom Board."),
+    op!("board_import", Write, take::ImportArgs, take::board_import, "Legt Boards aus einer JSON-Datei an: aus dem Export des Pinboards, von Trello oder von Nextcloud Deck. Mit parent entstehen dort Zettel, die auf die neuen Boards zeigen. Ein Export mit Bildern und Dateien (ZIP) geht nur im Browser und auf der Command Line."),
     op!("backup_list", Read, Nothing, house::backup_list, "Zeigt die Sicherungen des Servers, nur für die Verwaltung."),
     op!("backup_now", Write, Nothing, house::backup_now, "Startet eine Sicherung sofort, nur für die Verwaltung. Den Stand zeigt backup_list."),
     op!("notes_change", Write, many::ChangeArgs, many::change, "Ändert mehrere Zettel eines Boards auf einmal: erledigt, Spalte, Board, Farbe, Fälligkeit, Zuständige, Schlagworte (add_tags, remove_tags) oder Archiv. Ein Schritt im Verlauf, ein Schritt zurück."),

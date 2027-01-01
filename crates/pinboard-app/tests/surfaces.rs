@@ -109,6 +109,69 @@ fn post(path: &str, headers: &[(&str, &str)], body: Value) -> Request<Body> {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn an_export_comes_back_whole() {
+    let s = server().await;
+    let frank = s.core.token(&s.token, Channel::Api).unwrap();
+    let run = |op: &str, args: Value| s.core.execute(&frank, op, args).unwrap_or_else(|e| panic!("{op}: {e}"));
+    let dir = std::env::temp_dir().join(format!("pinboard-{}", pinboard_core::util::new_id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    run("board_create", json!({"title": "Kino"}));
+    let board = || s.core.execute(&frank, "board_get", json!({"board": "Kino"})).unwrap();
+    let kino = board();
+    let a = run("note_create", json!({"board": "Kino", "title": "Lampe", "x": -40.5, "y": 300, "due": "2027-02-01", "color": "pink", "assignee": "ich"}))["id"].clone();
+    let b = run("note_create", json!({"board": "Kino", "title": "Fertig", "column": "Erledigt"}))["id"].clone();
+    let image = run("image_add", json!({"note": a, "name": "Bild", "content_base64": "iVBORw0KGgoHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcH"}))["id"].as_str().unwrap().to_owned();
+    run("note_update", json!({"note": a, "body": format!("- [x] eins\n\n![Bild](/bilder/{image})"), "cover": image, "tags": ["Technik"], "repeat": "week", "icon": "star"}));
+    run("comment_add", json!({"note": a, "body": "Passt."}));
+    run("arrow_create", json!({"from": a, "to": b, "label": "zuerst"}));
+    run("area_create", json!({"board": "Kino", "title": "Saal", "x": -80, "y": 200, "w": 400, "h": 300}));
+    run("board_create", json!({"title": "Technik", "parent": "Kino"}));
+    let file = dir.join("Plan (März).txt");
+    std::fs::write(&file, "Inhalt").unwrap();
+    cli(&s, Command::File(cli::File::Add { note: a.as_i64().unwrap(), file })).await.unwrap();
+
+    let answer = send(&s.core, Request::get(format!("/export/{}", kino["id"].as_str().unwrap())).header("authorization", format!("Bearer {}", s.token)).body(Body::empty()).unwrap()).await;
+    assert_eq!(answer.status(), StatusCode::OK);
+    let zip = dir.join("kino.zip");
+    std::fs::write(&zip, axum::body::to_bytes(answer.into_body(), usize::MAX).await.unwrap()).unwrap();
+    let before = board();
+    run("board_delete", json!({"board": "Kino"}));
+    run("board_delete", json!({"board": "Technik"}));
+    let said = cli(&s, Command::Import { file: zip, parent: None }).await.unwrap();
+    assert!(said.contains("„Kino“, 3 Zettel") && said.contains("„Technik“, 0 Zettel") && !said.contains("fehlen") && !said.contains("vermerkt"), "{said}");
+
+    let after = board();
+    assert_ne!(before["id"], after["id"]);
+    let plain = |b: &Value, key: &str, fields: &[&str]| -> Vec<Value> { b[key].as_array().unwrap().iter().map(|n| fields.iter().map(|f| n[*f].clone()).collect()).collect() };
+    for (key, fields) in [
+        ("columns", ["title", "x", "y", "marks_done"].as_slice()),
+        ("notes", &["title", "color", "icon", "x", "y", "done", "due", "repeat", "tags", "checklist", "comments", "files", "assignee"]),
+        ("areas", &["title", "color", "x", "y", "w", "h"]),
+        ("arrows", &["label"]),
+    ] {
+        let sorted = |b| { let mut v: Vec<String> = plain(b, key, fields).iter().map(Value::to_string).collect(); v.sort(); v };
+        assert_eq!(sorted(&before), sorted(&after), "{key}");
+    }
+    let find = |b: &Value, title: &str| b["notes"].as_array().unwrap().iter().find(|n| n["title"] == title).unwrap().clone();
+    let (lamp, below) = (find(&after, "Lampe"), find(&after, "Technik"));
+    assert_eq!(below["child"]["title"], "Technik");
+    assert_eq!(after["arrows"][0]["from"], lamp["id"]);
+    // The picture is a new one with the same content, in the text and on top.
+    let cover = lamp["cover"].as_str().unwrap();
+    assert!(cover != image && lamp["body"].as_str().unwrap().contains(cover));
+    let note = run("note_get", json!({"note": lamp["id"]}));
+    let to = dir.join("zurück");
+    cli(&s, Command::File(cli::File::Get { id: note["file_list"][0]["id"].as_str().unwrap().into(), to: to.clone() })).await.unwrap();
+    assert_eq!((std::fs::read_to_string(to).unwrap().as_str(), &note["file_list"][0]["name"]), ("Inhalt", &json!("Plan (März).txt")));
+    std::fs::remove_dir_all(dir).unwrap();
+
+    let up = |origin: &str, kind: &str| Request::post("/import").header("host", "pinboard.example").header("origin", origin).header("content-type", kind).body(Body::from("{}")).unwrap();
+    assert_eq!(send(&s.core, up("https://evil.example", "application/octet-stream")).await.status(), StatusCode::FORBIDDEN);
+    assert_eq!(send(&s.core, up("https://pinboard.example", "text/plain")).await.status(), StatusCode::FORBIDDEN);
+    assert_eq!(send(&s.core, up("https://pinboard.example", "application/octet-stream")).await.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_file_goes_up_and_comes_back() {
     let s = server().await;
     let dir = std::env::temp_dir().join(format!("pinboard-{}", pinboard_core::util::new_id()));

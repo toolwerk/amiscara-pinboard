@@ -275,6 +275,21 @@ pub struct FileAddArgs {
     pub content_base64: String,
 }
 
+/// Writes a file down and gives its id and its name.
+fn keep(ctx: &Ctx, note: i64, name: &str, bytes: &[u8]) -> Result<(String, String)> {
+    let (id, name) = (util::new_id(), file_name(name)?);
+    let sum: String = Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect();
+    let size = i64::try_from(bytes.len()).unwrap_or(i64::MAX);
+    ctx.tx.execute("INSERT OR IGNORE INTO file_data (sha256, bytes) VALUES (?1,?2)", params![sum, bytes])?;
+    ctx.tx.execute("INSERT INTO files (id, note_id, account_id, name, size, sha256, created_at) VALUES (?1,?2,?3,?4,?5,?6,?7)", params![id, note, ctx.who.id, name, size, sum, util::now()])?;
+    ctx.created("files", id.clone());
+    Ok((id, name))
+}
+
+pub(super) fn hang(ctx: &Ctx, note: i64, name: &str, bytes: &[u8]) -> Result<()> {
+    keep(ctx, note, name, bytes).map(|_| ())
+}
+
 pub fn file_add(ctx: &Ctx, a: FileAddArgs) -> Result<Value> {
     let board = notes::board_of(ctx, a.note, Role::Edit)?;
     let big = || CoreError::Invalid("Die Datei ist größer als 25 MB.".into());
@@ -288,12 +303,7 @@ pub fn file_add(ctx: &Ctx, a: FileAddArgs) -> Result<Value> {
     if file_count(ctx, a.note)? >= MAX_FILES {
         return Err(CoreError::Invalid(format!("An einem Zettel hängen höchstens {MAX_FILES} Dateien.")));
     }
-    let (id, name) = (util::new_id(), file_name(&a.name)?);
-    let sum: String = Sha256::digest(&bytes).iter().map(|b| format!("{b:02x}")).collect();
-    let size = i64::try_from(bytes.len()).unwrap_or(i64::MAX);
-    ctx.tx.execute("INSERT OR IGNORE INTO file_data (sha256, bytes) VALUES (?1,?2)", params![sum, bytes])?;
-    ctx.tx.execute("INSERT INTO files (id, note_id, account_id, name, size, sha256, created_at) VALUES (?1,?2,?3,?4,?5,?6,?7)", params![id, a.note, ctx.who.id, name, size, sum, util::now()])?;
-    ctx.created("files", id.clone());
+    let (id, name) = keep(ctx, a.note, &a.name, &bytes)?;
     ctx.change(&board, Some(a.note), format!("„{name}“ an „{}“ gehängt", notes::title_of(ctx, a.note)?));
     Ok(json!({"id": id, "url": format!("/anhaenge/{id}")}))
 }

@@ -6,6 +6,7 @@
 
 pub mod assets;
 pub mod guest;
+pub mod import;
 pub mod live;
 pub mod oidc;
 pub mod passkey;
@@ -387,6 +388,7 @@ pub fn router(web: Web) -> Router {
         .route("/kalender", get(app))
         .route("/rueckblick", get(app))
         .route("/export/{board}", get(export))
+        .route("/import", post(import::import))
         .route("/anmelden", get(access))
         .route("/einrichten", get(access))
         .route("/oidc/start", get(oidc_start))

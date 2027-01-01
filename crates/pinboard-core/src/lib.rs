@@ -30,7 +30,7 @@ use error::{CoreError, Result};
 use ops::OpSpec;
 use vault::Vault;
 
-const SCHEMA_VERSION: i64 = 11;
+const SCHEMA_VERSION: i64 = 12;
 
 pub struct Core {
     conn: Mutex<Connection>,
@@ -66,7 +66,7 @@ impl Core {
         // Each step runs once, in order. A released step never changes.
         for (step, sql) in [(1, include_str!("schema.sql")), (2, include_str!("schema-2.sql")), (3, include_str!("schema-3.sql")),
             (4, include_str!("schema-4.sql")), (5, include_str!("schema-5.sql")), (6, include_str!("schema-6.sql")), (7, include_str!("schema-7.sql")), (8, include_str!("schema-8.sql")), (9, include_str!("schema-9.sql")),
-            (10, include_str!("schema-10.sql")), (11, include_str!("schema-11.sql"))] {
+            (10, include_str!("schema-10.sql")), (11, include_str!("schema-11.sql")), (12, include_str!("schema-12.sql"))] {
             if version < step {
                 let tx = conn.transaction()?;
                 tx.execute_batch(sql)?;
@@ -98,12 +98,17 @@ impl Core {
         let spec: &OpSpec = ops::find(name)
             .filter(|s| who.channel != Channel::Mcp || !s.secret)
             .ok_or_else(|| CoreError::NotFound(format!("Den Vorgang „{name}“ gibt es nicht.")))?;
+        self.run(who, spec.name, |ctx| (spec.run)(ctx, args))
+    }
+
+    /// The same for what does not fit into JSON.
+    pub(crate) fn run(&self, who: &Principal, name: &'static str, run: impl FnOnce(&Ctx) -> Result<Value>) -> Result<Value> {
         let mut conn = self.db();
         let tx = conn.transaction()?;
         let (out, event) = {
-            let mut ctx = Ctx::new(&tx, who, spec.name);
+            let mut ctx = Ctx::new(&tx, who, name);
             ctx.vault = Some(&self.vault);
-            let out = (spec.run)(&ctx, args)?;
+            let out = run(&ctx)?;
             ctx.write_change()?;
             (out, ctx.event.take())
         };

@@ -42,7 +42,7 @@ Jede dieser Änderungen lässt sich mit „Rückgängig“ zurücknehmen.
 
 ## Seiten und Schalter
 
-Ein paar Buchstaben genügen: `Kalender`, `Rückblick`, `Fällig`, `Dunkles Design`, `Papierkorb`, `Board anlegen`. Ist ein Board offen, auch `Verlauf`, `Teilen`, `Archiv`, `Spalte anlegen`, `Vollbild` und `Rückgängig`.
+Ein paar Buchstaben genügen: `Kalender`, `Rückblick`, `Fällig`, `Dunkles Design`, `Papierkorb`, `Board anlegen`, `Boards importieren`. Ist ein Board offen, auch `Verlauf`, `Teilen`, `Archiv`, `Spalte anlegen`, `Vollbild`, `Präsentieren`, `Abstimmung beginnen` und `Rückgängig`.
 
 ## Nur suchen
 

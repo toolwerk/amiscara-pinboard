@@ -22,7 +22,7 @@ Danach erscheint die Adresse zum Kopieren. Später findest du sie in derselben L
 |---|---|---|
 | Spalten, Zettel, Pfeile und Bereiche | Zuständige und Kommentare | Archiv und Verlauf |
 | Text, Bilder, Checklisten | Dateien zum Herunterladen | Unterboards, nur dass es eines gibt |
-| Farbe, Icon, Fälligkeit, Schlagworte | | Mitglieder, Mail-Adressen, Verknüpfungen |
+| Farbe, Icon, Fälligkeit, Schlagworte | | Mitglieder, Mail-Adressen, Verknüpfungen, Abstimmungen |
 
 Steht ein Name im Text eines Zettels, ist er auch zu sehen. Ausgeblendet wird nur, was das Pinboard selbst dazuschreibt.
 

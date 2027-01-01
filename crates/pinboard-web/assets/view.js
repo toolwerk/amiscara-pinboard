@@ -21,8 +21,11 @@ const places = new Map();
 
 let surface = null, world, canvas, origin, label, fullButton, panning = false;
 
+/** The part that fills the window while presenting, and its factor. */
+let framed = null, factor = 1;
+
 /** The factor, for turning lengths on the screen into places on the board. */
-export const zoom = () => percent / 100;
+export const zoom = () => (framed ? factor : percent / 100);
 export const isPanning = () => panning;
 
 /** The place on the board under a point of the window. */
@@ -63,6 +66,7 @@ function bounds() {
 }
 
 function layout() {
+  if (framed) return layFrame();
   const z = zoom(), b = bounds();
   const px = Math.max(0, surface.clientWidth - KEEP), py = Math.max(0, surface.clientHeight - KEEP);
   origin = { x: Math.round(px - b.left * z), y: Math.round(py - b.top * z) };
@@ -74,6 +78,25 @@ function layout() {
   canvas.style.transform = `scale(${z})`;
   if (label) label.textContent = `${percent} %`;
   return b;
+}
+
+/** One part as large as it goes, in the middle, without anything to scroll.
+    Above stays some room, below more for the bar. */
+function layFrame() {
+  const w = surface.clientWidth, height = surface.clientHeight, side = Math.min(48, w * 0.04), below = 84;
+  factor = Math.min(2, (w - 2 * side) / framed.w, (height - side - below) / framed.h);
+  origin = { x: (w - framed.w * factor) / 2 - framed.x * factor, y: side + (height - side - below - framed.h * factor) / 2 - framed.y * factor };
+  world.style.width = world.style.height = '100%';
+  canvas.style.left = canvas.style.top = '0px';
+  canvas.style.transform = `translate(${origin.x}px, ${origin.y}px) scale(${factor})`;
+  return null;
+}
+/** Shows a rectangle of the board, or the usual view again with null. */
+export function frame(rect) {
+  if (!surface?.isConnected) return;
+  framed = rect && { ...rect, w: Math.max(1, rect.w), h: Math.max(1, rect.h) };
+  layout();
+  if (framed) { surface.scrollTo(0, 0); pattern(); } else look(places.get(surface.dataset.view) || { x: 0, y: 0 });
 }
 
 /** The pattern moves and grows with the board, but never gets too dense. */
@@ -88,12 +111,13 @@ function pattern() {
 }
 
 function look(at) {
+  if (framed) return pattern();
   surface.scrollTo(origin.x + at.x * zoom(), origin.y + at.y * zoom());
   remember();
 }
 
 function remember() {
-  if (!surface?.isConnected) return;
+  if (!surface?.isConnected || framed) return;
   places.set(surface.dataset.view, { x: (surface.scrollLeft - origin.x) / zoom(), y: (surface.scrollTop - origin.y) / zoom() });
   pattern();
 }
@@ -121,7 +145,7 @@ function fit() {
 
 // ---- full screen: only the board, without menu and top bar
 const root = document.documentElement;
-const isFull = () => 'full' in root.dataset;
+export const isFull = () => 'full' in root.dataset;
 
 function showFull(on) {
   if (on) root.dataset.full = '';
@@ -167,6 +191,7 @@ export function viewTools() {
 /** Grabs the background: the board follows the mouse. */
 function pan(e) {
   const middle = e.button === 1;
+  if (framed) return;
   if (e.pointerType === 'touch' || (e.button && !middle)) return;
   if (!middle && e.target.closest('.pb-note, .pb-col, button')) return;
   e.preventDefault();
@@ -200,18 +225,24 @@ export function openView(next) {
   surface = next;
   world = surface.firstElementChild;
   canvas = world.firstElementChild;
-  const b = layout(), known = places.get(surface.dataset.view);
+  listen();
+  nameFull();
+  const b = layout();
+  if (framed) { pattern(); return; }
   // First time: the corner of the board, or the notes if they lie elsewhere.
   const start = (low, size) => (low < 0 || low * zoom() > size / 2 ? low - 24 : 0);
-  look(known || { x: start(b.left, surface.clientWidth), y: start(b.top, surface.clientHeight) });
+  look(places.get(surface.dataset.view) || { x: start(b.left, surface.clientWidth), y: start(b.top, surface.clientHeight) });
+}
+
+function listen() {
   resized.observe(surface);
-  nameFull();
   surface.addEventListener('scroll', remember, { passive: true });
   surface.addEventListener('pointerdown', pan);
   // Ctrl or Cmd with the wheel; a pinch on a track pad arrives the same way.
   surface.addEventListener('wheel', (e) => {
     if (!e.ctrlKey && !e.metaKey) return;
     e.preventDefault();
+    if (framed) return;
     const by = Math.max(-25, Math.min(25, e.deltaY * (e.deltaMode === 1 ? 16 : 1)));
     setZoom(percent - by * percent / 200 - Math.sign(by) * 0.5, e.clientX, e.clientY);
   }, { passive: false });
@@ -222,6 +253,7 @@ export function closeView() {
   for (const name of ['--pb-grow', '--pb-x', '--pb-y']) stage?.style.removeProperty(name);
   resized.disconnect();
   surface = null;
+  framed = null;
   panning = false;
 }
 

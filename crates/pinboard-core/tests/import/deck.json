@@ -1,0 +1,290 @@
+{
+ "version": "1.16.9",
+ "boards": {
+  "2": {
+   "id": 2,
+   "title": "Vereinsfest",
+   "owner": {
+    "primaryKey": "berta",
+    "uid": "berta",
+    "displayname": "Berta Beispiel",
+    "type": 0
+   },
+   "color": "ff0000",
+   "archived": false,
+   "labels": [
+    {
+     "id": 6,
+     "title": "Finished",
+     "color": "31CC7C",
+     "boardId": 2,
+     "cardId": null,
+     "lastModified": 0,
+     "ETag": "cfcd208495d565ef66e7dff9f98764da"
+    },
+    {
+     "id": 7,
+     "title": "To review",
+     "color": "317CCC",
+     "boardId": 2,
+     "cardId": null,
+     "lastModified": 0,
+     "ETag": "cfcd208495d565ef66e7dff9f98764da"
+    },
+    {
+     "id": 8,
+     "title": "Action needed",
+     "color": "FF7A66",
+     "boardId": 2,
+     "cardId": null,
+     "lastModified": 0,
+     "ETag": "cfcd208495d565ef66e7dff9f98764da"
+    },
+    {
+     "id": 9,
+     "title": "Later",
+     "color": "F1DB50",
+     "boardId": 2,
+     "cardId": null,
+     "lastModified": 0,
+     "ETag": "cfcd208495d565ef66e7dff9f98764da"
+    },
+    {
+     "id": 10,
+     "title": "Einkauf",
+     "color": "31CC7C",
+     "boardId": 2,
+     "cardId": null,
+     "lastModified": 0,
+     "ETag": "cfcd208495d565ef66e7dff9f98764da"
+    }
+   ],
+   "acl": [],
+   "permissions": {
+    "PERMISSION_READ": true,
+    "PERMISSION_EDIT": true,
+    "PERMISSION_MANAGE": true,
+    "PERMISSION_SHARE": true
+   },
+   "users": [],
+   "shared": 0,
+   "stacks": {
+    "5": {
+     "id": 5,
+     "title": "Zu tun",
+     "boardId": 2,
+     "deletedAt": 0,
+     "lastModified": 1798817236,
+     "order": 0,
+     "ETag": "fba9317ea73645ce26e81ec5df4cf05b",
+     "cards": [
+      {
+       "id": 6,
+       "title": "Getränke",
+       "description": "Wasser\n\n- [x] Liste\n- [ ] Bestellen",
+       "stackId": 5,
+       "type": "plain",
+       "lastModified": 1798817236,
+       "lastEditor": "berta",
+       "createdAt": 1798817234,
+       "labels": [
+        {
+         "id": 10,
+         "title": "Einkauf",
+         "color": "31CC7C",
+         "boardId": 2,
+         "cardId": 6,
+         "lastModified": 0,
+         "ETag": "cfcd208495d565ef66e7dff9f98764da"
+        }
+       ],
+       "assignedUsers": [
+        {
+         "id": 1,
+         "participant": {
+          "primaryKey": "berta",
+          "uid": "berta",
+          "displayname": "Berta Beispiel",
+          "type": 0
+         },
+         "cardId": 6,
+         "type": 0
+        }
+       ],
+       "attachments": null,
+       "attachmentCount": null,
+       "owner": {
+        "primaryKey": "berta",
+        "uid": "berta",
+        "displayname": "Berta Beispiel",
+        "type": 0
+       },
+       "order": 0,
+       "archived": false,
+       "done": null,
+       "duedate": "2027-02-03T22:30:00+00:00",
+       "deletedAt": 0,
+       "commentsUnread": 0,
+       "commentsCount": 1,
+       "ETag": "fba9317ea73645ce26e81ec5df4cf05b",
+       "overdue": 0,
+       "boardId": 2,
+       "board": {
+        "id": 2,
+        "title": "Vereinsfest"
+       },
+       "referenceData": null,
+       "comments": [
+        {
+         "id": 1,
+         "objectId": 6,
+         "message": "Wer fährt?",
+         "actorId": "berta",
+         "actorType": "users",
+         "actorDisplayName": "Berta Beispiel",
+         "creationDateTime": "2027-01-01T15:27:16+00:00",
+         "mentions": []
+        }
+       ]
+      },
+      {
+       "id": 7,
+       "title": "Bühne",
+       "description": "",
+       "stackId": 5,
+       "type": "plain",
+       "lastModified": 1798817234,
+       "lastEditor": null,
+       "createdAt": 1798817234,
+       "labels": [],
+       "assignedUsers": [],
+       "attachments": null,
+       "attachmentCount": null,
+       "owner": {
+        "primaryKey": "berta",
+        "uid": "berta",
+        "displayname": "Berta Beispiel",
+        "type": 0
+       },
+       "order": 1,
+       "archived": false,
+       "done": null,
+       "duedate": null,
+       "deletedAt": 0,
+       "commentsUnread": 0,
+       "commentsCount": 0,
+       "ETag": "6edb5363e08c04cb1a15e12f9635d5a8",
+       "overdue": 0,
+       "boardId": 2,
+       "board": {
+        "id": 2,
+        "title": "Vereinsfest"
+       },
+       "referenceData": null,
+       "comments": []
+      }
+     ]
+    },
+    "6": {
+     "id": 6,
+     "title": "Läuft",
+     "boardId": 2,
+     "deletedAt": 0,
+     "lastModified": 1798817234,
+     "order": 1,
+     "ETag": "6edb5363e08c04cb1a15e12f9635d5a8",
+     "cards": [
+      {
+       "id": 8,
+       "title": "Plakat",
+       "description": "**fett**",
+       "stackId": 6,
+       "type": "plain",
+       "lastModified": 1798817234,
+       "lastEditor": null,
+       "createdAt": 1798817234,
+       "labels": [],
+       "assignedUsers": [],
+       "attachments": null,
+       "attachmentCount": null,
+       "owner": {
+        "primaryKey": "berta",
+        "uid": "berta",
+        "displayname": "Berta Beispiel",
+        "type": 0
+       },
+       "order": 2,
+       "archived": false,
+       "done": null,
+       "duedate": null,
+       "deletedAt": 0,
+       "commentsUnread": 0,
+       "commentsCount": 0,
+       "ETag": "6edb5363e08c04cb1a15e12f9635d5a8",
+       "overdue": 0,
+       "boardId": 2,
+       "board": {
+        "id": 2,
+        "title": "Vereinsfest"
+       },
+       "referenceData": null,
+       "comments": []
+      }
+     ]
+    },
+    "7": {
+     "id": 7,
+     "title": "Fertig",
+     "boardId": 2,
+     "deletedAt": 0,
+     "lastModified": 1798817236,
+     "order": 2,
+     "ETag": "fba9317ea73645ce26e81ec5df4cf05b",
+     "cards": [
+      {
+       "id": 9,
+       "title": "Platz",
+       "description": "",
+       "stackId": 7,
+       "type": "plain",
+       "lastModified": 1798817236,
+       "lastEditor": "berta",
+       "createdAt": 1798817235,
+       "labels": [],
+       "assignedUsers": [],
+       "attachments": null,
+       "attachmentCount": null,
+       "owner": {
+        "primaryKey": "berta",
+        "uid": "berta",
+        "displayname": "Berta Beispiel",
+        "type": 0
+       },
+       "order": 3,
+       "archived": false,
+       "done": "2027-01-01T10:00:00+00:00",
+       "duedate": null,
+       "deletedAt": 0,
+       "commentsUnread": 0,
+       "commentsCount": 0,
+       "ETag": "fba9317ea73645ce26e81ec5df4cf05b",
+       "overdue": 0,
+       "boardId": 2,
+       "board": {
+        "id": 2,
+        "title": "Vereinsfest"
+       },
+       "referenceData": null,
+       "comments": []
+      }
+     ]
+    }
+   },
+   "activeSessions": [],
+   "deletedAt": 0,
+   "lastModified": 1798817236,
+   "settings": [],
+   "ETag": "fba9317ea73645ce26e81ec5df4cf05b"
+  }
+ }
+}

@@ -64,11 +64,12 @@ Board-Optionen, „Exportieren“ lädt eine ZIP-Datei herunter. Darin sind für
 - eine **JSON-Datei** mit allen Angaben, auch Farbe, Platz auf der Tafel, Icon, Wiederholung und Bereichen
 - die Ordner `bilder` und `anhaenge`
 
-Der Export braucht nur das Recht „Lesen“. Einen Import gibt es noch nicht, zum Zurückspielen sind die Sicherungen da.
+Der Export braucht nur das Recht „Lesen“. Die ZIP-Datei lässt sich [auf jedem Pinboard wieder importieren](import.md#aus-dem-pinboard), dabei entsteht ein neues Board. Um alles auf einen alten Stand zu bringen, sind die Sicherungen da.
 
 ```sh
 pinboard export Gartenhaus > gartenhaus.md
 pinboard export Gartenhaus --format json --out gartenhaus.json
+pinboard import gartenhaus.json
 pinboard backups list
 pinboard backups now
 ```

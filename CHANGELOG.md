@@ -4,6 +4,15 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unreleased]
 
+## [0.10.0] - 2027-01-01
+
+### Hinzugefügt
+
+- Import aus dem eigenen Export (ZIP oder JSON), aus Trello und aus Nextcloud Deck
+- Präsentieren: die Tafel im Vollbild, Bereich für Bereich oder Spalte für Spalte
+- Abstimmen mit Punkten, auf Wunsch verdeckt, und die Zettel nach dem Ergebnis sortieren
+- Neue Vorgänge: `board_import`, `poll_start`, `poll_vote`, `poll_end`, `poll_sort`, `poll_clear`
+
 ## [0.9.0] - 2027-01-01
 
 ### Hinzugefügt

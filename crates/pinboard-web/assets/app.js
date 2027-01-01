@@ -10,6 +10,7 @@ import { calendarPage, reviewPage } from './plan.js';
 import { commands, EXAMPLES } from './command.js';
 import { startBell } from './notices.js';
 import { newBoardDialog } from './many.js';
+import { importDialog } from './import.js';
 import { forest, navTree, reveal } from './tree.js';
 
 const $ = (id) => document.getElementById(id);
@@ -76,7 +77,9 @@ function renderMenu() {
 
 export const home = () => app.boards.find((b) => b.own && !b.parent_id) || app.boards.find((b) => b.own) || app.boards[0];
 
-export const newBoard = () => newBoardDialog(app.boards, null, async (made) => { await loadBoards(); go(`/board/${made.id}`); });
+const opens = async (made) => { await loadBoards(); go(`/board/${made.id}`); };
+export const importBoards = () => importDialog(null, opens);
+export const newBoard = () => newBoardDialog(app.boards, null, opens);
 
 export function crumbs(steps) {
   return h('nav', { class: 'admin-crumbs min-w-0', 'aria-label': 'Brotkrumen' }, h('ol', {}, steps.map((s, i) => h('li', {},

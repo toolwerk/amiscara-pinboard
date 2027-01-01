@@ -11,6 +11,8 @@ import { useBoard, passes, filterButton, filterChip, picked, isPicked, keepPicke
 import { useDrawing, drawLines, isDrawing, stopDrawing, startArrow, finish, port, zoneEl, isPulling, around } from './draw.js';
 import { readLinks } from './share.js';
 import { follow, unfollow, others, isHere, writers, drawMice } from './live.js';
+import { pollDialog, pollBar, voteRow } from './poll.js';
+import { present, presentAgain, stopPresenting, isPresenting } from './present.js';
 import { zoom, boardPoint, placeInView, viewTools, openView, closeView, isPanning } from './view.js';
 
 let board = null, drag = null, tab = null, late = false;
@@ -31,7 +33,7 @@ export async function boardPage(id, note) {
   if (!guest) follow(board.id, { change: changed, people: showPeople, again: () => refreshBoard().catch(() => {}) });
   if (note) openNote(note, { reload });
 }
-export function leaveBoard() { stopDrawing(); board = null; drag = null; unfollow(); closeView(); }
+export function leaveBoard() { stopPresenting(); stopDrawing(); board = null; drag = null; unfollow(); closeView(); }
 
 /** Somebody has changed something, here or on a board that shows this one. */
 async function changed(e) {
@@ -140,7 +142,8 @@ function render() {
       guest ? null : h('button', { type: 'button', class: 'btn btn-sm', onclick: share }, icon('users'), 'Teilen'),
       edit && !narrow.matches ? h('button', { type: 'button', class: 'btn btn-primary btn-sm', onclick: () => addNote() }, icon('plus'), 'Zettel anlegen') : null,
       guest ? null : h('button', { type: 'button', class: 'btn btn-square btn-sm', 'aria-label': 'Board-Optionen', 'aria-haspopup': 'menu', onclick: (e) => options(e.currentTarget) }, icon('ellipsis'))));
-  const page = h('div', { class: `pb-page${edit ? ' can-edit' : ''}${narrow.matches ? ' is-narrow' : ''}` }, head);
+  const poll = pollBar(board, edit, act);
+  const page = h('div', { class: `pb-page${edit ? ' can-edit' : ''}${narrow.matches ? ' is-narrow' : ''}` }, ...[head, poll].filter(Boolean));
   if (narrow.matches) list(page, canvas);
   else if (board.arrangement === 'columns') row(canvas);
   else surfaceNotes(canvas);
@@ -161,7 +164,7 @@ function render() {
     }
   }
   if (!narrow.matches) {
-    tools.append(...viewTools());
+    tools.append(...viewTools(), board.notes.length || board.areas.length ? h('button', { type: 'button', class: 'btn btn-ghost btn-square btn-sm', 'aria-label': 'Präsentieren', title: 'Präsentieren', onclick: show }, icon('play')) : '');
     page.append(picked.size && edit ? pickBar(board, { act, redraw: render, swatches, pickBoard: pickFor, frame: addZone }) : tools);
     if (edit) lasso(surface, render);
   } else if (picked.size && edit) {
@@ -172,8 +175,10 @@ function render() {
   if (narrow.matches) surface.scrollTo(0, place);
   else { openView(surface); drawMice(); }
   useDrawing(board, edit, act);
+  if (narrow.matches) stopPresenting(); else presentAgain(board.title);
   if (focus) stage.querySelector(`.pb-note[data-id="${focus}"]`)?.focus({ preventScroll: true });
 }
+const show = () => { picked.clear(); render(); present(board.title); };
 const tool = (name, text, run, other) => h('button', { type: 'button', class: 'btn btn-ghost btn-sm', 'aria-label': text, title: text, onclick: run }, icon(other || name), h('span', { class: 'pb-tool-word' }, text));
 
 // ---- layouts
@@ -227,7 +232,7 @@ function list(page, canvas) {
 // ---- a note
 /** First lines as plain text; the checklist and images have their own place. */
 function excerpt(body) {
-  const text = body.replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/^\s*[-*] \[[ xX]\].*$/gm, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`#>~]/g, '').trim();
+  const text = body.replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/^\s*[-*] \[[ xX]\].*$/gm, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`#>~]/g, '').replace(/\n\s*\n/g, '\n\n').trim();
   const words = text.split(/\s+/);
   return words.length > 24 ? `${words.slice(0, 24).join(' ')} (mehr)` : text;
 }
@@ -237,7 +242,7 @@ function noteEl(n) {
   const el = h('article', { class: `pb-note${n.done ? ' is-done' : ''}${n.child ? ' is-board' : ''}${isPicked(n.id) ? ' is-picked' : ''}`, 'data-id': n.id, 'data-color': n.color, tabindex: 0, 'aria-label': `Zettel ${n.title}${n.done ? ', erledigt' : ''}${isPicked(n.id) ? ', ausgewählt' : ''}` },
     n.cover ? h('img', { class: 'pb-cover', src: `${guest}/bilder/${n.cover}`, alt: '', draggable: 'false' }) : null,
     h('div', { class: 'pb-note-top' }, n.icon ? h('span', { class: 'pb-icon' }, noteIcon(n.icon, 'size-5')) : null, h('h3', {}, n.title), edit ? h('button', { type: 'button', class: 'pb-more', 'aria-label': `Aktionen für „${n.title}“`, 'aria-haspopup': 'menu', onclick: (e) => noteMenu(e.currentTarget, n) }, icon('ellipsis')) : null),
-    excerpt(n.body) ? h('p', { class: 'pb-text' }, excerpt(n.body)) : null, tagChips(n),
+    excerpt(n.body) ? h('p', { class: 'pb-text' }, excerpt(n.body)) : null, tagChips(n), voteRow(board, n, reload),
     child ? [h('div', { class: 'pb-mini', 'aria-hidden': 'true' }, child.columns.map((k) => h('span', {}, Array.from({ length: Math.min(k, 3) }, () => h('i'))))),
       h('div', { class: 'pb-bar', 'aria-hidden': 'true' }, h('i', { at: { width: `${child.total ? 100 * child.done / child.total : 0}%` } })),
       h('div', { class: 'pb-foot' }, h('span', { class: 'pb-progress' }, `${child.done} von ${child.total} erledigt`), h('a', { class: 'pb-open', href: `/board/${child.id}` }, 'Öffnen', icon('arrow-up-right', 'size-3.5')))] : null,
@@ -260,7 +265,7 @@ function noteEl(n) {
 }
 
 function dragNote(e, n, el, show) {
-  if (e.button || e.target.closest('button,a')) return;
+  if (isPresenting() || e.button || e.target.closest('button,a')) return;
   // Measured without the tilt, or the note would creep with every move.
   el.style.transform = 'none';
   const start = { x: e.clientX, y: e.clientY }, box = el.getBoundingClientRect();
@@ -327,7 +332,7 @@ function dragNote(e, n, el, show) {
 }
 
 function dragColumn(e, c) {
-  if (e.button || e.target.closest('button')) return;
+  if (isPresenting() || e.button || e.target.closest('button')) return;
   const el = e.currentTarget.closest('.pb-col'), start = { x: e.clientX, y: e.clientY };
   let at = null;
   el.setPointerCapture(e.pointerId);
@@ -426,12 +431,15 @@ function columnMenu(anchor, c) {
   ]);
 }
 
+const vote = () => pollDialog(board, act);
+
 function options(anchor) {
   const set = (arrangement) => act('board_update', { board: board.id, arrangement });
   const kinds = [['mixed', 'Gemischt', 'Spalten und freie Zettel'], ['columns', 'Nur Spalten', 'Jeder Zettel liegt in einer Spalte'], ['free', 'Nur frei', 'Tafel ohne Spalten']];
   menu(anchor, [
     ...(canEdit() ? [{ title: 'Anordnung' }, ...kinds.map(([v, text, sub]) => ({ text, sub, checked: board.arrangement === v, run: () => set(v) })), { line: true },
       { icon: 'pencil', text: 'Board umbenennen', run: () => ask('Board umbenennen', 'Titel', board.title, 'Speichern', (title) => act('board_update', { board: board.id, title })) }] : []),
+    canEdit() && !board.poll?.running ? { icon: 'circle-check', text: 'Abstimmen', sub: 'Punkte auf Zettel kleben', run: vote } : null,
     board.role === 'manage' ? { icon: 'code-xml', text: board.repo ? 'GitHub-Repo' : 'Mit GitHub-Repo verbinden', sub: board.repo ? (board.repo.error ? 'Der Abgleich klappt gerade nicht' : board.repo.repo) : null, run: () => boardRepo(board, reload) } : null,
     { icon: 'history', text: 'Verlauf', run: showHistory },
     { icon: 'archive', text: 'Archiv', sub: board.archived ? `${board.archived} Zettel` : null, run: archive },
@@ -491,6 +499,8 @@ export function boardCommands() {
     { icon: 'archive', text: 'Archiv', words: 'erledigte', run: archive },
     edit && !free() ? { icon: 'table-2', text: 'Spalte anlegen', words: 'neue spalte', run: addColumn } : null,
     edit && wide && board.arrangement !== 'columns' ? { icon: 'layout-grid', text: 'Bereich anlegen', words: 'neuer bereich', run: () => addZone() } : null,
+    wide ? { icon: 'play', text: 'Präsentieren', words: 'präsentation vorführen beamer zeigen', run: show } : null,
+    edit && !board.poll?.running ? { icon: 'circle-check', text: 'Abstimmung beginnen', words: 'abstimmen punkte voting priorisieren', run: vote } : null,
     { icon: 'download', text: 'Board exportieren', words: 'zip markdown json', run: () => location.assign(`/export/${board.id}`) },
   ].filter(Boolean);
 }
