@@ -92,6 +92,23 @@ impl Core {
         Ok(())
     }
 
+    /// Tells everybody whose reminder has come since the last call. `now` and
+    /// `earliest` are on the clock of the server: „2027-01-08T15:30“.
+    pub fn notify_reminders(&self, earliest: &str, now: &str) -> Result<()> {
+        let last = self.house_value("reminded_to")?;
+        if last.as_deref() == Some(now) {
+            return Ok(());
+        }
+        // After a long pause the old ones are no help any more.
+        let from = last.filter(|l| l.as_str() > earliest).unwrap_or_else(|| earliest.to_owned());
+        let accounts = house::note_reminders(&self.db(), &from, now)?;
+        self.set_house_value("reminded_to", now)?;
+        if !accounts.is_empty() {
+            self.tell(Some(Event { notify: accounts, channel: "house", ..Event::default() }));
+        }
+        Ok(())
+    }
+
     pub fn notify_letters(&self) -> Result<Vec<Letter>> {
         let conn = self.db();
         let mut stmt = conn.prepare(

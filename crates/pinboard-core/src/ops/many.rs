@@ -132,8 +132,12 @@ pub struct ChangeArgs {
     /// Frei auf die Tafel legen, jeder an seinen Platz
     pub places: Vec<Place>,
     pub color: Option<String>,
-    /// JJJJ-MM-TT, leer nimmt das Datum weg
+    /// JJJJ-MM-TT, auch mit Uhrzeit: 2027-01-08T15:30. Ein Tag allein lässt die Uhrzeit, leer nimmt beides weg
     pub due: Option<String>,
+    /// Uhrzeit dazu, HH:MM. Leer nimmt sie weg
+    pub time: Option<String>,
+    /// Erinnerung so viele Minuten vor der Uhrzeit, 0 zum Zeitpunkt, -1 keine
+    pub remind: Option<i64>,
     /// Id, Name, E-Mail-Adresse oder „ich“. Leer: niemand
     pub assignee: Option<String>,
     /// Wer zusätzlich mithilft: Ids, Namen oder „ich“
@@ -151,8 +155,8 @@ pub fn change(ctx: &Ctx, a: ChangeArgs) -> Result<Value> {
     for id in &ids {
         let id = *id;
         ctx.touch("notes", id)?;
-        if a.color.is_some() || a.due.is_some() || a.assignee.is_some() {
-            notes::update(ctx, notes::UpdateArgs { note: id, color: a.color.clone(), due: a.due.clone(), assignee: a.assignee.clone(), ..Default::default() })?;
+        if a.color.is_some() || a.due.is_some() || a.time.is_some() || a.remind.is_some() || a.assignee.is_some() {
+            notes::update(ctx, notes::UpdateArgs { note: id, color: a.color.clone(), due: a.due.clone(), time: a.time.clone(), remind: a.remind, assignee: a.assignee.clone(), ..Default::default() })?;
         }
         if !a.add_tags.is_empty() || !a.remove_tags.is_empty() {
             let gone: Vec<String> = a.remove_tags.iter().map(|t| t.trim().trim_start_matches('#').to_lowercase()).collect();
@@ -182,6 +186,8 @@ pub fn change(ctx: &Ctx, a: ChangeArgs) -> Result<Value> {
     say(a.done == Some(false), "wieder geöffnet");
     say(a.color.is_some(), "Farbe");
     say(a.due.is_some(), "Fälligkeit");
+    say(a.due.is_none() && a.time.is_some(), "Uhrzeit");
+    say(a.due.is_none() && a.time.is_none() && a.remind.is_some(), "Erinnerung");
     say(a.assignee.is_some(), "Zuständig");
     say(!a.add_helpers.is_empty() || !a.remove_helpers.is_empty(), "Helfer");
     say(!a.add_tags.is_empty() || !a.remove_tags.is_empty(), "Schlagworte");
@@ -330,11 +336,11 @@ fn copy_board(ctx: &Ctx, from: &str, title: &str, people: Option<&str>, made: &m
     if made.len() >= MAX_BOARDS {
         return Err(CoreError::Invalid(format!("Darunter liegen mehr als {MAX_BOARDS} Boards.")));
     }
-    let (arrangement, after): (String, i64) = ctx.tx.query_row("SELECT arrangement, archive_after FROM boards WHERE id = ?1", [from], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    let (arrangement, after, fade): (String, i64, i64) = ctx.tx.query_row("SELECT arrangement, archive_after, fade_after FROM boards WHERE id = ?1", [from], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
     let (id, _) = boards::insert(ctx.tx, ctx.who, title, &arrangement, &[])?;
     made.insert(from.to_owned(), id.clone());
     ctx.created("boards", id.clone());
-    ctx.tx.execute("UPDATE boards SET archive_after = ?2 WHERE id = ?1", params![id, after])?;
+    ctx.tx.execute("UPDATE boards SET archive_after = ?2, fade_after = ?3 WHERE id = ?1", params![id, after, fade])?;
     if let Some(p) = people {
         boards::copy_members(ctx, p, &id)?;
     }
@@ -482,7 +488,8 @@ pub(super) fn come_again(ctx: &Ctx, note: i64) -> Result<()> {
     let id = copy_note(ctx, note, &board, column.as_deref())?;
     let (step, child): (f64, Option<String>) = ctx.tx.query_row("SELECT CASE WHEN column_id IS NULL THEN 28.0 ELSE 0.0 END, child_board_id FROM notes WHERE id = ?1", [note], |r| Ok((r.get(0)?, r.get(1)?)))?;
     ctx.tx.execute(
-        "UPDATE notes SET due = ?2, repeat = ?3, assignee_id = ?4, child_board_id = ?5, x = x + ?6, y = y + ?6, helpers = ?7 WHERE id = ?1", params![id, iso(next), rule, assignee, child, step, helpers])?;
+        "UPDATE notes SET due = ?2, repeat = ?3, assignee_id = ?4, child_board_id = ?5, x = x + ?6, y = y + ?6, helpers = ?7,
+           (due_time, remind, remind_by) = (SELECT due_time, remind, remind_by FROM notes WHERE id = ?8) WHERE id = ?1", params![id, iso(next), rule, assignee, child, step, helpers, note])?;
     ctx.touch("notes", note)?;
     ctx.tx.execute("UPDATE notes SET repeat = NULL WHERE id = ?1", [note])?;
     // Tasks and events go on in the same list. An issue is one thing only.

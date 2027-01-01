@@ -21,7 +21,7 @@ Danach geht zum Beispiel „Was ist diese Woche fällig?“, „Leg die Punkte a
 
 Eine KI kann zuständig sein und mit `@KI` gerufen werden. Was sie zu tun hat, zeigen `assigned_list` und `notification_list`.
 
-Konten, Token, Passwörter, Passkeys, der [zweite Faktor](zweiter-faktor.md), [Lese-Links](lese-link.md), [Webhooks](webhooks.md), Verbindungen und die Ziele von Benachrichtigungen lassen sich über MCP bewusst nicht einrichten. Eine KI soll sich keine weiteren Zugänge verschaffen können.
+Konten, Token, Passwörter, Passkeys, der [zweite Faktor](zweiter-faktor.md), [Lese-Links](lese-link.md), [Webhooks](webhooks.md), [Kalender-Abos](kalender-abo.md), Verbindungen und die Ziele von Benachrichtigungen lassen sich über MCP bewusst nicht einrichten. Eine KI soll sich keine weiteren Zugänge verschaffen können.
 
 ## API
 

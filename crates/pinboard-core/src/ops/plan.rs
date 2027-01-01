@@ -46,15 +46,15 @@ pub fn calendar(ctx: &Ctx, a: CalendarArgs) -> Result<Value> {
     let (from, to) = span(&a.from, &a.to)?;
     let board = a.board.as_deref().map(|b| boards::find(ctx, b)).transpose()?;
     let mut stmt = ctx.tx.prepare(
-        "SELECT n.id, n.title, n.due, n.done, n.color, n.icon, n.repeat IS NOT NULL, b.id, b.title, m.role, w.name, w.kind
+        "SELECT n.id, n.title, n.due, n.done, n.color, n.icon, n.repeat IS NOT NULL, b.id, b.title, m.role, w.name, w.kind, n.due_time, n.remind IS NOT NULL
          FROM notes n JOIN boards b ON b.id = n.board_id AND b.deleted_at IS NULL AND NOT b.template
          JOIN access m ON m.board_id = b.id AND m.account_id = ?1 LEFT JOIN accounts w ON w.id = n.assignee_id
          WHERE n.deleted_at IS NULL AND n.due BETWEEN ?2 AND ?3 AND (?4 IS NULL OR b.id = ?4) AND (NOT ?5 OR (n.assignee_id = ?1 OR EXISTS (SELECT 1 FROM json_each(n.helpers) WHERE value = ?1)))
-         ORDER BY n.due, n.done, n.id LIMIT 2000")?;
+         ORDER BY n.due, n.done, n.due_time, n.id LIMIT 2000")?;
     let rows = stmt
         .query_map(params![ctx.who.id, from, to, board, a.mine], |r| {
             let who: Option<String> = r.get(10)?;
-            Ok(json!({"id": r.get::<_, i64>(0)?, "title": r.get::<_, String>(1)?, "due": r.get::<_, String>(2)?, "done": r.get::<_, bool>(3)?,
+            Ok(json!({"id": r.get::<_, i64>(0)?, "title": r.get::<_, String>(1)?, "due": r.get::<_, String>(2)?, "due_time": r.get::<_, Option<String>>(12)?, "reminds": r.get::<_, bool>(13)?, "done": r.get::<_, bool>(3)?,
                 "color": r.get::<_, String>(4)?, "icon": r.get::<_, Option<String>>(5)?, "repeats": r.get::<_, bool>(6)?, "board_id": r.get::<_, String>(7)?,
                 "board": r.get::<_, String>(8)?, "role": r.get::<_, String>(9)?, "assignee": who.map(|name| json!({"name": name, "kind": r.get::<_, String>(11).unwrap_or_default()}))}))
         })?

@@ -22,10 +22,11 @@ Neue Kalender, Aufgabenlisten und Repos erscheinen von selbst: Sie werden neu ei
 | | Aufgabe | Termin |
 |---|---|---|
 | Wohin | Liste, die Aufgaben aufnimmt | Kalender |
-| Abgeglichen | Titel, Text, erledigt, Fälligkeit | Titel, Text, Tag |
+| Abgeglichen | Titel, Text, erledigt, Fälligkeit mit Uhrzeit | Titel, Text, Tag, Uhrzeit |
 | Ohne Fälligkeit | bleibt, ohne Datum | wartet, bis der Zettel ein Datum hat |
 
-- Termine sind ganztägig. Wer in Nextcloud eine Uhrzeit, einen Ort oder eine Erinnerung einträgt, behält sie, auch wenn der Tag sich im Pinboard ändert.
+- Ohne [Uhrzeit](erinnerungen.md) sind Termine ganztägig, mit Uhrzeit dauern sie eine halbe Stunde. Wer in Nextcloud eine andere Dauer, einen Ort oder eine Erinnerung einträgt, behält sie, auch wenn der Tag oder die Uhrzeit sich im Pinboard ändert. Die Erinnerungen beider Seiten sind unabhängig voneinander.
+- Trägt jemand in Nextcloud eine Uhrzeit ein, steht sie danach auch am Zettel, umgerechnet in die Zeitzone des Servers.
 - Wird der Zettel gelöscht oder die Verknüpfung gelöst, verschwinden Aufgabe und Termin aus Nextcloud. Mit „Rückgängig“ kommen sie wieder.
 - Wird der Eintrag in Nextcloud gelöscht, bleibt der Zettel und die Verknüpfung endet.
 - Getestet mit Nextcloud 32. Andere Server mit CalDAV sind nicht vorgesehen.

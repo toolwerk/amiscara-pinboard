@@ -94,6 +94,13 @@
 - [x] Webhooks (#36)
 - [x] Zweiter Faktor für die Anmeldung mit Passwort (#37)
 
+### M14 Zur rechten Zeit (0.14)
+
+- [x] Uhrzeit und Erinnerung (#23)
+- [x] Kalender-Abo (#25)
+- [x] Verblassen, was liegen bleibt (#15)
+- [x] Teilen vom Handy (#17)
+
 ### Später in Stufe 1
 
 - [ ] Fertiges Image veröffentlichen

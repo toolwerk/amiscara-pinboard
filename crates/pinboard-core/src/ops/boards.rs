@@ -130,10 +130,10 @@ pub struct GetArgs {
 
 pub fn get(ctx: &Ctx, a: GetArgs) -> Result<Value> {
     let id = find(ctx, &a.board)?;
-    let (title, arrangement, version, template, archive_after): (String, String, i64, bool, i64) = ctx.tx.query_row(
-        "SELECT title, arrangement, version, template, archive_after FROM boards WHERE id = ?1",
+    let (title, arrangement, version, template, archive_after, fade_after): (String, String, i64, bool, i64, i64) = ctx.tx.query_row(
+        "SELECT title, arrangement, version, template, archive_after, fade_after FROM boards WHERE id = ?1",
         [&id],
-        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)),
     )?;
     if a.known_version == Some(version) {
         return Ok(json!({"unchanged": true, "version": version}));
@@ -155,7 +155,7 @@ pub fn get(ctx: &Ctx, a: GetArgs) -> Result<Value> {
     // What lies in the archive is done and still counts.
     let done = notes.iter().filter(|n| n["done"] == true).count() + archived;
     Ok(json!({"id": id, "title": title, "arrangement": arrangement, "version": version, "role": role,
-              "done": done, "total": notes.len() + archived, "archived": archived, "template": template, "archive_after": archive_after, "columns": columns, "notes": notes,
+              "done": done, "total": notes.len() + archived, "archived": archived, "template": template, "archive_after": archive_after, "fade_after": fade_after, "columns": columns, "notes": notes,
               "arrows": draw::arrows_of(ctx, &id)?, "areas": draw::areas_of(ctx, &id)?,
               "members": member_rows(ctx, &id, "access")?, "repo": links::of_board(ctx, &id)?, "poll": poll, "rules": rules::count(ctx, &id)?}))
 }
@@ -221,6 +221,8 @@ pub struct UpdateArgs {
     pub template: Option<bool>,
     /// Erledigte Zettel nach so vielen Tagen ins Archiv legen, 0: nicht von selbst
     pub archive_after: Option<i64>,
+    /// Offene Zettel, an denen so viele Tage nichts geschehen ist, verblassen, 0: nie
+    pub fade_after: Option<i64>,
 }
 
 pub fn update(ctx: &Ctx, a: UpdateArgs) -> Result<Value> {
@@ -255,6 +257,13 @@ pub fn update(ctx: &Ctx, a: UpdateArgs) -> Result<Value> {
         }
         ctx.tx.execute("UPDATE boards SET archive_after = ?2 WHERE id = ?1", params![id, days])?;
         summary.push(if days > 0 { format!("Erledigtes geht nach {days} Tagen ins Archiv") } else { "Erledigtes bleibt auf der Tafel".into() });
+    }
+    if let Some(days) = a.fade_after {
+        if !(0..=3650).contains(&days) {
+            return Err(CoreError::Invalid("Möglich sind 0 bis 3650 Tage.".into()));
+        }
+        ctx.tx.execute("UPDATE boards SET fade_after = ?2 WHERE id = ?1", params![id, days])?;
+        summary.push(match days { 0 => "Zettel verblassen nicht mehr".into(), 1 => "Zettel verblassen nach einem Tag ohne Änderung".into(), n => format!("Zettel verblassen nach {n} Tagen ohne Änderung") });
     }
     if !summary.is_empty() {
         ctx.change(&id, None, summary.join(", "));

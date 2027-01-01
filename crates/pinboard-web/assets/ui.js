@@ -161,6 +161,10 @@ export function dateText(iso) {
   const d = new Date(`${iso}T12:00:00`);
   return (d.getFullYear() === new Date().getFullYear() ? DAY : DAY_AND_YEAR).format(d);
 }
+const clock = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+/** When a note is due, with its time: „Morgen, 15:00“. */
+export const dueText = (n) => (n.due_time ? `${dateText(n.due)}, ${n.due_time}` : dateText(n.due));
+export const isLate = (n) => Boolean(n.due) && !n.done && (n.due < today() || (n.due === today() && Boolean(n.due_time) && n.due_time < clock()));
 export const timeText = (iso) => TIME.format(new Date(iso));
 export const CHANNELS = { web: 'im Browser', api: 'über die API', cli: 'über die Command Line', mcp: 'per MCP', nextcloud: 'aus Nextcloud', github: 'von GitHub', auto: 'von selbst' };
 export const COLORS = { yellow: 'Gelb', blue: 'Blau', green: 'Grün', pink: 'Rosa', white: 'Weiß' };

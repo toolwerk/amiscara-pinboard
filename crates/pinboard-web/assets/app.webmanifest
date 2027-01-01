@@ -15,7 +15,19 @@
     { "src": "/assets/icon-512.png", "sizes": "512x512", "type": "image/png" },
     { "src": "/assets/icon-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
+  "share_target": {
+    "action": "/teilen",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url",
+      "files": [{ "name": "dateien", "accept": ["image/png", "image/jpeg", "image/gif", "image/webp", ".png", ".jpg", ".jpeg", ".gif", ".webp", "application/pdf", ".pdf"] }]
+    }
+  },
   "shortcuts": [
+    { "name": "Neuer Zettel", "url": "/teilen" },
     { "name": "Meine Zettel", "url": "/meine" },
     { "name": "Fällig", "url": "/faellig" }
   ]

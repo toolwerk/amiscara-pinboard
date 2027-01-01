@@ -190,6 +190,12 @@ export const ruleText = (rule) => RULES[rule] || rule.replace(/^(\d+) (\w+)$/, (
 export const repeatSelect = (note, change) => h('select', { class: 'select w-auto', 'aria-label': 'Wiederholen', onchange: (e) => change({ repeat: e.target.value }) },
   [...new Set([...Object.keys(RULES), note.repeat || ''])].map((r) => h('option', { value: r, selected: r === (note.repeat || '') }, ruleText(r))));
 
+// ---- a reminder before the time
+const REMIND = [[-1, 'Nicht'], [0, 'Zur Uhrzeit'], [5, '5 Minuten vorher'], [15, '15 Minuten vorher'], [30, '30 Minuten vorher'], [60, '1 Stunde vorher'], [120, '2 Stunden vorher'], [1440, '1 Tag vorher'], [10080, '1 Woche vorher']];
+export const remindText = (m) => REMIND.find(([v]) => v === m)?.[1] || `${m} Minuten vorher`;
+export const remindSelect = (note, change) => { const now = note.remind ?? -1; return h('select', { class: 'select w-auto', 'aria-label': 'Erinnern', onchange: (e) => change({ remind: Number(e.target.value) }) },
+  [...new Set([...REMIND.map(([v]) => v), now])].map((m) => h('option', { value: m, selected: m === now }, remindText(m)))); };
+
 // ---- templates
 /** Asks for a new board, empty or from a template. `parent`: a note for it
     lies there afterwards. */

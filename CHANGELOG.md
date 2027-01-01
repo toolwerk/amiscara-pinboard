@@ -4,12 +4,20 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unreleased]
 
+## [0.14.0] - 2027-01-01
+
 ### Geändert
 
+- Termine und Aufgaben in Nextcloud gleichen auch die Uhrzeit ab, in beide Richtungen (#23)
 - Ein Zettel, der ein Board ist, hinterlässt beim Löschen kein loses Board mehr: Das Pinboard fragt, ob es mit in den Papierkorb soll. Unterboards gehen mit und kommen zusammen zurück (#38)
 
 ### Hinzugefügt
 
+- Fälligkeit mit Uhrzeit, und eine Erinnerung zur Uhrzeit oder bis zu 14 Tage vorher, in Glocke, Browser, Mail und ntfy (#23)
+- Das Suchfeld versteht Uhrzeiten: „neu Abholen morgen um 15 Uhr“ (#23)
+- Kalender-Abo: Zettel mit Datum im eigenen Kalender, für die eigenen Zettel, ein Board oder alle (#25)
+- Zettel verblassen auf Wunsch, wenn lange nichts an ihnen geschieht (#15)
+- Teilen vom Handy: Links, Texte, Fotos und PDFs aus anderen Apps werden Zettel (#17)
 - `scripts/durchspielen.py` spielt die Oberfläche in Chromium, Firefox und WebKit durch (#8)
 - Tests: Ein Haken in Nextcloud und ein neues GitHub-Issue lösen Regeln aus (#8)
 

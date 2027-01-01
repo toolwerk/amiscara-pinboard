@@ -113,6 +113,8 @@ fn round(core: &Core, set: &Settings, post: &mut post::Post, now: &Zoned) -> pin
         core.notify_due(&from.to_string(), &today.to_string())?;
         core.set_house_value("due_told", &today.to_string())?;
     }
+    let clock = |t: &Zoned| t.strftime("%Y-%m-%dT%H:%M").to_string();
+    core.notify_reminders(&clock(&now.checked_sub(12.hours()).unwrap_or_else(|_| now.clone())), &clock(now))?;
     if now.hour() >= NIGHT && core.house_value("archived_on")?.as_deref() != Some(&today.to_string()) {
         core.archive_old()?;
         core.set_house_value("archived_on", &today.to_string())?;

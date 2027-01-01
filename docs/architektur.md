@@ -47,6 +47,8 @@ Der Inhalt von Dateien liegt unter seiner Prüfsumme in einer eigenen Tabelle, g
 
 Regeln hängen an keinem einzelnen Vorgang. Bevor eine Änderung in den Verlauf geschrieben wird, vergleicht `ops/rules.rs` jeden berührten Zettel mit seinem Stand davor und leitet daraus ab, was geschehen ist. So gelten sie auch für Wege, die es noch nicht gibt. Alles läuft in derselben Transaktion und ist damit ein Eintrag und ein Schritt zurück. Verglichen wird nur mit dem Stand vor dem Vorgang, deshalb löst keine Regel eine andere aus.
 
+Erinnerungen prüft derselbe Hintergrund-Thread. Er merkt sich, bis zu welcher Minute er geschaut hat, und jede Erinnerung hat eine Kennung aus Zettel, Zeit und Person. So kommt sie genau einmal, auch nach einem Neustart. Uhrzeiten stehen ohne Zeitzone in der Datenbank und gelten in der des Servers. Erst die Abgleiche und das Kalender-Abo rechnen um.
+
 Regeln nach Zeit ruft der Hintergrund-Thread alle 30 Sekunden auf. Die Tabelle `rule_runs` hält fest, für welches Datum oder welchen Aufenthalt in einer Spalte eine Regel schon gelaufen ist.
 
 ## Import
@@ -63,7 +65,7 @@ Die Vorgänge schreiben nur auf, was verknüpft sein soll. Mit den Diensten spri
 
 Zu jeder Verknüpfung ist der Stand beider Seiten nach dem letzten Abgleich gespeichert. Verglichen wird jedes Feld einzeln (Titel, Text, erledigt, Fälligkeit). Hat sich eine Seite geändert, gilt sie. Haben sich beide geändert, gilt der andere Dienst, weil die Fassung aus dem Pinboard im Verlauf bleibt. Die Regel steht in `pinboard-core/src/sync.rs`.
 
-Der Abgleich handelt im Namen des Kontos, dem die Verbindung gehört. Darf es das Board nicht mehr bearbeiten, geht nichts mehr hinaus und nichts mehr herein. Einträge in Nextcloud werden zeilenweise geändert, damit Uhrzeit, Ort und Erinnerungen bleiben. Bilder und Dateien bleiben im Pinboard.
+Der Abgleich handelt im Namen des Kontos, dem die Verbindung gehört. Darf es das Board nicht mehr bearbeiten, geht nichts mehr hinaus und nichts mehr herein. Einträge in Nextcloud werden zeilenweise geändert, damit Dauer, Ort und Erinnerungen bleiben. Bilder und Dateien bleiben im Pinboard.
 
 **Kommentare** haben eine eigene, einfachere Regel: Jeder gehört dem, der ihn geschrieben hat, also gibt es keinen Konflikt. Gespeichert ist der Text, den der andere Dienst zuletzt bekommen hat. Vor dem Senden wird ein Kommentar als unterwegs markiert. Geht die Antwort verloren, sucht der nächste Versuch erst nach ihm, statt ihn doppelt zu schreiben.
 
@@ -90,6 +92,8 @@ Die Kopie entsteht mit `VACUUM INTO` über eine eigene Verbindung, der Server ar
 - Zweiter Faktor nach RFC 6238: Der Schlüssel ist verschlüsselt, Notfallcodes sind nur als Prüfsumme gespeichert. Jeder Code gilt einmal, nach fünf falschen ist eine Viertelstunde Pause. Gefragt wird erst nach dem richtigen Passwort
 - Webhooks signiert mit HMAC-SHA256. Nur HTTPS und keine Adressen im eigenen Netz, außer der Server gibt sie frei. Umleitungen werden nicht verfolgt
 - Lese-Links mit 256 Bit Zufall, gespeichert als Prüfsumme und verschlüsselt zum Wiederanzeigen. Ihre Seiten geben die Adresse nicht an andere Seiten weiter
+- Kalender-Abos wie Lese-Links: eine zufällige Adresse, die bei jedem Abruf prüft, was das Konto gerade sehen darf
+- Geteiltes vom Handy liegt höchstens 15 Minuten im Arbeitsspeicher, nur für das eigene Konto, und wird erst mit einem Klick zum Zettel
 - Keycloak über OpenID Connect mit Code, PKCE, `state` und `nonce`. Das ID-Token kommt direkt vom Dienst über HTTPS, unverschlüsselte Adressen werden abgelehnt
 - Passwörter und Token für Nextcloud, GitHub und ntfy mit XChaCha20-Poly1305 verschlüsselt. Der Schlüssel liegt in `pinboard.key` neben der Datenbank, nicht in ihr. Sie werden nur über HTTPS gesendet, Umleitungen werden nicht verfolgt
 - Cookie `HttpOnly` und `SameSite`, bei HTTPS `Secure`. Schreibende Anfragen aus dem Browser prüfen die Herkunft

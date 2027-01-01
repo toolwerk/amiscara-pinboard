@@ -6,6 +6,7 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use super::when;
 use super::boards::{self, Arrangement};
 use super::{draw, many, talk};
 use crate::ctx::{Ctx, Role};
@@ -103,13 +104,13 @@ pub(super) fn follow_done(ctx: &Ctx, note: i64, done: bool, done_column: &str) -
 
 /// A note as the surfaces show it.
 pub(super) fn view(ctx: &Ctx, id: i64) -> Result<Value> {
-    let (mut note, body, child, assignee): (Value, String, Option<String>, Option<String>) = ctx.tx.prepare_cached("SELECT id, title, body, color, x, y, column_id, pos, done, due, child_board_id, updated_at, board_id, icon, cover_image_id, assignee_id FROM notes WHERE id = ?1")?.query_row([id],
+    let (mut note, body, child, assignee): (Value, String, Option<String>, Option<String>) = ctx.tx.prepare_cached("SELECT id, title, body, color, x, y, column_id, pos, done, due, child_board_id, updated_at, board_id, icon, cover_image_id, assignee_id, due_time, remind, MAX(updated_at, COALESCE((SELECT MAX(created_at) FROM comments WHERE note_id = notes.id AND deleted_at IS NULL), '')) FROM notes WHERE id = ?1")?.query_row([id],
         |r| {
             let body: String = r.get(2)?;
             Ok((
                 json!({"id": r.get::<_, i64>(0)?, "title": r.get::<_, String>(1)?, "body": body, "color": r.get::<_, String>(3)?,
                        "x": r.get::<_, f64>(4)?, "y": r.get::<_, f64>(5)?, "column_id": r.get::<_, Option<String>>(6)?,
-                       "pos": r.get::<_, f64>(7)?, "done": r.get::<_, bool>(8)?, "due": r.get::<_, Option<String>>(9)?,
+                       "pos": r.get::<_, f64>(7)?, "done": r.get::<_, bool>(8)?, "due": r.get::<_, Option<String>>(9)?, "due_time": r.get::<_, Option<String>>(16)?, "remind": r.get::<_, Option<i64>>(17)?, "touched_at": r.get::<_, String>(18)?,
                        "updated_at": r.get::<_, String>(11)?, "board_id": r.get::<_, String>(12)?,
                        "icon": r.get::<_, Option<String>>(13)?, "cover": r.get::<_, Option<String>>(14)?}),
                 body,
@@ -232,8 +233,10 @@ pub struct CreateArgs {
     pub column: Option<String>,
     pub x: Option<f64>,
     pub y: Option<f64>,
-    /// JJJJ-MM-TT
+    /// JJJJ-MM-TT, auch mit Uhrzeit: 2027-01-08T15:30
     pub due: Option<String>,
+    /// Erinnerung so viele Minuten vor der Uhrzeit, -1: keine. Ohne Angabe zum Zeitpunkt
+    pub remind: Option<i64>,
     /// Name aus icon_list
     pub icon: Option<String>,
     /// Wer zuständig ist: Id, Name, E-Mail-Adresse oder „ich“
@@ -255,7 +258,7 @@ pub fn create(ctx: &Ctx, a: CreateArgs) -> Result<Value> {
     check_color(&color)?;
     let id = insert(ctx, &board, &a.title, &body, &color)?;
     if let Some(due) = a.due.as_deref().filter(|d| !d.is_empty()) {
-        ctx.tx.execute("UPDATE notes SET due = ?2 WHERE id = ?1", params![id, util::check_date(due)?])?;
+        when::set(ctx, id, &when::Wish { due: Some(due), remind: a.remind, ..Default::default() })?;
     }
     if let Some(icon) = a.icon.as_deref().map(str::trim).filter(|i| !i.is_empty()) {
         check_icon(Some(icon))?;
@@ -295,8 +298,12 @@ pub struct UpdateArgs {
     /// anderer, wird nichts geändert und es kommt conflict zurück
     pub expected_body: Option<String>,
     pub color: Option<String>,
-    /// JJJJ-MM-TT, leer nimmt das Datum weg
+    /// JJJJ-MM-TT, auch mit Uhrzeit: 2027-01-08T15:30. Ein Tag allein lässt die Uhrzeit, leer nimmt beides weg
     pub due: Option<String>,
+    /// Uhrzeit dazu, HH:MM in der Zeitzone des Servers. Leer nimmt sie weg
+    pub time: Option<String>,
+    /// Erinnerung so viele Minuten vor der Uhrzeit, 0 zum Zeitpunkt, -1 keine
+    pub remind: Option<i64>,
     /// Name aus icon_list, leer nimmt das Icon weg
     pub icon: Option<String>,
     /// Id eines Bildes dieses Zettels, leer nimmt das Titelbild weg
@@ -334,11 +341,8 @@ pub fn update(ctx: &Ctx, a: UpdateArgs) -> Result<Value> {
         ctx.tx.execute("UPDATE notes SET color = ?2 WHERE id = ?1", params![a.note, c])?;
         parts.push("Farbe");
     }
-    if let Some(d) = &a.due {
-        let due = if d.trim().is_empty() { None } else { Some(util::check_date(d)?) };
-        ctx.tx.execute("UPDATE notes SET due = ?2 WHERE id = ?1", params![a.note, due])?;
-        many::due_changed(ctx, a.note)?;
-        parts.push("Fälligkeit");
+    if a.due.is_some() || a.time.is_some() || a.remind.is_some() {
+        parts.extend(when::set(ctx, a.note, &when::Wish { due: a.due.as_deref(), time: a.time.as_deref(), remind: a.remind })?);
     }
     if let Some(rule) = &a.repeat {
         many::set_repeat(ctx, a.note, rule)?;
@@ -725,13 +729,13 @@ pub fn due_list(ctx: &Ctx, a: DueArgs) -> Result<Value> {
         None => util::now().chars().take(10).collect(),
     };
     let mut stmt = ctx.tx.prepare(
-        "SELECT n.id, n.title, n.due, b.id, b.title FROM notes n JOIN boards b ON b.id = n.board_id AND b.deleted_at IS NULL
+        "SELECT n.id, n.title, n.due, b.id, b.title, n.due_time FROM notes n JOIN boards b ON b.id = n.board_id AND b.deleted_at IS NULL
          JOIN access m ON m.board_id = b.id AND m.account_id = ?1
-         WHERE n.deleted_at IS NULL AND NOT n.done AND n.due <= ?2 ORDER BY n.due, n.id",
+         WHERE n.deleted_at IS NULL AND NOT n.done AND n.due <= ?2 ORDER BY n.due, n.due_time, n.id",
     )?;
     let notes: Vec<Value> = stmt
         .query_map(params![ctx.who.id, until], |r| {
-            Ok(json!({"id": r.get::<_, i64>(0)?, "title": r.get::<_, String>(1)?, "due": r.get::<_, String>(2)?,
+            Ok(json!({"id": r.get::<_, i64>(0)?, "title": r.get::<_, String>(1)?, "due": r.get::<_, String>(2)?, "due_time": r.get::<_, Option<String>>(5)?,
                       "board_id": r.get::<_, String>(3)?, "board": r.get::<_, String>(4)?}))
         })?
         .collect::<rusqlite::Result<_>>()?;

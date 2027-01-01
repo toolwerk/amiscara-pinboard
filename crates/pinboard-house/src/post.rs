@@ -44,6 +44,14 @@ pub struct Post {
     rest: HashMap<(String, bool), Instant>,
 }
 
+/// „8.1.2027“, with a time „8.1.2027 um 15:30 Uhr“.
+fn moment(iso: &str) -> String {
+    match iso.split_once('T') {
+        Some((d, t)) => format!("{} um {t} Uhr", day(d)),
+        None => day(iso),
+    }
+}
+
 fn day(iso: &str) -> String {
     let p: Vec<&str> = iso.split('-').collect();
     if let [y, m, d] = p.as_slice() { format!("{}.{}.{y}", d.trim_start_matches('0'), m.trim_start_matches('0')) } else { iso.to_owned() }
@@ -55,7 +63,9 @@ fn line(i: &Item) -> String {
         "helper" => format!("{} hat dich als Helfer bei „{}“ eingetragen", i.actor, i.title),
         "mention" => format!("{} hat dich bei „{}“ erwähnt", i.actor, i.title),
         "comment" => format!("{} hat „{}“ kommentiert", i.actor, i.title),
-        _ => format!("„{}“ ist am {} fällig", i.title, i.due.as_deref().map(day).unwrap_or_default()),
+        "remind" => format!("Erinnerung: „{}“, {}", i.title, i.due.as_deref().map(moment).unwrap_or_default()),
+        "entry" => format!("Neue Beiträge auf „{}“", i.board),
+        _ => format!("„{}“ ist am {} fällig", i.title, i.due.as_deref().map(moment).unwrap_or_default()),
     }
 }
 
@@ -73,7 +83,7 @@ impl Post {
     }
 
     fn link(&self, i: &Item) -> String {
-        if self.public_url.is_empty() { String::new() } else { format!("{}/board/{}?zettel={}", self.public_url, i.board_id, i.note) }
+        if self.public_url.is_empty() { String::new() } else if i.note == 0 { format!("{}/board/{}", self.public_url, i.board_id) } else { format!("{}/board/{}?zettel={}", self.public_url, i.board_id, i.note) }
     }
 
     pub fn deliver(&mut self, core: &Core) -> pinboard_core::error::Result<()> {

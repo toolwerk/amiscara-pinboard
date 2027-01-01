@@ -14,7 +14,7 @@ use crate::error::{CoreError, Result};
 use crate::util;
 
 const MAX_COMMENT: usize = 20_000;
-pub(crate) const KINDS: [&str; 5] = ["assigned", "helper", "mention", "comment", "due"];
+pub(crate) const KINDS: [&str; 7] = ["assigned", "helper", "mention", "comment", "due", "remind", "entry"];
 
 // ---- who looks after a note
 
@@ -107,13 +107,13 @@ pub fn assigned_list(ctx: &Ctx, a: AssignedArgs) -> Result<Value> {
         None => ctx.who.id.clone(),
     };
     let mut stmt = ctx.tx.prepare(
-        "SELECT n.id, n.title, n.due, n.done, b.id, b.title, c.title, n.icon, n.assignee_id IS NOT ?2, m.role FROM notes n JOIN boards b ON b.id = n.board_id AND b.deleted_at IS NULL
+        "SELECT n.id, n.title, n.due, n.done, b.id, b.title, c.title, n.icon, n.assignee_id IS NOT ?2, m.role, n.due_time FROM notes n JOIN boards b ON b.id = n.board_id AND b.deleted_at IS NULL
          JOIN access m ON m.board_id = b.id AND m.account_id = ?1 LEFT JOIN columns c ON c.id = n.column_id
-         WHERE (n.assignee_id = ?2 OR EXISTS (SELECT 1 FROM json_each(n.helpers) WHERE value = ?2)) AND n.deleted_at IS NULL AND (?3 OR NOT n.done) ORDER BY n.done, n.due IS NULL, n.due, n.id LIMIT 500",
+         WHERE (n.assignee_id = ?2 OR EXISTS (SELECT 1 FROM json_each(n.helpers) WHERE value = ?2)) AND n.deleted_at IS NULL AND (?3 OR NOT n.done) ORDER BY n.done, n.due IS NULL, n.due, n.due_time, n.id LIMIT 500",
     )?;
     let notes: Vec<Value> = stmt
         .query_map(params![ctx.who.id, who, a.done], |r| {
-            Ok(json!({"id": r.get::<_, i64>(0)?, "title": r.get::<_, String>(1)?, "due": r.get::<_, Option<String>>(2)?, "done": r.get::<_, bool>(3)?,
+            Ok(json!({"id": r.get::<_, i64>(0)?, "title": r.get::<_, String>(1)?, "due": r.get::<_, Option<String>>(2)?, "due_time": r.get::<_, Option<String>>(10)?, "done": r.get::<_, bool>(3)?,
                       "board_id": r.get::<_, String>(4)?, "board": r.get::<_, String>(5)?, "column": r.get::<_, Option<String>>(6)?, "icon": r.get::<_, Option<String>>(7)?, "helping": r.get::<_, bool>(8)?, "role": r.get::<_, String>(9)?}))
         })?
         .collect::<rusqlite::Result<_>>()?;
@@ -407,7 +407,7 @@ pub struct NotifyArgs {
     pub ntfy_url: Option<String>,
     /// Token für ein geschütztes Thema. Leer: keins
     pub ntfy_token: Option<String>,
-    /// Was per Mail und ntfy kommt: assigned, helper, mention, comment, due
+    /// Was per Mail und ntfy kommt: assigned, helper, mention, comment, due (am Tag), remind (Erinnerung), entry (Beiträge über einen Mitmach-Link)
     pub kinds: Option<Vec<String>>,
     /// Montags ein Rückblick per Mail: mine (eigene Zettel), all (alle Boards) oder leer (nicht)
     pub weekly: Option<String>,

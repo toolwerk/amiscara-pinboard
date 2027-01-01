@@ -1,6 +1,6 @@
 // Web surface of Amiscara Pinboard. Everything it does goes through the
 // operations of the API; there is no logic of its own about rights or done.
-import { h, icon, noteIcon, api, toast, menu, closeMenu, dateText, today, face, guest } from './ui.js';
+import { h, icon, noteIcon, api, toast, menu, closeMenu, dueText, isLate, today, face, guest } from './ui.js';
 import { boardPage, refreshBoard, leaveBoard } from './board.js';
 import { settingsPage } from './settings.js';
 import { setFull } from './view.js';
@@ -8,6 +8,7 @@ import { connected, follow } from './live.js';
 import { minePage } from './talk.js';
 import { calendarPage, reviewPage } from './plan.js';
 import { commands, EXAMPLES } from './command.js';
+import { sharePage } from './incoming.js';
 import { startBell } from './notices.js';
 import { newBoardDialog } from './many.js';
 import { importDialog } from './import.js';
@@ -104,7 +105,7 @@ async function duePage() {
   page([{ text: 'Fällig', icon: 'calendar-clock' }], h('section', { class: 'admin-card' },
     h('div', { class: 'admin-card-head' }, h('h2', { class: 'pb-card-title' }, 'Bis in sieben Tagen')),
     h('div', { class: 'p-5' }, notes.length ? notes.map((n) => h('a', { class: 'pb-row', href: `/board/${n.board_id}?zettel=${n.id}` },
-      h('div', {}, n.title, h('small', {}, n.board)), h('span', { class: n.due < today() ? 'text-error font-medium' : '' }, dateText(n.due)))) : h('p', { class: 'pb-hint' }, 'Nichts fällig.'))));
+      h('div', {}, n.title, h('small', {}, n.board)), h('span', { class: isLate(n) ? 'text-error font-medium' : '' }, dueText(n)))) : h('p', { class: 'pb-hint' }, 'Nichts fällig.'))));
 }
 
 async function route() {
@@ -125,6 +126,7 @@ async function route() {
     else if (path === '/meine') await minePage();
     else if (path === '/kalender') await calendarPage();
     else if (path === '/rueckblick') await reviewPage();
+    else if (path === '/teilen') await sharePage();
     else {
       const id = path.startsWith('/board/') ? decodeURIComponent(path.slice(7)) : home()?.id;
       if (id) await boardPage(id, Number(new URLSearchParams(location.search).get('zettel')) || null);

@@ -1,5 +1,5 @@
 // The board: surface with columns and loose notes, dragging, menus.
-import { h, icon, noteIcon, api, toast, menu, closeMenu, dialog, confirmDialog, ask, face, dateText, today, timeText, roleSelect, ROLES, CHANNELS, COLORS, guest, mayEdit } from './ui.js';
+import { h, icon, noteIcon, api, toast, menu, closeMenu, dialog, confirmDialog, ask, face, dueText, isLate, today, timeText, roleSelect, ROLES, CHANNELS, COLORS, guest, mayEdit } from './ui.js';
 import { app, crumbs, go, home, loadBoards } from './app.js';
 import { openNote } from './note.js';
 import { facePicker } from './face.js';
@@ -138,6 +138,8 @@ function parents() {
 // build and place thousands of them anew takes seconds.
 /** What is in the page: for which board and view, and its surface. */
 let drawn = null;
+/** How many notes looked overdue the last time. */
+let lates = null;
 /** Note and column → its element, and for notes what it was made from. */
 const made = new Map(), cols = new Map();
 
@@ -207,6 +209,7 @@ function render() {
   else surfaceNotes(canvas);
   if (!same) page.append(surface);
   drawn = { view, surface };
+  lates = lateOnes();
   if (!board.total && (free() || !board.columns.length)) {
     page.append(h('div', { class: 'pb-empty' }, h('div', {}, h('h2', {}, 'Noch keine Zettel'), h('p', {}, edit ? 'Doppelklick auf die Tafel legt einen Zettel genau dort an.' : 'Hier hängt noch nichts.'))));
   }
@@ -319,15 +322,30 @@ function whoEl(n) {
 
 /** The element of a note: the one from before, if it would look the same. */
 function noteEl(n) {
-  const key = JSON.stringify([n, isPicked(n.id), writers(n.id), board.poll]), had = made.get(n.id);
+  const key = JSON.stringify([n, isPicked(n.id), writers(n.id), board.poll, isLate(n), ageOf(n)]), had = made.get(n.id);
   if (had?.key === key) return had.el;
   const el = buildNote(n);
   made.set(n.id, { key, el });
   return el;
 }
+/** How long nothing has happened, in steps of the days the board has chosen:
+    1 to 3. Days of the calendar, so that it changes at midnight. What has a
+    date ahead, is done or stands for a board has its own sign of life. */
+export function idleDays(n) {
+  const d = new Date(n.touched_at);
+  return Math.round((new Date(`${today()}T12:00:00`) - new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12)) / 864e5);
+}
+export function ageOf(n) {
+  if (!board.fade_after || !n.touched_at || n.done || n.child || n.due >= today()) return 0;
+  return Math.min(3, Math.floor(idleDays(n) / board.fade_after));
+}
+/** A time of day passes while nobody changes anything. */
+const lateOnes = () => board.notes.filter(isLate).length;
+setInterval(() => { if (board && lates !== null && !document.hidden && !drag && !isPanning() && !isPulling() && !isDrawing() && lates !== lateOnes()) render(); }, 20000);
+
 function buildNote(n) {
-  const edit = canEdit(), child = n.child?.accessible ? n.child : null;
-  const el = h('article', { class: `pb-note${n.done ? ' is-done' : ''}${n.child ? ' is-board' : ''}${isPicked(n.id) ? ' is-picked' : ''}`, 'data-id': n.id, 'data-lean': n.id % 3, 'data-color': n.color, tabindex: 0, 'aria-label': `Zettel ${n.title}${n.done ? ', erledigt' : ''}${isPicked(n.id) ? ', ausgewählt' : ''}` },
+  const edit = canEdit(), age = ageOf(n), child = n.child?.accessible ? n.child : null;
+  const el = h('article', { class: `pb-note${n.done ? ' is-done' : ''}${n.child ? ' is-board' : ''}${isPicked(n.id) ? ' is-picked' : ''}`, 'data-id': n.id, 'data-lean': n.id % 3, 'data-color': n.color, 'data-age': age || null, title: age ? `Seit ${idleDays(n)} Tagen nichts passiert` : null, tabindex: 0, 'aria-label': `Zettel ${n.title}${n.done ? ', erledigt' : ''}${isPicked(n.id) ? ', ausgewählt' : ''}` },
     n.cover ? h('img', { class: 'pb-cover', src: `${guest}/bilder/${n.cover}`, alt: '', draggable: 'false' }) : null,
     h('div', { class: 'pb-note-top' }, n.icon ? h('span', { class: 'pb-icon' }, noteIcon(n.icon, 'size-5')) : null, h('h3', {}, n.title), edit ? h('button', { type: 'button', class: 'pb-more', 'aria-label': `Aktionen für „${n.title}“`, 'aria-haspopup': 'menu', onclick: (e) => noteMenu(e.currentTarget, n) }, icon('ellipsis')) : null),
     excerpt(n.body) ? h('p', { class: 'pb-text' }, excerpt(n.body)) : null, tagChips(n), voteRow(board, n, reload),
@@ -336,7 +354,7 @@ function buildNote(n) {
       h('div', { class: 'pb-foot' }, h('span', { class: 'pb-progress' }, `${child.done} von ${child.total} erledigt`), h('a', { class: 'pb-open', href: `/board/${child.id}` }, 'Öffnen', icon('arrow-up-right', 'size-3.5')))] : null,
     n.child && !child ? h('p', { class: 'pb-text' }, guest ? 'Dahinter liegt ein eigenes Board.' : 'Zeigt auf ein Board, auf das du keinen Zugriff hast.') : null,
     h('div', { class: 'pb-foot' }, h('div', { class: 'pb-meta' },
-      n.due ? h('span', { class: !n.done && n.due < today() ? 'is-late' : '' }, icon('calendar', 'size-3.5'), !n.done && n.due < today() ? `überfällig, ${dateText(n.due)}` : dateText(n.due)) : null,
+      n.due ? h('span', { class: isLate(n) ? 'is-late' : '' }, icon(n.remind === null || n.remind === undefined || n.done ? 'calendar' : 'bell', 'size-3.5'), isLate(n) ? `überfällig, ${dueText(n)}` : dueText(n)) : null,
       n.repeat ? h('span', { title: ruleText(n.repeat) }, icon('repeat', 'size-3.5'), h('span', { class: 'sr-only' }, ruleText(n.repeat))) : null,
       n.checklist ? h('span', {}, icon('list-checks', 'size-3.5'), `${n.checklist.done} von ${n.checklist.total}`) : null,
       n.files ? h('span', { title: n.files === 1 ? 'Eine Datei' : `${n.files} Dateien` }, icon('paperclip', 'size-3.5'), n.files) : null,
@@ -541,6 +559,13 @@ function columnMenu(anchor, c) {
   ]);
 }
 
+function fading() {
+  const kinds = [[0, 'Nie'], [7, 'Nach 7 Tagen'], [14, 'Nach 14 Tagen'], [30, 'Nach 30 Tagen'], [90, 'Nach 90 Tagen']];
+  if (!kinds.some(([v]) => v === board.fade_after)) kinds.push([board.fade_after, `Nach ${board.fade_after} Tagen`]);
+  dialog('Zettel verblassen lassen', h('div', { class: 'pb-cards' }, h('p', {}, 'Zettel, an denen länger nichts geschieht, verlieren nach und nach ihre Farbe. So siehst du, was liegen bleibt. Jede Änderung und jeder Kommentar frischt sie auf.'),
+    h('div', { class: 'pb-row' }, h('div', {}, 'Verblassen', h('small', {}, 'In drei Stufen, zum Beispiel nach 14, 28 und 42 Tagen')), h('select', { class: 'select w-auto', 'aria-label': 'Verblassen', onchange: async (e) => { await act('board_update', { board: board.id, fade_after: Number(e.target.value) }); } }, kinds.map(([v, t]) => h('option', { value: v, selected: v === board.fade_after }, t)))),
+    h('p', { class: 'pb-hint' }, 'Zettel mit einer Fälligkeit, die noch kommt, erledigte und Zettel, hinter denen ein Board liegt, verblassen nicht.')));
+}
 const rules = () => rulesDialog(board, canEdit(), reload);
 const paper = () => openPrint(board, narrow.matches);
 const vote = () => pollDialog(board, act);
@@ -553,6 +578,7 @@ function options(anchor) {
       { icon: 'pencil', text: 'Board umbenennen', run: () => ask('Board umbenennen', 'Titel', board.title, 'Speichern', (title) => act('board_update', { board: board.id, title })) }] : []),
     canEdit() && !board.poll?.running ? { icon: 'circle-check', text: 'Abstimmen', sub: 'Punkte auf Zettel kleben', run: vote } : null,
     canEdit() || board.rules ? { icon: 'sliders-horizontal', text: 'Regeln', sub: board.rules ? (board.rules === 1 ? 'Eine Regel' : `${board.rules} Regeln`) : 'Was von selbst geschieht', run: rules } : null,
+    canEdit() ? { icon: 'palette', text: 'Verblassen', sub: board.fade_after ? (board.fade_after === 1 ? 'Nach einem Tag ohne Änderung' : `Nach ${board.fade_after} Tagen ohne Änderung`) : 'Zeigt, was liegen bleibt', run: fading } : null,
     board.role === 'manage' ? { icon: 'code-xml', text: board.repo ? 'GitHub-Repo' : 'Mit GitHub-Repo verbinden', sub: board.repo ? (board.repo.error ? 'Der Abgleich klappt gerade nicht' : board.repo.repo) : null, run: () => boardRepo(board, reload) } : null,
     board.role === 'manage' ? { icon: 'send', text: 'Webhooks', sub: 'Meldet Änderungen weiter', run: () => hooksDialog(board) } : null,
     { icon: 'history', text: 'Verlauf', run: showHistory },
@@ -613,6 +639,7 @@ export function boardCommands() {
     { icon: 'users', text: 'Teilen', words: 'rechte freigeben lese-link', run: share },
     { icon: 'archive', text: 'Archiv', words: 'erledigte', run: archive },
     edit || board.rules ? { icon: 'sliders-horizontal', text: 'Regeln', words: 'automatik automatisch wenn dann', run: rules } : null,
+    edit ? { icon: 'palette', text: 'Zettel verblassen lassen', words: 'alt liegen alterung grau', run: fading } : null,
     edit && !free() ? { icon: 'table-2', text: 'Spalte anlegen', words: 'neue spalte', run: addColumn } : null,
     edit && wide && board.arrangement !== 'columns' ? { icon: 'layout-grid', text: 'Bereich anlegen', words: 'neuer bereich', run: () => addZone() } : null,
     wide ? { icon: 'play', text: 'Präsentieren', words: 'präsentation vorführen beamer zeigen', run: show } : null,

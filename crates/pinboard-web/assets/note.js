@@ -1,13 +1,13 @@
 // One note, open: text, checklist, images, links and history.
-import { h, icon, noteIcon, api, toast, modal, closeButton, dateText, guest, mayEdit } from './ui.js';
+import { h, icon, noteIcon, api, toast, modal, closeButton, dateText, dueText, today, guest, mayEdit } from './ui.js';
 import { facePicker, readImage } from './face.js';
-import { current, changeRow, swatches, setOpened } from './board.js';
+import { ageOf, idleDays, current, changeRow, swatches, setOpened } from './board.js';
 import { write, writers } from './live.js';
 import { linkRows, refreshLists } from './links.js';
 import { canDictate, listen, weave, NOTHING } from './speech.js';
 import { single } from './quick.js';
 import { assigneeSelect, helperPicker, talk } from './talk.js';
-import { tagEditor, repeatSelect, ruleText, deleteNotes } from './many.js';
+import { tagEditor, repeatSelect, remindSelect, remindText, ruleText, deleteNotes } from './many.js';
 import { arrowRows } from './draw.js';
 
 export async function openNote(id, { reload, fresh = false }) {
@@ -167,7 +167,7 @@ export async function openNote(id, { reload, fresh = false }) {
     const done = async () => { await api('note_done', { note: id, done: !note.done }); await load(); };
     const arrows = arrowRows(id, may, (other) => { d.close(); openNote(other, { reload }); }, async () => { await reload(); await load(); });
     box.replaceChildren(
-      h('div', { class: 'pb-note-main' }, h('div', { class: 'pb-note-top-close' }, closeButton()), h('div', { class: 'pb-hint' }, `Zettel ${note.id}, ${board?.title || ''}${column && board.arrangement !== 'free' ? ` / ${column.title}` : ''}${note.archived ? ', im Archiv' : note.done ? ', erledigt' : ''}`), note.cover ? h('img', { class: 'pb-cover-large', src: `${guest}/bilder/${note.cover}`, alt: 'Titelbild' }) : null, title, h('p', { class: 'pb-hint pb-others', role: 'status', hidden: true }), text, file,
+      h('div', { class: 'pb-note-main' }, h('div', { class: 'pb-note-top-close' }, closeButton()), h('div', { class: 'pb-hint' }, `Zettel ${note.id}, ${board?.title || ''}${column && board.arrangement !== 'free' ? ` / ${column.title}` : ''}${note.archived ? ', im Archiv' : note.done ? ', erledigt' : ''}${board && ageOf(note) ? `, seit ${idleDays(note)} Tagen nichts passiert` : ''}`), note.cover ? h('img', { class: 'pb-cover-large', src: `${guest}/bilder/${note.cover}`, alt: 'Titelbild' }) : null, title, h('p', { class: 'pb-hint pb-others', role: 'status', hidden: true }), text, file,
         may && !editing ? h('div', { class: 'pb-actions' },
           note.archived ? h('button', { type: 'button', class: 'btn btn-sm', onclick: async () => { await api('notes_change', { notes: [id], archived: false }); await load(); } }, icon('archive'), 'Aus dem Archiv holen') : null,
           h('button', { type: 'button', class: `btn btn-sm${note.done ? '' : ' btn-primary'}`, onclick: done }, icon(note.done ? 'rotate-ccw' : 'check'), note.done ? 'Wieder öffnen' : 'Auf erledigt setzen'),
@@ -180,7 +180,9 @@ export async function openNote(id, { reload, fresh = false }) {
         h('div', {},
           guest && !note.assignee ? null : row('Zuständig', may ? assigneeSelect(note, (assignee) => change({ assignee })) : note.assignee?.name || 'niemand'),
           may || note.helpers.length ? row('Helfer', may ? helperPicker(note.helpers, (board?.members || []).filter((m) => m.id !== note.assignee?.id), (helpers) => change({ helpers })) : h('span', { class: 'pb-side-value' }, note.helpers.map((p) => p.name).join(', '))) : null,
-          row('Fällig', may ? h('input', { type: 'date', class: 'input w-auto', 'aria-label': 'Fällig', value: note.due || '', onchange: (e) => change({ due: e.target.value }) }) : note.due ? dateText(note.due) : 'kein Datum'),
+          row('Fällig', may ? h('input', { type: 'date', class: 'input w-auto', 'aria-label': 'Fällig', value: note.due || '', onchange: (e) => change({ due: e.target.value }) }) : note.due ? dueText(note) : 'kein Datum'),
+          note.due && may ? row('Uhrzeit', h('input', { type: 'time', class: 'input w-auto', 'aria-label': 'Uhrzeit', value: note.due_time || '', onchange: (e) => change({ time: e.target.value }) })) : null,
+          note.due_time && !guest ? row('Erinnern', may ? remindSelect(note, change) : remindText(note.remind ?? -1)) : null,
           note.due ? row('Wiederholen', may ? repeatSelect(note, change) : note.repeat ? ruleText(note.repeat) : 'nicht') : null,
           may && board && board.arrangement !== 'free' && board.columns.length ? row('Spalte', h('select', { class: 'select w-auto', 'aria-label': 'Spalte', onchange: async (e) => {
             const c = board.columns.find((x) => x.id === note.column_id);

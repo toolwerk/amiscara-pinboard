@@ -16,6 +16,18 @@ Im geöffneten Zettel stehen rechts die Schlagworte. Tippen und Eingabe drücken
 
 Der dunkle Knopf daneben sagt, wie viele Zettel gerade zu sehen sind, und hebt den Filter auf. Der Filter gilt nur für dich und nur, bis du das Board wechselst.
 
+## Verblassen
+
+![Tafel, auf der länger unberührte Zettel ihre Farbe verlieren](bilder/verblassen.png)
+
+Auf einer vollen Tafel fällt nicht auf, was seit Wochen hängt. Unter Board-Optionen, „Verblassen“, lässt sich einstellen, nach wie vielen Tagen ohne Änderung ein Zettel Farbe verliert. Das geht in drei Stufen: bei 14 Tagen nach 14, 28 und 42. Der Text bleibt dabei gut lesbar, und wie lange nichts geschah, sagt der Zettel beim Darüberfahren und im geöffneten Zettel oben.
+
+- **Auffrischen:** Jede Änderung am Zettel zählt, auch Verschieben und ein neuer Kommentar.
+- **Nicht betroffen** sind erledigte Zettel, solche mit einer Fälligkeit, die noch kommt, und Zettel, hinter denen ein Board liegt.
+- Die Einstellung gilt für alle auf dem Board, steht im Verlauf und geht beim Kopieren mit. Gäste mit [Lese-Link](lese-link.md) sehen die vollen Farben.
+
+Wer es lieber als Liste mag: Der [Wochenrückblick](rueckblick.md) nennt, was seit über 30 Tagen unverändert ist. Und eine [Regel](regeln.md) kann Zettel, die liegen bleiben, von selbst jemandem geben.
+
 ## Mehrere auf einmal ändern
 
 ![Drei ausgewählte Zettel, unten die Leiste mit den Aktionen](bilder/auswahl.png)
@@ -53,6 +65,7 @@ pinboard search "#Garten"
 pinboard change 48 49 50 --column "In Arbeit" --assignee ich
 pinboard change 48 49 --add-tags Garten --due 2027-01-15
 pinboard delete 51 52
+pinboard fade Gartenhaus 14                   # 0: nicht mehr
 pinboard archive done Gartenhaus --days 7
 pinboard archive auto Gartenhaus 30
 pinboard archive list Gartenhaus --query Holz

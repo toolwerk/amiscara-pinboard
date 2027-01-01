@@ -346,6 +346,23 @@ pub enum ReadLink {
 }
 
 #[derive(Subcommand)]
+pub enum Feed {
+    /// Listet deine Kalender-Abos mit ihren Adressen
+    List,
+    /// Legt eines an und zeigt die Adresse. Wer sie kennt, liest mit. Ohne Angabe: deine eigenen Zettel
+    Add {
+        /// Nur dieses Board
+        #[arg(long)]
+        board: Option<String>,
+        /// Alle Boards, die du siehst
+        #[arg(long, conflicts_with = "board")]
+        all: bool,
+    },
+    /// Löscht ein Abo, id aus `feed list`
+    Delete { id: String },
+}
+
+#[derive(Subcommand)]
 pub enum Passkey {
     /// Listet die eigenen Passkeys. Anlegen geht nur im Browser
     List,
@@ -640,6 +657,12 @@ pub enum Command {
         /// JJJJ-MM-TT
         #[arg(long)]
         due: Option<String>,
+        /// Uhrzeit dazu, HH:MM
+        #[arg(long)]
+        time: Option<String>,
+        /// Erinnerung so viele Minuten vorher, 0: zur Uhrzeit, -1: keine
+        #[arg(long, allow_negative_numbers = true)]
+        remind: Option<i64>,
         /// yellow, blue, green, pink oder white
         #[arg(long)]
         color: Option<String>,
@@ -665,6 +688,12 @@ pub enum Command {
         /// JJJJ-MM-TT, leer nimmt das Datum weg
         #[arg(long)]
         due: Option<String>,
+        /// Uhrzeit dazu, HH:MM, leer nimmt sie weg
+        #[arg(long)]
+        time: Option<String>,
+        /// Erinnerung so viele Minuten vorher, 0: zur Uhrzeit, -1: keine
+        #[arg(long, allow_negative_numbers = true)]
+        remind: Option<i64>,
         #[arg(long)]
         color: Option<String>,
         /// Name aus `pinboard call icon_list`, leer nimmt das Icon weg
@@ -705,6 +734,12 @@ pub enum Command {
         /// JJJJ-MM-TT, leer nimmt das Datum weg
         #[arg(long)]
         due: Option<String>,
+        /// Uhrzeit dazu, HH:MM, leer nimmt sie weg
+        #[arg(long)]
+        time: Option<String>,
+        /// Erinnerung so viele Minuten vorher, 0: zur Uhrzeit, -1: keine
+        #[arg(long, allow_negative_numbers = true)]
+        remind: Option<i64>,
         /// Name, E-Mail-Adresse oder „ich“, leer: niemand
         #[arg(long)]
         assignee: Option<String>,
@@ -771,6 +806,11 @@ pub enum Command {
     /// Wohin eigene Benachrichtigungen außerhalb des Browsers gehen
     #[command(subcommand)]
     Notify(Notify),
+    /// Kalender-Abos: Zettel mit Datum im eigenen Kalender
+    #[command(subcommand)]
+    Feed(Feed),
+    /// Lässt Zettel verblassen, an denen so viele Tage nichts geschehen ist. 0: nicht mehr
+    Fade { board: String, days: i64 },
     /// Lese-Links: ein Board für Leute ohne Konto
     #[command(subcommand)]
     ReadLink(ReadLink),
@@ -959,10 +999,21 @@ fn s(v: &Value) -> &str {
     v.as_str().unwrap_or_default()
 }
 
+/// Day and time, if there is one.
+fn when(n: &Value) -> String {
+    match n["due_time"].as_str() {
+        Some(time) => format!("{} {time}", s(&n["due"])),
+        None => s(&n["due"]).to_owned(),
+    }
+}
+
 fn note_line(n: &Value) -> String {
     let mut line = format!("  {} {:>4}  {}", if n["done"] == true { "[x]" } else { "[ ]" }, n["id"].to_string(), s(&n["title"]));
-    if let Some(due) = n["due"].as_str() {
-        line += &format!("  fällig {due}");
+    if n["due"].is_string() {
+        line += &format!("  fällig {}", when(n));
+    }
+    if let Some(minutes) = n["remind"].as_i64() {
+        line += &if minutes == 0 { "  mit Erinnerung".into() } else { format!("  Erinnerung {minutes} min vorher") };
     }
     if let Some(who) = n["assignee"]["name"].as_str() {
         line += &format!("  zuständig {who}");
@@ -1103,8 +1154,13 @@ pub fn run(client: &Client, command: Command) -> Result<String, String> {
             call("board_update", json!({"board": board, "arrangement": arrangement.as_str()}))?;
             "Anordnung geändert".into()
         }
-        Command::Add { title, board, column, body, due, color, assignee, tags, repeat } => {
-            let made = call("note_create", json!({"title": title, "board": board, "column": column, "body": body, "due": due, "color": color, "assignee": assignee, "tags": tags, "repeat": repeat}))?;
+        Command::Add { title, board, column, body, due, time, remind, color, assignee, tags, repeat } => {
+            let due = match (due, time) {
+                (Some(d), Some(t)) => Some(format!("{d} {t}")),
+                (None, Some(_)) => return Err("Eine Uhrzeit braucht auch einen Tag: --due".into()),
+                (d, None) => d,
+            };
+            let made = call("note_create", json!({"title": title, "board": board, "column": column, "body": body, "due": due, "remind": remind, "color": color, "assignee": assignee, "tags": tags, "repeat": repeat}))?;
             format!("Zettel {} angelegt", made["id"])
         }
         Command::Note { note } => {
@@ -1121,8 +1177,8 @@ pub fn run(client: &Client, command: Command) -> Result<String, String> {
             let files = if files.is_empty() { files } else { format!("Dateien\n{files}\n\n") };
             format!("{}\n\n{}\n\n{files}{links}{comments}Verlauf\n{changes}", note_line(&n).trim_start(), s(&n["body"]))
         }
-        Command::Edit { note, title, body, due, color, icon, repeat } => {
-            call("note_update", json!({"note": note, "title": title, "body": body, "due": due, "color": color, "icon": icon, "repeat": repeat}))?;
+        Command::Edit { note, title, body, due, time, remind, color, icon, repeat } => {
+            call("note_update", json!({"note": note, "title": title, "body": body, "due": due, "time": time, "remind": remind, "color": color, "icon": icon, "repeat": repeat}))?;
             format!("Zettel {note} geändert")
         }
         Command::Move { note, column, board, x, y } => {
@@ -1133,8 +1189,8 @@ pub fn run(client: &Client, command: Command) -> Result<String, String> {
             call("note_update", json!({"note": note, "assignee": who.as_deref().unwrap_or_default()}))?;
             who.map_or_else(|| format!("Für Zettel {note} ist niemand mehr zuständig"), |w| if w.eq_ignore_ascii_case("ich") { format!("Zettel {note} gehört jetzt dir") } else { format!("Für Zettel {note} ist jetzt {w} zuständig") })
         }
-        Command::Change { notes, done, column, board, color, due, assignee, add_tags, remove_tags, archived } => {
-            let out = call("notes_change", json!({"notes": notes, "done": done, "column": column, "board": board, "color": color, "due": due, "assignee": assignee,
+        Command::Change { notes, done, column, board, color, due, time, remind, assignee, add_tags, remove_tags, archived } => {
+            let out = call("notes_change", json!({"notes": notes, "done": done, "column": column, "board": board, "color": color, "due": due, "time": time, "remind": remind, "assignee": assignee,
                 "add_tags": add_tags, "remove_tags": remove_tags, "archived": archived}))?;
             format!("{} Zettel geändert", out["changed"])
         }
@@ -1226,7 +1282,7 @@ pub fn run(client: &Client, command: Command) -> Result<String, String> {
         Command::Inbox(Inbox::List { all }) => {
             let hits = call("notification_list", json!({"unread": !all}))?;
             list(&hits["notifications"], |x| {
-                let what = match s(&x["kind"]) { "assigned" => "hat dir gegeben:", "helper" => "hat dich als Helfer eingetragen bei", "mention" => "hat dich erwähnt bei", "comment" => "hat kommentiert:", _ => "Fällig:" };
+                let what = match s(&x["kind"]) { "assigned" => "hat dir gegeben:", "helper" => "hat dich als Helfer eingetragen bei", "mention" => "hat dich erwähnt bei", "comment" => "hat kommentiert:", "remind" => "Erinnerung:", "entry" => "Neue Beiträge:", _ => "Fällig:" };
                 let text = x["text"].as_str().map(|t| format!("\n       {}", t.replace('\n', "\n       "))).unwrap_or_default();
                 format!("{:>5}  {}  {} „{}“ (Zettel {}, {}){text}", x["id"].to_string(), s(&x["at"]), format!("{} {what}", s(&x["actor"])).trim(), s(&x["title"]), x["note"], s(&x["board"]))
             }, "Nichts Neues")
@@ -1245,6 +1301,21 @@ pub fn run(client: &Client, command: Command) -> Result<String, String> {
             let token = if ntfy_token { Some(read_line()?) } else { None };
             call("notify_set", json!({"mail": mail, "ntfy_url": ntfy, "ntfy_token": token, "kinds": kinds, "weekly": weekly.map(|w| match w { Weekly::Off => "", Weekly::Mine => "mine", Weekly::All => "all" }), "test": test}))?;
             if test { "Gespeichert. Ob die Probe ankam, zeigt gleich: pinboard notify show".into() } else { "Gespeichert".into() }
+        }
+        Command::Fade { board, days } => {
+            call("board_update", json!({"board": board, "fade_after": days}))?;
+            if days > 0 { format!("Zettel verblassen, wenn {days} Tage nichts geschieht") } else { "Zettel verblassen nicht mehr".into() }
+        }
+        Command::Feed(Feed::List) => list(&call("feed_list", json!({}))?["feeds"], |f| {
+            let gone = if s(&f["state"]) == "no_right" { "  gilt nicht, du siehst das Board nicht mehr" } else { "" };
+            format!("{}  {}{gone}  {}{}", s(&f["id"]), s(&f["name"]), client.url, s(&f["path"]))
+        }, "Keine Kalender-Abos"),
+        Command::Feed(Feed::Add { board, all }) => {
+            format!("{}{}", client.url, s(&call("feed_create", json!({"board": board, "scope": if all { "all" } else { "mine" }}))?["path"]))
+        }
+        Command::Feed(Feed::Delete { id }) => {
+            call("feed_delete", json!({"feed": id}))?;
+            "Kalender-Abo gelöscht. Die Adresse gilt nicht mehr.".into()
         }
         Command::ReadLink(ReadLink::List { board }) => {
             let all = call("read_link_list", json!({"board": board}))?;
@@ -1423,13 +1494,13 @@ pub fn run(client: &Client, command: Command) -> Result<String, String> {
         }
         Command::Due { until } => {
             let due = call("due_list", json!({"until": until}))?;
-            list(&due["notes"], |n| format!("{}  {:>4}  {}  ({})", s(&n["due"]), n["id"].to_string(), s(&n["title"]), s(&n["board"])), "Nichts fällig")
+            list(&due["notes"], |n| format!("{}  {:>4}  {}  ({})", when(n), n["id"].to_string(), s(&n["title"]), s(&n["board"])), "Nichts fällig")
         }
         Command::Calendar { from, to, board, mine } => {
             let from = from.unwrap_or_else(|| pinboard_core::util::day(0));
             let to = to.unwrap_or_else(|| pinboard_core::util::day(30));
             let all = call("calendar", json!({"from": from, "to": to, "board": board, "mine": mine}))?;
-            list(&all["notes"], |n| format!("{}  {} {:>4}  {}  ({})", s(&n["due"]), if n["done"] == true { "[x]" } else { "[ ]" }, n["id"].to_string(), s(&n["title"]), s(&n["board"])), "Nichts in diesem Zeitraum")
+            list(&all["notes"], |n| format!("{}  {} {:>4}  {}  ({})", when(n), if n["done"] == true { "[x]" } else { "[ ]" }, n["id"].to_string(), s(&n["title"]), s(&n["board"])), "Nichts in diesem Zeitraum")
         }
         Command::Review { from, to, board, mine } => {
             let all = call("review", json!({"from": from, "to": to, "board": board, "mine": mine}))?;

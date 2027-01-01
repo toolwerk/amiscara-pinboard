@@ -969,3 +969,105 @@ fn the_weekly_mail_goes_out_once_a_week() {
     w.core.weekly_sent(&letters[0].account, &monday).unwrap();
     assert!(due().is_empty());
 }
+
+#[test]
+fn a_time_reminds_whoever_looks_after_the_note() {
+    let w = world();
+    let anna = w.person("Anna");
+    w.run("board_create", json!({"title": "P"}));
+    w.run("member_set", json!({"board": "P", "account": "Anna", "role": "edit"}));
+    let made = w.run("note_create", json!({"board": "P", "title": "Abholen", "due": "2027-01-08 15:30", "assignee": "Anna"}));
+    let n = made["id"].clone();
+    let now = || { let x = w.run("note_get", json!({"note": n})); (x["due"].clone(), x["due_time"].clone(), x["remind"].clone()) };
+    assert_eq!(now(), (json!("2027-01-08"), json!("15:30"), json!(0)), "a time comes with a reminder");
+    // A day alone leaves the time, no day takes all of it.
+    w.run("note_update", json!({"note": n, "due": "2027-01-09", "remind": 60}));
+    assert_eq!(now(), (json!("2027-01-09"), json!("15:30"), json!(60)));
+    let odd = |args: Value| w.core.execute(&w.frank, "note_update", args).is_err();
+    let plain = w.note("P", "ohne", None);
+    assert!(odd(json!({"note": plain, "remind": 5})) && odd(json!({"note": plain, "time": "10:00"})) && odd(json!({"note": n, "remind": 999_999})) && odd(json!({"note": n, "time": "25:00"})));
+
+    let tick = |now: &str| w.core.notify_reminders("2027-01-09T00:00", now).unwrap();
+    let heard = |who: &Principal| inbox(&w, who).iter().filter(|k| *k == "remind").count();
+    tick("2027-01-09T14:29");
+    assert_eq!(heard(&anna), 0);
+    tick("2027-01-09T14:30");
+    tick("2027-01-09T14:30");
+    tick("2027-01-09T14:31");
+    assert_eq!((heard(&anna), heard(&w.frank)), (1, 0), "once, and only to her");
+    // Put off: the old one is no longer true, the new one comes in time.
+    w.run("note_update", json!({"note": n, "time": "18:00", "remind": 0}));
+    assert_eq!(heard(&anna), 0);
+    tick("2027-01-09T18:02");
+    assert_eq!(heard(&anna), 1);
+    // Nobody looks after it: whoever wanted the reminder hears it.
+    w.run("note_update", json!({"note": n, "assignee": "", "time": "19:00"}));
+    tick("2027-01-09T19:00");
+    assert_eq!((heard(&anna), heard(&w.frank)), (0, 1));
+    w.run("note_update", json!({"note": n, "time": ""}));
+    assert_eq!(now(), (json!("2027-01-09"), Value::Null, Value::Null));
+    w.run("undo", json!({"board": "P"}));
+    assert_eq!(now().1, json!("19:00"));
+
+    // Coming again keeps the time.
+    let r = w.run("note_create", json!({"board": "P", "title": "Probe", "due": "2027-01-04 20:00", "repeat": "week", "remind": 15}))["id"].clone();
+    w.run("note_done", json!({"note": r, "done": true}));
+    let again = w.run("search", json!({"query": "Probe"}))["notes"].as_array().unwrap().iter().find(|x| x["done"] == false).unwrap()["id"].clone();
+    let again = w.run("note_get", json!({"note": again}));
+    assert_eq!((&again["due_time"], &again["remind"]), (&json!("20:00"), &json!(15)));
+}
+
+#[test]
+fn a_calendar_address_shows_what_its_owner_may_see() {
+    let w = world();
+    let anna = w.person("Anna");
+    for (board, notes) in [("P", vec![("hers", "2027-01-08 15:30", "Anna"), ("his", "2027-01-09", "ich")]), ("Q", vec![("secret", "2027-01-10", "")])] {
+        w.run("board_create", json!({"title": board}));
+        if board == "P" {
+            w.run("member_set", json!({"board": "P", "account": "Anna", "role": "read"}));
+        }
+        for (title, due, who) in notes {
+            w.run("note_create", json!({"board": board, "title": title, "due": due, "assignee": who}));
+        }
+    }
+    let make = |args: Value| {
+        let made = w.core.execute(&anna, "feed_create", args).unwrap();
+        (made["id"].clone(), made["path"].as_str().unwrap().trim_start_matches("/kalender/").trim_end_matches(".ics").to_owned())
+    };
+    let titles = |token: &str| w.core.feed(token).map(|f| { let mut t: Vec<_> = f.entries.into_iter().map(|e| e.title).collect(); t.sort(); t });
+    let (mine, all, board) = (make(json!({})), make(json!({"scope": "all"})), make(json!({"board": "P"})));
+    assert_eq!(titles(&mine.1).unwrap(), ["hers"]);
+    assert_eq!(titles(&all.1).unwrap(), ["hers", "his"]);
+    assert_eq!(titles(&board.1).unwrap(), ["hers", "his"]);
+    assert!(w.core.execute(&anna, "feed_create", json!({"board": "Q"})).is_err());
+    assert!(w.core.feed("falsch").is_err());
+    let list = w.core.execute(&anna, "feed_list", json!({})).unwrap();
+    assert!(list["feeds"].as_array().unwrap().len() == 3 && list.to_string().contains(&mine.1));
+    assert!(w.run("feed_list", json!({}))["feeds"].as_array().unwrap().is_empty(), "only the own ones");
+    assert!(w.core.execute(&w.frank, "feed_delete", json!({"feed": mine.0})).is_err());
+    // Done notes go, and with the right the whole board.
+    let his = w.run("search", json!({"query": "his"}))["notes"][0]["id"].clone();
+    w.run("note_done", json!({"note": his, "done": true}));
+    assert_eq!(titles(&all.1).unwrap(), ["hers"]);
+    w.run("member_remove", json!({"board": "P", "account": "Anna"}));
+    assert!(titles(&board.1).is_err() && titles(&all.1).unwrap().is_empty());
+    w.core.execute(&anna, "feed_delete", json!({"feed": all.0})).unwrap();
+    assert!(titles(&all.1).is_err());
+}
+
+#[test]
+fn a_board_says_when_its_notes_fade() {
+    let w = world();
+    w.run("board_create", json!({"title": "P"}));
+    let n = w.note("P", "liegt", None);
+    assert_eq!(w.board("P")["fade_after"], 0);
+    w.run("board_update", json!({"board": "P", "fade_after": 14}));
+    let b = w.board("P");
+    assert!(b["fade_after"] == 14 && b["notes"][0]["touched_at"].is_string());
+    let before = b["notes"][0]["touched_at"].as_str().unwrap().to_owned();
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    w.run("comment_add", json!({"note": n, "body": "noch da"}));
+    assert!(w.board("P")["notes"][0]["touched_at"].as_str().unwrap() > before.as_str(), "a comment counts");
+    w.run("undo", json!({"board": "P"}));
+    assert!(w.core.execute(&w.frank, "board_update", json!({"board": "P", "fade_after": -1})).is_err());
+}

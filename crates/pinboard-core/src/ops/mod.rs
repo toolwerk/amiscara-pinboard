@@ -5,7 +5,9 @@ pub mod accounts;
 pub mod boards;
 pub mod draw;
 pub mod groups;
+pub mod feeds;
 pub mod hooks;
+pub mod when;
 pub mod house;
 pub mod links;
 pub mod many;
@@ -82,8 +84,8 @@ pub static OPS: &[OpSpec] = &[
     op!("column_update", Write, boards::ColumnUpdateArgs, boards::column_update, "Ändert Titel, Lage oder marks_done einer Spalte (column ist die Id)."),
     op!("column_delete", Destructive, boards::ColumnArgs, boards::column_delete, "Löscht eine Spalte. Ihre Zettel bleiben und liegen danach frei auf der Tafel."),
     op!("note_get", Read, notes::NoteArgs, notes::get, "Zeigt einen Zettel (note ist seine Nummer) mit Text, HTML-Fassung, Anhängen (file_list), Kommentaren (comment_list) und Verlauf."),
-    op!("note_create", Write, notes::CreateArgs, notes::create, "Legt einen Zettel an. body ist Markdown, „- [ ] Text“ wird zur Checkliste. column ist Id oder Titel einer Spalte; ohne column liegt der Zettel frei. due als JJJJ-MM-TT. color: yellow, blue, green, pink, white. assignee: wer zuständig ist, ich für dich selbst. tags: Schlagworte. repeat: kommt nach dem Erledigen mit neuem Datum wieder."),
-    op!("note_update", Write, notes::UpdateArgs, notes::update, "Ändert Titel, Text, Farbe, Fälligkeit, Wiederholung (repeat), Schlagworte (tags), zuständiges Konto (assignee), Icon (icon: Name aus icon_list) oder Titelbild (cover: Id eines Bildes dieses Zettels). Nicht genannte Felder bleiben, ein leerer Text bei due, repeat, assignee, icon oder cover nimmt die Angabe weg."),
+    op!("note_create", Write, notes::CreateArgs, notes::create, "Legt einen Zettel an. body ist Markdown, „- [ ] Text“ wird zur Checkliste. column ist Id oder Titel einer Spalte; ohne column liegt der Zettel frei. due als JJJJ-MM-TT, mit Uhrzeit „JJJJ-MM-TT HH:MM“ (Zeitzone des Servers). remind: Erinnerung so viele Minuten vorher, mit Uhrzeit von selbst 0. color: yellow, blue, green, pink, white. assignee: wer zuständig ist, ich für dich selbst. tags: Schlagworte. repeat: kommt nach dem Erledigen mit neuem Datum wieder."),
+    op!("note_update", Write, notes::UpdateArgs, notes::update, "Ändert Titel, Text, Farbe, Fälligkeit (due), Uhrzeit (time), Erinnerung (remind, Minuten vorher, -1: keine), Wiederholung (repeat), Schlagworte (tags), zuständiges Konto (assignee), Icon (icon: Name aus icon_list) oder Titelbild (cover: Id eines Bildes dieses Zettels). Nicht genannte Felder bleiben, ein leerer Text bei due, repeat, assignee, icon oder cover nimmt die Angabe weg."),
     op!("assigned_list", Read, talk::AssignedArgs, talk::assigned_list, "Listet über alle Boards die offenen Zettel, für die jemand zuständig ist, ohne account die eigenen."),
     op!("comment_add", Write, talk::CommentAddArgs, talk::comment_add, "Schreibt einen Kommentar zu einem Zettel. @Name benachrichtigt eine Person oder Gruppe, die das Board sieht. Die zuständige Person und alle, die dort schon kommentiert haben, hören auch davon."),
     op!("comment_update", Write, talk::CommentUpdateArgs, talk::comment_update, "Ändert einen eigenen Kommentar."),
@@ -105,7 +107,7 @@ pub static OPS: &[OpSpec] = &[
     op!("board_import", Write, take::ImportArgs, take::board_import, "Legt Boards aus einer JSON-Datei an: aus dem Export des Pinboards, von Trello oder von Nextcloud Deck. Mit parent entstehen dort Zettel, die auf die neuen Boards zeigen. Ein Export mit Bildern und Dateien (ZIP) geht nur im Browser und auf der Command Line."),
     op!("backup_list", Read, Nothing, house::backup_list, "Zeigt die Sicherungen des Servers, nur für die Verwaltung."),
     op!("backup_now", Write, Nothing, house::backup_now, "Startet eine Sicherung sofort, nur für die Verwaltung. Den Stand zeigt backup_list."),
-    op!("notes_change", Write, many::ChangeArgs, many::change, "Ändert mehrere Zettel eines Boards auf einmal: erledigt, Spalte, Board, Farbe, Fälligkeit, Zuständige, Schlagworte (add_tags, remove_tags) oder Archiv. Ein Schritt im Verlauf, ein Schritt zurück."),
+    op!("notes_change", Write, many::ChangeArgs, many::change, "Ändert mehrere Zettel eines Boards auf einmal: erledigt, Spalte, Board, Farbe, Fälligkeit, Uhrzeit, Erinnerung, Zuständige, Schlagworte (add_tags, remove_tags) oder Archiv. Ein Schritt im Verlauf, ein Schritt zurück."),
     op!("notes_delete", Destructive, many::DeleteArgs, many::delete, "Löscht mehrere Zettel eines Boards auf einmal. Boards dahinter bleiben, außer mit with_boards; left nennt, welche danach lose stehen. Mit undo kommt alles zurück."),
     op!("note_copy", Write, notes::NoteArgs, many::note_copy, "Kopiert einen Zettel mit Text, Bildern, Farbe und Schlagworten. Die Checkliste ist wieder offen. Kommentare, Verknüpfungen und Zuständige bleiben beim alten."),
     op!("tag_list", Read, many::TagArgs, many::tag_list, "Listet die Schlagworte eines Boards oder aller Boards, mit der Zahl der Zettel (total) und der offenen (open)."),
@@ -130,6 +132,9 @@ pub static OPS: &[OpSpec] = &[
     op!("image_add", Write, notes::ImageArgs, notes::image_add, "Hängt ein Bild an einen Zettel (PNG, JPEG, GIF oder WebP, höchstens 8 MB, Inhalt als Base64) und fügt es am Ende des Textes ein, mit cover=true als Titelbild oben auf dem Zettel."),
     op!("search", Read, notes::SearchArgs, notes::search, "Sucht in Titeln, Texten und Schlagworten der Zettel und in den Titeln der Boards. „#Garten“ sucht nur das Schlagwort."),
     op!("due_list", Read, notes::DueArgs, notes::due_list, "Listet offene Zettel mit Fälligkeit bis zu einem Tag (until als JJJJ-MM-TT, Vorgabe heute in UTC), älteste zuerst."),
+    op!("feed_list", Read, Nothing, feeds::list, "Listet die eigenen Kalender-Abos: Adressen, unter denen ein Kalender die Zettel mit Fälligkeit liest."),
+    op!("feed_create", Write, feeds::CreateArgs, feeds::create, "Legt ein Kalender-Abo an, für die eigenen Zettel, alle Boards oder ein Board. path ist geheim: Wer ihn kennt, liest mit.", true),
+    op!("feed_delete", Destructive, feeds::FeedArgs, feeds::delete, "Löscht ein Kalender-Abo. Die Adresse gilt sofort nicht mehr."),
     op!("calendar", Read, plan::CalendarArgs, plan::calendar, "Listet über alle Boards die Zettel mit Fälligkeit in einem Zeitraum (from bis to, beide Tage zählen), auch erledigte. Ein anderes Datum setzt note_update mit due."),
     op!("review", Read, plan::ReviewArgs, plan::review, "Rückblick auf einen Zeitraum über alle Boards: done (erledigt), created (neu), dazu ab heute overdue (überfällig), quiet (ohne Datum und seit 30 Tagen unverändert) und next (in den nächsten sieben Tagen fällig), jeweils mit total."),
     op!("history", Read, boards::HistoryArgs, boards::history, "Zeigt den Verlauf eines Boards, neueste Änderung zuerst: wer, über welchen Weg, was."),

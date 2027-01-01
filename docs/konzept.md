@@ -13,7 +13,7 @@ Mit **Vorschlag** markierte Punkte sind so gebaut oder geplant, aber noch nicht 
 | Zugänge | Web-Oberfläche, Command Line und MCP. Alles, was mit der Maus geht, geht auch dort |
 | Anordnung | Freie Fläche und Spalten gemischt, pro Board umstellbar. Wird nach dem Ausprobieren verfeinert |
 | Verschachtelung | Ein Zettel kann selbst ein Board sein und zeigt „n von y erledigt“ |
-| Inhalt eines Zettels | Markdown, Checklisten, Bilder, Fälligkeitsdatum |
+| Inhalt eines Zettels | Markdown, Checklisten, Bilder, Fälligkeit mit Uhrzeit |
 | Erledigt | Jeder Zettel lässt sich unabhängig von Spalten auf erledigt setzen. Gibt es eine Spalte für Erledigtes, wandert er automatisch dorthin |
 | Zusammenarbeit | Mehrere Personen auf derselben Tafel, Rechte pro Board für Personen und Gruppen |
 | Verwaltung | Legt Personen und Gruppen an. Fremde Boards sieht auch sie nur, wenn sie geteilt sind |

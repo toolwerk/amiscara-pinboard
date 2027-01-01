@@ -9,11 +9,11 @@ Ohne sie bleiben diese Bilder, wie sie sind.
 
 Einzelne Bilder: scripts/bilder.py kommentare glocke
 """
-import atexit, base64, datetime, hashlib, hmac, io, json, os, re, struct, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request
+import atexit, base64, datetime, hashlib, hmac, io, json, os, re, sqlite3, struct, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageDraw
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -202,6 +202,23 @@ def main():
         g.locator(".pb-arrow", has_text="nach Zusage").click(); shot("pfeil-menue"); close()
         at(f"/board/{markt}?zettel={m['Platz anfragen']}", ".pb-files .pb-row"); shot("anhaenge"); close()
 
+        # ---- Uhrzeit, Abo, Verblassen, Teilen
+        termin = note(markt, "Zelt abholen", x=60, y=420, due=day(1) + " 15:30", remind=60, assignee="ich")
+        at(f"/board/{markt}?zettel={termin}", "[aria-label=Erinnern]"); shot("uhrzeit"); close()
+        api(c, "note_delete", note=termin)
+        alt = board("Ideen fürs Dorf", arrangement="free")
+        for i, (t, col, days) in enumerate((("Bank am Weiher", "yellow", 0), ("Bücherzelle", "blue", 3), ("Flohmarkt im Mai", "pink", 17), ("Obstbäume schneiden", "green", 20), ("Chronik digital", "blue", 33), ("Wegweiser erneuern", "yellow", 36), ("Backofen mauern", "pink", 70), ("Boule-Bahn", "green", 90))):
+            n = note(alt, t, color=col, body="Wer kümmert sich?", x=60 + i % 4 * 270, y=70 + i // 4 * 170)
+            with sqlite3.connect(Path(data) / "pinboard.sqlite", timeout=5) as db: db.execute("UPDATE notes SET updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now', ?) WHERE id = ?", (f"-{days} days", n))
+        api(c, "board_update", board=alt, fade_after=14)
+        at(f"/board/{alt}", "[data-age]"); shot("verblassen"); api(c, "board_delete", board=alt)
+        at("/kalender", ".pb-chip"); g.get_by_role("button", name="Abonnieren").click(); g.get_by_role("button", name="Abo anlegen").click(); g.wait_for_selector(".pb-secret"); g.evaluate("document.querySelector('.pb-secret').textContent = 'https://pinboard.example.org/kalender/3f9c1e7ab2d84c60.ics'"); shot("kalender-abo"); close()
+        for f in api(c, "feed_list")["feeds"]: api(c, "feed_delete", feed=f["id"])
+        photo = io.BytesIO(); note_picture().save(photo, "PNG")
+        r = c.request.post(B + "/teilen", multipart={"title": "Repair-Café: so fängt man an", "url": "https://example.org/repair-cafe", "dateien": {"name": "Werkbank.png", "mimeType": "image/png", "buffer": photo.getvalue()}}, max_redirects=0)
+        phone = b.new_context(viewport={"width": 390, "height": 800}, device_scale_factor=2, locale="de-DE", storage_state=c.storage_state()).new_page(); watch(phone)
+        at(r.headers["location"], ".pb-shared", phone); phone.select_option("#in-board", ideen); shot("teilen-vom-handy", phone); phone.close()
+
         at(f"/board/{markt}", ".pb-zone"); g.get_by_label("Präsentieren").click(); g.keyboard.press("ArrowRight"); g.wait_for_timeout(900); shot("praesentieren"); g.keyboard.press("Escape"); g.wait_for_timeout(300)
 
         # ---- Regeln
@@ -350,6 +367,15 @@ def main():
             for i, v in enumerate(views): strip.paste(v, (i * (w + 40), 0))
             save("handy", strip)
         print("Fehler in der Konsole:", problems or "keine")
+
+
+def note_picture():
+    """Ein kleines Bild von eigener Hand: Werkbank mit Werkzeug."""
+    im = Image.new("RGB", (480, 300), "#F2D9A8"); d = ImageDraw.Draw(im)
+    d.rectangle((0, 200, 480, 300), fill="#9B6A3C"); d.rectangle((0, 200, 480, 212), fill="#7C512B")
+    for x, color in ((70, "#C0392B"), (150, "#2C6E9B"), (230, "#3D8B57")): d.rounded_rectangle((x, 60, x + 22, 130), 8, fill=color); d.rectangle((x + 7, 130, x + 15, 185), fill="#8A9099")
+    d.ellipse((320, 90, 420, 190), fill="#8A9099"); d.ellipse((345, 115, 395, 165), fill="#F2D9A8")
+    return im
 
 
 def ready():

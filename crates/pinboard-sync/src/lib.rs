@@ -120,6 +120,8 @@ fn run(core: &Core, rx: &Receiver<Signal>) {
 pub struct Sync<'a> {
     core: &'a Core,
     agent: Agent,
+    /// Times of notes are meant in this zone
+    zone: jiff::tz::TimeZone,
     /// Connections that asked for a pause
     pause: HashMap<String, Instant>,
     /// Comments that did not go out; tried again with the next full round
@@ -130,7 +132,8 @@ type Done = Result<(), CoreError>;
 
 impl<'a> Sync<'a> {
     pub fn new(core: &'a Core) -> Self {
-        Self { core, agent: http::agent(), pause: HashMap::new(), stuck: HashSet::new() }
+        let zone = jiff::tz::TimeZone::get(&core.policy().timezone).unwrap_or(jiff::tz::TimeZone::UTC);
+        Self { core, zone, agent: http::agent(), pause: HashMap::new(), stuck: HashSet::new() }
     }
 
     /// `all`: also ask for changes over there, not only send those from here.
@@ -284,7 +287,7 @@ impl<'a> Sync<'a> {
             return Ok(Ok(()));
         }
         if job.want == Want::Create {
-            let ics = ics::write(None, &format!("pinboard-{}", job.link), &job.kind, &job.local);
+            let ics = ics::write(None, &format!("pinboard-{}", job.link), &job.kind, &job.local, &self.zone);
             match cloud.put(&href, None, ics) {
                 Ok(etag) => {
                     let push = pinboard_core::sync::Push { local: job.local.clone(), remote: job.local.clone() };
@@ -306,11 +309,11 @@ impl<'a> Sync<'a> {
             }
             Err(e) => return Ok(Err(e)),
         };
-        let Some(found) = ics::read(&entry.ics, &job.kind) else {
+        let Some(found) = ics::read(&entry.ics, &job.kind, &self.zone) else {
             return Ok(Err(Problem::Other("Der Eintrag in Nextcloud ist nicht lesbar.".into())));
         };
         if let Some(push) = self.core.sync_found(&job.link, &found, &place(entry.etag.clone()))? {
-            let ics = ics::write(Some(&entry.ics), "", &job.kind, &push.remote);
+            let ics = ics::write(Some(&entry.ics), "", &job.kind, &push.remote, &self.zone);
             let etag = ask!(cloud.put(&entry.href, Some(entry.etag.as_deref().unwrap_or("*")), ics));
             self.core.sync_sent(&job.link, &push, &place(etag))?;
         }

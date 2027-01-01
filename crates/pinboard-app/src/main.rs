@@ -200,6 +200,8 @@ fn serve(listen: &str, data: &std::path::Path, public_url: &str, oidc: OidcArgs,
     core.set_policy(pinboard_core::Policy {
         second_required: policy.require_second_factor,
         hook_hosts: policy.webhook_hosts.split(',').map(|h| h.trim().to_lowercase()).filter(|h| !h.is_empty()).collect(),
+        timezone: house.timezone.clone(),
+        public_url: public_url.to_owned(),
     });
     core.second_enforce().map_err(|e| e.to_string())?;
     let runtime = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;

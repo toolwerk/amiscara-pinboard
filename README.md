@@ -4,26 +4,28 @@ Kanban-Board und Notizzettel auf einer großen Tafel. Zettel hängen frei oder s
 
 ![Board mit drei Spalten, freien Zetteln und einem Unterboard](docs/bilder/board-hell.png)
 
-**Stand:** Version 0.13.1. Alles im Einzelnen erklärt das [Handbuch](docs/README.md), was noch kommt, steht im [Umsetzungsplan](docs/umsetzungsplan.md).
+**Stand:** Version 0.14.0. Alles im Einzelnen erklärt das [Handbuch](docs/README.md), was noch kommt, steht im [Umsetzungsplan](docs/umsetzungsplan.md).
 
 ## Was es kann
 
 **Tafel und Zettel**
 
 - [Anordnung pro Board](docs/boards.md): gemischt, nur Spalten oder nur frei. Zoom, Vollbild, in alle Richtungen verschieben
-- [Zettel](docs/zettel.md) mit Markdown, Checklisten, Bildern, Farbe, Icon, Fälligkeit und Erledigt-Haken
+- [Zettel](docs/zettel.md) mit Markdown, Checklisten, Bildern, Farbe, Icon und Erledigt-Haken
+- [Fälligkeit mit Uhrzeit und Erinnerung](docs/erinnerungen.md)
 - [Pfeile zwischen Zetteln und benannte Bereiche](docs/pfeile-und-bereiche.md) auf der freien Tafel
 - [Dateien](docs/anhaenge.md) an jedem Zettel
 - Jeder Zettel kann [selbst ein Board sein](docs/boards.md#boards-in-boards) und zeigt dann „n von y erledigt“
-- [Schlagworte, Filter, Mehrfachauswahl und Archiv](docs/viele-zettel.md) für volle Tafeln
+- [Schlagworte, Filter, Mehrfachauswahl und Archiv](docs/viele-zettel.md) für volle Tafeln, und [was liegen bleibt, verblasst](docs/viele-zettel.md#verblassen)
 - [Vorlagen und Zettel, die wiederkommen](docs/vorlagen-und-wiederholung.md)
-- [Kalender](docs/kalender.md) über alle Boards und [Wochenrückblick](docs/rueckblick.md), auch montags per Mail
+- [Kalender](docs/kalender.md) über alle Boards, [im eigenen Kalender abonnierbar](docs/kalender-abo.md), und [Wochenrückblick](docs/rueckblick.md), auch montags per Mail
 - [Regeln pro Board](docs/regeln.md): „Kommt ein Zettel in ‚In Arbeit‘, wird zuständig, wer ihn bewegt“, auch nach Zeit: „Drei Tage überfällig, dann rosa“
 - [Abstimmen mit Punkten](docs/abstimmen.md) und die Zettel nach dem Ergebnis ordnen
 - [Präsentieren](docs/praesentieren.md): die Tafel am Beamer, Bereich für Bereich
 - [Drucken und PDF](docs/drucken.md): die Tafel zum Aushängen, Zettel zum Ausschneiden oder eine Liste
 - [Import](docs/import.md) aus Trello, Nextcloud Deck und anderen Pinboards
 - [Suchfeld, das auch ausführt](docs/befehlsleiste.md): `neu Lampe tauschen morgen #Technik`
+- [Vom Handy teilen](docs/teilen-vom-handy.md): Link, Text oder Foto aus einer anderen App wird ein Zettel
 - [Diktieren](docs/diktat.md): Taste `D` drücken, Titel sagen, fertig
 - [Verlauf](docs/boards.md#verlauf-und-rückgängig) mit Rückgängig für jede Änderung, egal woher sie kam
 
@@ -63,6 +65,8 @@ Kanban-Board und Notizzettel auf einer großen Tafel. Zettel hängen frei oder s
 | ![Board mit laufender Abstimmung, auf einigen Zetteln kleben Punkte](docs/bilder/abstimmen.png) | ![Ein Bereich füllt den Bildschirm](docs/bilder/praesentieren.png) |
 | **Regeln pro Board** | **Import** |
 | ![Vier Regeln eines Boards](docs/bilder/regeln.png) | ![Dialog zum Importieren aus Pinboard, Trello und Nextcloud Deck](docs/bilder/import.png) |
+| **Was liegen bleibt, verblasst** | **Kalender abonnieren** |
+| ![Tafel, auf der länger unberührte Zettel ihre Farbe verlieren](docs/bilder/verblassen.png) | ![Dialog mit der Adresse für den eigenen Kalender](docs/bilder/kalender-abo.png) |
 | **Drucken** | **Webhooks** |
 | ![Vorschau der Tafel auf einem Blatt](docs/bilder/drucken-tafel.png) | ![Zwei Webhooks mit ihren letzten Zustellungen](docs/bilder/webhooks.png) |
 | **Lese-Link für Gäste** | **Anmelden mit Passkey** |

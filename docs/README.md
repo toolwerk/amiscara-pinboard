@@ -12,7 +12,8 @@ Jede Funktion des Pinboards, einzeln beschrieben.
 - [Zettel](zettel.md): Text, Checklisten, Bilder, Icons, Fälligkeit, erledigt, verschieben
 - [Dateien anhängen](anhaenge.md): Angebote, Pläne, Protokolle am Zettel
 - [Pfeile und Bereiche](pfeile-und-bereiche.md): Zusammenhänge zeigen, die Tafel gliedern
-- [Viele Zettel im Griff](viele-zettel.md): Schlagworte, Filter, mehrere auf einmal ändern, Archiv
+- [Uhrzeit und Erinnerung](erinnerungen.md): „Morgen, 15:30“, und rechtzeitig eine Nachricht
+- [Viele Zettel im Griff](viele-zettel.md): Schlagworte, Filter, Verblassen, mehrere auf einmal ändern, Archiv
 - [Vorlagen und Wiederholung](vorlagen-und-wiederholung.md): Boards aus Vorlagen, Zettel, die wiederkommen
 - [Suchen und ausführen](befehlsleiste.md): Zettel anlegen und ändern, ohne die Maus
 - [Regeln pro Board](regeln.md): was von selbst geschieht, wenn ein Zettel die Spalte wechselt
@@ -21,10 +22,12 @@ Jede Funktion des Pinboards, einzeln beschrieben.
 - [Drucken und PDF](drucken.md): die Tafel zum Aushängen, Zettel zum Ausschneiden, eine Liste
 - [Boards importieren](import.md): aus Trello, Nextcloud Deck oder einem anderen Pinboard
 - [Kalender](kalender.md): alle Zettel mit Datum, Ziehen verschiebt
+- [Kalender abonnieren](kalender-abo.md): Zettel mit Datum im eigenen Kalender
 - [Wochenrückblick](rueckblick.md): was fertig wurde, was liegt und was kommt
 - [Zettel diktieren](diktat.md): Titel und Text sprechen statt tippen
 - [Darstellung](darstellung.md): hell und dunkel, Farben, Untergrund, Tasten
 - [Als App installieren](als-app.md)
+- [Vom Handy auf die Tafel](teilen-vom-handy.md): Links, Texte und Fotos aus anderen Apps teilen
 
 **Zusammen arbeiten**
 

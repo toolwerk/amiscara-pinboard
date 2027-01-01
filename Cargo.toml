@@ -3,7 +3,7 @@ members = ["crates/*"]
 resolver = "3"
 
 [workspace.package]
-version = "0.13.1"
+version = "0.14.0"
 edition = "2024"
 license = "AGPL-3.0-only"
 publish = false
@@ -26,7 +26,7 @@ pinboard-house = { path = "crates/pinboard-house" }
 
 ammonia = "4"
 argon2 = { version = "0.5", features = ["std"] }
-axum = "0.8"
+axum = { version = "0.8", features = ["multipart"] }
 base64 = "0.22"
 # Passwords for other services in the database.
 chacha20poly1305 = "0.10"

@@ -28,6 +28,7 @@ pub struct Fields {
     pub title: String,
     pub body: String,
     pub done: bool,
+    /// The day, and if there is one the time: „2027-01-08T15:30“
     pub due: Option<String>,
 }
 
@@ -188,7 +189,7 @@ struct Note {
 }
 
 fn note(conn: &Connection, id: i64, kind: &str) -> Result<Note> {
-    Ok(conn.query_row("SELECT board_id, title, body, done, due FROM notes WHERE id = ?1", [id], |r| {
+    Ok(conn.query_row("SELECT board_id, title, body, done, CASE WHEN due_time IS NULL THEN due ELSE due || 'T' || due_time END FROM notes WHERE id = ?1", [id], |r| {
         let body: String = r.get(2)?;
         let fields = Fields { title: r.get(1)?, body: without_pictures(&body), done: r.get(3)?, due: r.get(4)? }.only(kind);
         Ok(Note { board: r.get(0)?, body, fields })
@@ -439,6 +440,9 @@ impl Core {
                     title: (take.title != mine.title).then_some(title),
                     body: (take.body != mine.body).then(|| with_pictures(short(&take.body), &now.body)),
                     due: (take.due != mine.due).then(|| take.due.clone().unwrap_or_default()),
+                    time: (take.due != mine.due && take.due.as_deref().is_some_and(|d| !d.contains('T'))).then(String::new),
+                    // The other calendar reminds by itself.
+                    remind: (take.due != mine.due && !mine.due.as_deref().unwrap_or_default().contains('T')).then_some(-1),
                     ..Default::default()
                 })?;
             }

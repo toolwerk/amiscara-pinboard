@@ -10,6 +10,7 @@
 | „Zettel anlegen“ oder „+“ an einer Spalte | Zettel öffnet sich zum Ausfüllen |
 | Taste `N` | Nur Titel eingeben, das Board bleibt offen |
 | Taste `D` | Titel [diktieren](diktat.md) |
+| Teilen-Menü am Handy | Link, Text oder Foto [aus einer anderen App](teilen-vom-handy.md) |
 
 ## Text
 
@@ -35,7 +36,7 @@ Jeder Zettel hat einen Haken, unabhängig von Spalten. Gibt es eine Spalte für 
 
 ## Fälligkeit, Farbe, Zuständige
 
-- **Fällig:** ein Tag ohne Uhrzeit. Im [Kalender](kalender.md) lässt er sich verschieben. Überfälliges ist auf dem Zettel unterstrichen. Am Tag selbst gibt es eine [Benachrichtigung](benachrichtigungen.md).
+- **Fällig:** ein Tag, auf Wunsch mit [Uhrzeit und Erinnerung](erinnerungen.md). Im [Kalender](kalender.md) lässt er sich verschieben. Überfälliges ist auf dem Zettel unterstrichen. Ohne Uhrzeit gibt es am Tag selbst morgens eine [Benachrichtigung](benachrichtigungen.md).
 - **Farbe:** Gelb, Blau, Grün, Rosa oder Weiß.
 - **Wiederholen:** siehe [Zettel, die wiederkommen](vorlagen-und-wiederholung.md#zettel-die-wiederkommen).
 - **Schlagworte:** siehe [Viele Zettel im Griff](viele-zettel.md#schlagworte).

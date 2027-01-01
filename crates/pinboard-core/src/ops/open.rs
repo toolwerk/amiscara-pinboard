@@ -119,7 +119,7 @@ fn only(from: &Value, fields: &[&str]) -> Map<String, Value> {
 /// A note for a guest: no history, no links to other services, no names
 /// unless the link says so, and of a board behind it only that it is there.
 fn note_for(note: &Value, g: &Guest) -> Value {
-    let mut out = only(note, &["id", "title", "body", "color", "x", "y", "column_id", "pos", "done", "due", "icon", "cover", "checklist", "tags", "repeat"]);
+    let mut out = only(note, &["id", "title", "body", "color", "x", "y", "column_id", "pos", "done", "due", "due_time", "icon", "cover", "checklist", "tags", "repeat"]);
     out.insert("child".into(), if note["child"].is_null() { Value::Null } else { json!({"accessible": false}) });
     out.insert("links".into(), json!([]));
     out.insert("files".into(), if g.files { note["files"].clone() } else { json!(0) });

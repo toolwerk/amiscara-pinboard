@@ -1,7 +1,7 @@
 // Printing: the board on one or more sheets, notes to cut out, or a list.
 // The sheets on the screen are the ones that come out of the printer, and
 // the browser makes a PDF of them as well.
-import { h, icon, noteIcon, dateText, today, guest } from './ui.js';
+import { h, icon, noteIcon, dueText, isLate, guest } from './ui.js';
 import { passes, picked } from './many.js';
 
 const MM = 96 / 25.4, MARGIN = 12;
@@ -98,7 +98,7 @@ function boardSheets(all, board) {
 
 // ---- notes one by one
 const plain = (body) => body.replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/^(\s*)[-*] \[ \] /gm, '$1☐ ').replace(/^(\s*)[-*] \[[xX]\] /gm, '$1☑ ').replace(/^(\s*)[-*] /gm, '$1• ').replace(/^#+ /gm, '').replace(/^\s*```.*$/gm, '').replace(/(\*\*|__|`)/g, '').trim();
-const facts = (n) => [n.done ? 'erledigt' : null, n.due ? `${!n.done && n.due < today() ? 'überfällig, ' : 'bis '}${dateText(n.due)}` : null, n.assignee?.name, n.helpers.length ? `mit ${n.helpers.map((p) => p.name).join(', ')}` : null, n.checklist ? `${n.checklist.done} von ${n.checklist.total}` : null, n.tags.length ? n.tags.join(', ') : null].filter(Boolean);
+const facts = (n) => [n.done ? 'erledigt' : null, n.due ? `${isLate(n) ? 'überfällig, ' : 'bis '}${dueText(n)}` : null, n.assignee?.name, n.helpers.length ? `mit ${n.helpers.map((p) => p.name).join(', ')}` : null, n.checklist ? `${n.checklist.done} von ${n.checklist.total}` : null, n.tags.length ? n.tags.join(', ') : null].filter(Boolean);
 const shown = (board) => board.notes.filter((n) => passes(n) && (chosen.done || !n.done) && (!chosen.only || picked.has(n.id)));
 
 /** The notes in the order and under the headings of the board. */

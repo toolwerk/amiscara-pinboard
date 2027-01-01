@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
-use super::{boards, draw, many, notes, rules, talk};
+use super::{boards, draw, many, notes, rules, talk, when};
 use crate::auth::Principal;
 use crate::ctx::{Ctx, Role};
 use crate::error::{CoreError, Result};
@@ -56,7 +56,9 @@ struct Note {
     at: Option<(f64, f64)>,
     done: bool,
     archived: bool,
+    /// With a time after a T, if there is one
     due: Option<String>,
+    remind: Option<i64>,
     repeat: Option<String>,
     tags: Vec<String>,
     created_at: Option<String>,
@@ -96,11 +98,10 @@ fn moment(v: &Value) -> Option<String> {
     }
 }
 
-/// The day a moment falls on here. Elsewhere dates have a time in UTC, and
-/// late in the evening that is still the day before.
-fn day(v: &Value, offset: i64) -> Option<String> {
+/// A moment on the clock of whoever imports it: „2027-01-08T15:30“.
+fn minute(v: &Value, offset: i64) -> Option<String> {
     let t = OffsetDateTime::parse(v.as_str()?, &Rfc3339).ok()?;
-    Some(util::iso(t.unix_timestamp() + offset * 60).chars().take(10).collect())
+    Some(util::iso(t.unix_timestamp() + offset * 60).chars().take(16).collect())
 }
 
 /// „Erledigt“ in the words people use for it.
@@ -149,7 +150,8 @@ fn own(v: &Value) -> Result<Board> {
                 at: Some((num(&n["x"]), num(&n["y"]))),
                 done: n["done"] == true,
                 archived: n["archived"] == true,
-                due: n["due"].as_str().map(Into::into),
+                due: when::joined(n["due"].as_str().map(Into::into), n["due_time"].as_str().map(Into::into)),
+                remind: n["remind"].as_i64(),
                 repeat: n["repeat"].as_str().map(Into::into),
                 tags: list(&n["tags"]).iter().map(|t| word(t).to_owned()).collect(),
                 created_at: moment(&n["created_at"]),
@@ -226,7 +228,7 @@ fn trello(v: &Value, offset: i64) -> Board {
                 // Only what is done lies in the archive here.
                 done: archived || c["dueComplete"] == true,
                 archived,
-                due: day(&c["due"], offset),
+                due: minute(&c["due"], offset),
                 tags: labels.iter().map(|l| word(&l["name"]).to_owned()).collect(),
                 // The first eight digits of an id are the time it was made.
                 created_at: id.get(..8).and_then(|h| i64::from_str_radix(h, 16).ok()).map(util::iso),
@@ -280,7 +282,7 @@ fn deck(v: &Value, offset: i64) -> Board {
                 column: Some(id(&s["id"])),
                 done: archived || !matches!(c["done"], Value::Null | Value::Bool(false)),
                 archived,
-                due: day(&c["duedate"], offset),
+                due: minute(&c["duedate"], offset),
                 tags: labels.iter().map(|l| word(&l["title"]).to_owned()).collect(),
                 created_at: moment(&c["createdAt"]),
                 changed_at: moment(&c["done"]).or_else(|| moment(&c["lastModified"])),
@@ -456,12 +458,14 @@ impl Writer<'_> {
         let column = if n.archived || !done || column.is_none() { column } else { done_column.or(column) };
         let now = util::now();
         let (x, y) = n.at.unwrap_or((40.0 + (place % 5) as f64 * 250.0, 40.0 + (place / 5) as f64 * 120.0));
-        let due = n.due.as_deref().and_then(|d| util::check_date(d).ok());
+        let (due, due_time) = n.due.as_deref().and_then(|d| when::split(d).ok()).unzip();
+        let due_time = due_time.flatten();
+        let remind = n.remind.filter(|m| due_time.is_some() && (0..=20160).contains(m));
         let changed = n.changed_at.clone().unwrap_or_else(|| now.clone());
         let icon = n.icon.as_deref().filter(|i| notes::check_icon(Some(i)).is_ok());
         ctx.tx.execute(
-            "UPDATE notes SET body = ?2, x = ?3, y = ?4, icon = ?5, cover_image_id = ?6, tags = ?7, due = ?8, column_id = ?9, pos = ?10, done = ?11, assignee_id = ?12, created_at = ?13, updated_at = ?14, helpers = ?15 WHERE id = ?1",
-            params![id, notes::cut_body(&body), util::check_coord(x)?, util::check_coord(y)?, icon, cover, serde_json::to_string(&tags(&n.tags))?, due, column, place as f64 + 1.0, done, assignee, n.created_at.as_ref().unwrap_or(&now), changed, serde_json::to_string(&helpers)?])?;
+            "UPDATE notes SET body = ?2, x = ?3, y = ?4, icon = ?5, cover_image_id = ?6, tags = ?7, due = ?8, column_id = ?9, pos = ?10, done = ?11, assignee_id = ?12, created_at = ?13, updated_at = ?14, helpers = ?15, due_time = ?16, remind = ?17, remind_by = CASE WHEN ?17 IS NOT NULL THEN ?18 END WHERE id = ?1",
+            params![id, notes::cut_body(&body), util::check_coord(x)?, util::check_coord(y)?, icon, cover, serde_json::to_string(&tags(&n.tags))?, due, column, place as f64 + 1.0, done, assignee, n.created_at.as_ref().unwrap_or(&now), changed, serde_json::to_string(&helpers)?, due_time, remind, ctx.who.id])?;
         if done {
             // It was finished then and not by the import: the look back at
             // this week must not count it.

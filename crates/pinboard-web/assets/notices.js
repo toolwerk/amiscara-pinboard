@@ -1,13 +1,15 @@
 // The bell: who has given me a note, called me, answered, and what is due.
-import { h, icon, api, menu, closeMenu, toast, face, dateText, timeText } from './ui.js';
+import { h, icon, api, menu, closeMenu, toast, face, dueText, timeText } from './ui.js';
 import { go } from './app.js';
 import { connected, onNotice } from './live.js';
 
 const bell = document.getElementById('bell');
 let unread = 0, newest = null;
 
+/** „2027-01-08“, with a time „2027-01-08T15:30“. */
+const when = (n) => { const [due, due_time] = n.due.split('T'); return dueText({ due, due_time }); };
 const KINDS = { assigned: ['user', (n) => `${n.actor} hat dir „${n.title}“ gegeben`], helper: ['users', (n) => `${n.actor} hat dich als Helfer bei „${n.title}“ eingetragen`], mention: ['at-sign', (n) => `${n.actor} hat dich bei „${n.title}“ erwähnt`],
-  comment: ['messages-square', (n) => `${n.actor} hat „${n.title}“ kommentiert`], due: ['calendar-clock', (n) => `„${n.title}“ ist fällig: ${dateText(n.due)}`] };
+  comment: ['messages-square', (n) => `${n.actor} hat „${n.title}“ kommentiert`], due: ['calendar-clock', (n) => `„${n.title}“ ist fällig: ${when(n)}`], remind: ['bell', (n) => `Erinnerung: „${n.title}“, ${when(n)}`], entry: ['users', (n) => `Neue Beiträge auf „${n.board}“`] };
 const say = (n) => KINDS[n.kind][1](n);
 const short = (text) => { const words = text.replace(/[*`]/g, '').replace(/\s+/g, ' ').trim(); return words.length > 140 ? `${words.slice(0, 140)} (mehr)` : words; };
 
@@ -38,13 +40,13 @@ async function show(n) {
   closeMenu();
   document.querySelectorAll('dialog[open]').forEach((d) => d.close());
   if (n.unread) await api('notification_read', { notification: n.id });
-  go(`/board/${n.board_id}?zettel=${n.note}`);
+  go(n.kind === 'entry' ? `/board/${n.board_id}?eingang` : `/board/${n.board_id}?zettel=${n.note}`);
 }
 
 async function open() {
   const all = await look();
   const list = h('div', { class: 'pb-inbox' }, all.length ? all.map((n) => h('button', { type: 'button', role: 'menuitem', class: n.unread ? 'is-unread' : '', onclick: () => show(n) },
-    n.kind === 'due' ? h('span', { class: 'pb-face is-single is-due', 'aria-hidden': 'true' }, icon('calendar-clock')) : face({ name: n.actor }, true),
+    ['due', 'remind', 'entry'].includes(n.kind) ? h('span', { class: 'pb-face is-single is-due', 'aria-hidden': 'true' }, icon(n.kind === 'due' ? 'calendar-clock' : KINDS[n.kind][0])) : face({ name: n.actor }, true),
     h('span', {}, say(n), n.text ? h('q', {}, short(n.text)) : null, h('small', {}, `${n.board}, ${timeText(n.at)}${n.unread ? ', neu' : ''}`)))) : h('p', { class: 'pb-hint' }, 'Hier steht, wenn dir jemand einen Zettel gibt, dich erwähnt oder etwas fällig wird.'));
   menu(bell, [{ title: 'Benachrichtigungen' }, { node: list }, { line: true },
     unread ? { icon: 'check', text: 'Alle als gelesen markieren', run: async () => { await api('notification_read'); await look(); } } : null,
@@ -72,7 +74,7 @@ export async function noticesPage(show, card, row) {
   const check = (label, checked, change, disabled = false) => h('input', { type: 'checkbox', class: 'checkbox', 'aria-label': label, checked, disabled, onchange: (e) => change(e.target.checked) });
   const url = h('input', { class: 'input w-full', id: 'ntfy', type: 'url', value: now.ntfy_url, placeholder: 'https://ntfy.sh/mein-thema', autocomplete: 'off', spellcheck: 'false' });
   const token = h('input', { class: 'input w-full', id: 'ntfy-token', type: 'password', autocomplete: 'new-password', placeholder: now.ntfy_has_token ? 'Gespeichert, leer lassen behält es' : '' });
-  const kinds = [['assigned', 'Jemand gibt mir einen Zettel'], ['helper', 'Jemand trägt mich als Helfer ein'], ['mention', 'Jemand erwähnt mich mit @'], ['comment', 'Neuer Kommentar', 'Zu Zetteln, für die ich zuständig bin, bei denen ich mithelfe oder die ich kommentiert habe'], ['due', 'Etwas ist fällig', 'Morgens am Tag selbst']];
+  const kinds = [['assigned', 'Jemand gibt mir einen Zettel'], ['helper', 'Jemand trägt mich als Helfer ein'], ['mention', 'Jemand erwähnt mich mit @'], ['comment', 'Neuer Kommentar', 'Zu Zetteln, für die ich zuständig bin, bei denen ich mithelfe oder die ich kommentiert habe'], ['due', 'Etwas ist fällig', 'Morgens am Tag selbst'], ['remind', 'Erinnerung', 'Zu der Uhrzeit, die am Zettel steht']];
   const on = now.mail || now.ntfy_url;
   show(h('div', { class: 'pb-cards' },
     card('In diesem Browser', null, row('Meldungen des Systems', !can ? 'Dieser Browser kann das hier nicht. Die Adresse muss mit https:// beginnen.' : Notification.permission === 'denied' ? 'Der Browser lässt sie nicht zu. Neben der Adresse kannst du sie erlauben.' : 'Wenn das Pinboard offen ist, du aber gerade woanders bist. Die Glocke zeigt immer alles.',

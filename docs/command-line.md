@@ -49,6 +49,7 @@ Boards, Spalten, Personen und Gruppen gibst du mit ihrem Namen an, Zettel mit ih
 | `archive list <BOARD>` | Listet, was im Archiv liegt |
 | `archive done <BOARD>` | Legt alle erledigten Zettel ins Archiv |
 | `archive auto <BOARD> <DAYS>` | Räumt Erledigtes künftig nach so vielen Tagen von selbst weg, 0: nicht mehr |
+| `fade <BOARD> <DAYS>` | Lässt Zettel verblassen, an denen so viele Tage nichts geschehen ist. 0: nicht mehr |
 | `delete-board <BOARD>` | Legt ein Board in den Papierkorb |
 | `trash list` | Listet gelöschte Boards |
 | `trash restore <ID>` | Stellt ein Board wieder her, id aus `trash list` |
@@ -100,6 +101,9 @@ Boards, Spalten, Personen und Gruppen gibst du mit ihrem Namen an, Zettel mit ih
 | `mine` | Listet die offenen Zettel, für die du zuständig bist |
 | `due` | Listet fällige Zettel |
 | `calendar` | Listet Zettel mit Datum in einem Zeitraum, auch erledigte. Vorgabe: die nächsten 30 Tage |
+| `feed list` | Listet deine Kalender-Abos mit ihren Adressen |
+| `feed add` | Legt eines an und zeigt die Adresse. Wer sie kennt, liest mit. Ohne Angabe: deine eigenen Zettel |
+| `feed delete <ID>` | Löscht ein Abo, id aus `feed list` |
 | `review` | Rückblick: was erledigt wurde, was liegt und was kommt. Vorgabe: die letzten sieben Tage |
 | `search <QUERY>` | Sucht in Zetteln und Boards |
 | `comment add <NOTE> <TEXT>` | Schreibt einen Kommentar in Markdown. @Name benachrichtigt eine Person oder Gruppe |

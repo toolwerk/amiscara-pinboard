@@ -38,7 +38,7 @@ HTTPS ist nötig für [Diktat](diktat.md), [Passkeys](passkey.md) und Systemmeld
 | `PINBOARD_DATA` | Ordner für die Daten | `/data` |
 | `PINBOARD_LOG` | `error`, `warn`, `info` oder `debug` | `info` |
 | `PINBOARD_LOG_FORMAT` | `text` oder `json` | `text` |
-| `PINBOARD_TIMEZONE` | Zeitzone für „morgens“ und „nachts“ | `Europe/Berlin` |
+| `PINBOARD_TIMEZONE` | Zeitzone für [Uhrzeiten](erinnerungen.md), „morgens“ und „nachts“ | `Europe/Berlin` |
 | `PINBOARD_REQUIRE_SECOND_FACTOR` | `true`: Wer sich mit Passwort anmeldet, braucht einen [zweiten Faktor](zweiter-faktor.md) | `false` |
 | `PINBOARD_WEBHOOK_HOSTS` | Rechner im eigenen Netz, an die [Webhooks](webhooks.md#dienste-im-eigenen-netz) gehen dürfen, mit Komma getrennt | leer |
 | `PINBOARD_BACKUP_…` | [Sicherung](sicherung-und-export.md) | jede Nacht, 14 Stück |

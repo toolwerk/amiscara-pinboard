@@ -1,6 +1,7 @@
 // Over all boards along the time: the calendar, and the look back at a week.
-import { h, icon, noteIcon, api, toast, dialog, face, dateText, today, mayEdit } from './ui.js';
+import { h, icon, noteIcon, api, toast, dialog, face, dateText, dueText, isLate, today, mayEdit } from './ui.js';
 import { app, go, home, loadBoards, widePage, page } from './app.js';
+import { feedsDialog } from './feeds.js';
 
 // ---- days, as „2027-01-31“ in the calendar here
 const at = (iso) => new Date(`${iso}T12:00:00`);
@@ -29,15 +30,17 @@ function addOn(day) {
   const all = writable(), first = all.find((b) => b.id === choice.board) || all.find((b) => b.id === choice.last) || home() || all[0];
   if (!all.length) return toast('Es gibt kein Board, das du bearbeiten darfst.', true);
   const input = h('input', { class: 'input w-full', id: 'plan-title', maxlength: 200, required: true, autocomplete: 'off' });
+  const time = h('input', { class: 'input w-auto', id: 'plan-time', type: 'time' });
   const board = h('select', { class: 'select w-full', id: 'plan-board' }, all.map((b) => h('option', { value: b.id, selected: b.id === first?.id }, b.title)));
   const d = dialog(`Neuer Zettel, ${say(day, { weekday: 'long', day: 'numeric', month: 'long' })}`, h('form', { class: 'pb-cards', onsubmit: async (e) => {
     e.preventDefault();
-    const made = await api('note_create', { board: board.value, title: input.value, due: day });
+    const made = await api('note_create', { board: board.value, title: input.value, due: time.value ? `${day} ${time.value}` : day });
     keep({ last: board.value });
     d.close();
     toast(`„${input.value}“ angelegt`, false, { text: 'Öffnen', run: () => go(`/board/${board.value}?zettel=${made.id}`) });
     await again();
   } }, h('div', { class: 'fieldset' }, h('label', { class: 'fieldset-legend', for: 'plan-title' }, 'Titel'), input), h('div', { class: 'fieldset' }, h('label', { class: 'fieldset-legend', for: 'plan-board' }, 'Board'), board),
+  h('div', { class: 'fieldset' }, h('label', { class: 'fieldset-legend', for: 'plan-time' }, 'Uhrzeit, wenn du magst'), time),
   h('div', { class: 'pb-actions' }, h('span', { class: 'flex-1' }), h('button', { type: 'submit', class: 'btn btn-primary' }, icon('plus'), 'Anlegen'))));
   input.focus();
 }
@@ -53,10 +56,10 @@ async function move(n, day) {
 
 /** A note on its day. Drawn to another day it gets that date. */
 function chip(n, full) {
-  const may = mayEdit(n), late = !n.done && n.due < today();
+  const may = mayEdit(n), late = isLate(n);
   const el = h('a', { class: `pb-chip${n.done ? ' is-done' : ''}${late ? ' is-late' : ''}`, 'data-color': n.color, 'data-note': n.id, href: `/board/${n.board_id}?zettel=${n.id}`, draggable: 'false',
     title: `${n.title} (${n.board})${may ? '\nAuf einen anderen Tag ziehen, oder Umschalt und Pfeiltasten' : ''}` },
-  n.icon ? noteIcon(n.icon, 'size-3.5') : null, h('span', {}, n.title, full ? h('small', {}, n.board) : null), n.repeats ? icon('repeat', 'size-3') : null, n.assignee && full ? face(n.assignee, true) : null,
+  n.icon ? noteIcon(n.icon, 'size-3.5') : null, h('span', {}, n.due_time ? h('b', {}, `${n.due_time} `) : null, n.title, full ? h('small', {}, n.board) : null), n.repeats ? icon('repeat', 'size-3') : null, n.assignee && full ? face(n.assignee, true) : null,
   h('span', { class: 'sr-only' }, [n.board, n.done ? 'erledigt' : late ? 'überfällig' : ''].filter(Boolean).join(', ')));
   if (!may) return el;
   el.addEventListener('keydown', (e) => {
@@ -119,7 +122,8 @@ export async function calendarPage() {
     h('a', { class: 'btn btn-sm', href: link(today()) }, 'Heute'), h('h2', { 'aria-live': 'polite' }, title, weekly ? h('small', {}, `Woche ${week(from)}`) : null),
     h('label', { class: 'pb-filter-row' }, h('input', { type: 'checkbox', class: 'checkbox checkbox-sm', checked: choice.mine, onchange: (e) => { keep({ mine: e.target.checked }); again(); } }), h('span', {}, 'Nur meine')),
     h('select', { class: 'select select-sm', 'aria-label': 'Board', onchange: (e) => { keep({ board: e.target.value }); again(); } }, h('option', { value: '' }, 'Alle Boards'), app.boards.filter((b) => !b.template).map((b) => h('option', { value: b.id, selected: b.id === choice.board }, b.title))),
-    h('div', { class: 'join', role: 'group', 'aria-label': 'Ansicht' }, pick('monat', 'Monat'), pick('woche', 'Woche')));
+    h('div', { class: 'join', role: 'group', 'aria-label': 'Ansicht' }, pick('monat', 'Monat'), pick('woche', 'Woche')),
+    h('button', { type: 'button', class: 'btn btn-sm', onclick: () => feedsDialog(choice.board) }, icon('calendar-clock'), 'Abonnieren'));
   const on = Map.groupBy ? Map.groupBy(notes, (n) => n.due) : notes.reduce((m, n) => m.set(n.due, [...(m.get(n.due) || []), n]), new Map());
   const add = (day) => (writable().length ? h('button', { type: 'button', class: 'pb-day-add', 'aria-label': `Zettel am ${say(day, { day: 'numeric', month: 'long' })} anlegen`, onclick: () => addOn(day) }, icon('plus', 'size-3.5')) : null);
   const days = [];

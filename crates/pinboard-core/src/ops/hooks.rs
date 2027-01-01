@@ -231,7 +231,7 @@ fn happened(before: Option<&Value>, now: &Value, board: &str) -> Vec<&'static st
     if ["column_id", "x", "y", "pos"].iter().any(|k| was[k] != now[k]) {
         out.push("note.moved");
     }
-    let other = ["title", "body", "color", "icon", "cover_image_id", "due", "repeat", "tags", "assignee_id", "helpers", "child_board_id", "archived_at"];
+    let other = ["title", "body", "color", "icon", "cover_image_id", "due", "due_time", "remind", "repeat", "tags", "assignee_id", "helpers", "child_board_id", "archived_at"];
     if other.iter().any(|k| was[k] != now[k]) {
         out.push("note.changed");
     }
@@ -274,7 +274,7 @@ pub(crate) fn note_down(ctx: &Ctx, told: &Told, rows: &[Value]) -> Result<()> {
                     "SELECT (SELECT title FROM columns WHERE id = n.column_id), (SELECT name FROM accounts WHERE id = n.assignee_id) FROM notes n WHERE n.id = ?1", [r["id"].as_i64()], |x| Ok((x.get(0)?, x.get(1)?)))?;
                 let n = &r["after"];
                 let tags: Value = n["tags"].as_str().and_then(|t| serde_json::from_str(t).ok()).unwrap_or_default();
-                notes.push(json!({"id": r["id"], "title": n["title"], "events": what, "done": n["done"] == 1, "due": n["due"], "column": column, "assignee": who, "tags": tags, "path": format!("/board/{board}?zettel={}", r["id"])}));
+                notes.push(json!({"id": r["id"], "title": n["title"], "events": what, "done": n["done"] == 1, "due": n["due"], "due_time": n["due_time"], "column": column, "assignee": who, "tags": tags, "path": format!("/board/{board}?zettel={}", r["id"])}));
             } else {
                 more += 1;
             }

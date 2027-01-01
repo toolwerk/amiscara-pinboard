@@ -82,7 +82,7 @@ fn collect(ctx: &Ctx, board: &str) -> Result<Value> {
         let comments: Vec<Value> = talk::of_note(ctx, id)?.iter().map(|c| json!({"account": c["account"], "at": c["at"], "body": c["body"]})).collect();
         let links: Vec<&Value> = n["links"].as_array().into_iter().flatten().map(|l| &l["url"]).filter(|u| u.is_string()).collect();
         all.push(json!({"id": id, "title": n["title"], "body": n["body"], "color": n["color"], "icon": n["icon"], "cover": n["cover"], "column_id": n["column_id"], "x": n["x"], "y": n["y"],
-            "done": n["done"], "due": n["due"], "assignee": n["assignee"]["name"], "helpers": n["helpers"].as_array().into_iter().flatten().map(|h| h["name"].clone()).collect::<Vec<_>>(), "created_at": created, "updated_at": n["updated_at"], "tags": n["tags"], "repeat": n["repeat"], "archived": n["archived"],
+            "done": n["done"], "due": n["due"], "due_time": n["due_time"], "remind": n["remind"], "assignee": n["assignee"]["name"], "helpers": n["helpers"].as_array().into_iter().flatten().map(|h| h["name"].clone()).collect::<Vec<_>>(), "created_at": created, "updated_at": n["updated_at"], "tags": n["tags"], "repeat": n["repeat"], "archived": n["archived"],
             "child_board": if n["child"]["accessible"] == true { n["child"]["title"].clone() } else { Value::Null }, "child_board_id": n["child"]["id"],
             "urls": links, "files": draw::files_of(ctx, id)?, "comments": comments}));
     }
@@ -103,7 +103,8 @@ fn markdown(data: &Value) -> String {
             out += &format!("\n### {}{}\n", word(&n["title"]), if n["done"] == true { " (erledigt)" } else { "" });
             let mut facts = Vec::new();
             for (key, name) in [("due", "Fällig"), ("assignee", "Zuständig"), ("child_board", "Eigenes Board")] {
-                if n[key].is_string() { facts.push(format!("{name}: {}", word(&n[key]))); }
+                let time = if key == "due" && n["due_time"].is_string() { format!(", {} Uhr", word(&n["due_time"])) } else { String::new() };
+                if n[key].is_string() { facts.push(format!("{name}: {}{time}", word(&n[key]))); }
             }
             let helpers: Vec<String> = n["helpers"].as_array().into_iter().flatten().map(&word).collect();
             if !helpers.is_empty() { facts.push(format!("Helfer: {}", helpers.join(", "))); }
@@ -203,7 +204,24 @@ pub(crate) fn note_due(conn: &Connection, from: &str, to: &str) -> Result<Vec<St
          FROM notes n JOIN boards b ON b.id = n.board_id AND b.deleted_at IS NULL
          JOIN accounts a ON a.id = COALESCE(n.assignee_id, b.created_by) AND a.disabled_at IS NULL
          JOIN access m ON m.board_id = b.id AND m.account_id = a.id
-         WHERE n.deleted_at IS NULL AND NOT n.done AND n.due BETWEEN ?1 AND ?2 RETURNING account_id",
+         WHERE n.deleted_at IS NULL AND NOT n.done AND n.remind IS NULL AND n.due BETWEEN ?1 AND ?2 RETURNING account_id",
     )?;
     Ok(stmt.query_map(params![from, to, util::now()], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?)
+}
+
+/// Reminders whose moment lies after `from` and not after `now`, both as
+/// „2027-01-08T15:30“ on the clock of the server. One that was already over
+/// when it was set stays silent.
+pub(crate) fn note_reminders(conn: &Connection, from: &str, now: &str) -> Result<Vec<String>> {
+    let mut stmt = conn.prepare(
+        "INSERT OR IGNORE INTO notifications (account_id, kind, note_id, actor, occasion, created_at)
+         SELECT a.id, 'remind', n.id, '', 'remind ' || n.id || ' ' || n.due || ' ' || n.due_time || ' ' || n.remind || ' ' || a.id, ?3
+         FROM notes n JOIN boards b ON b.id = n.board_id AND b.deleted_at IS NULL AND NOT b.template
+         JOIN accounts a ON a.id = COALESCE(n.assignee_id, n.remind_by, b.created_by) AND a.disabled_at IS NULL
+         JOIN access m ON m.board_id = b.id AND m.account_id = a.id
+         WHERE n.deleted_at IS NULL AND NOT n.done AND n.remind IS NOT NULL AND n.due_time IS NOT NULL
+           AND strftime('%Y-%m-%dT%H:%M', n.due || ' ' || n.due_time, '-' || n.remind || ' minutes') > ?1
+           AND strftime('%Y-%m-%dT%H:%M', n.due || ' ' || n.due_time, '-' || n.remind || ' minutes') <= ?2 RETURNING account_id",
+    )?;
+    Ok(stmt.query_map(params![from, now, util::now()], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?)
 }

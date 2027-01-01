@@ -1,5 +1,5 @@
 // Who looks after a note, and the comments on it.
-import { h, icon, noteIcon, api, menu, confirmDialog, face, dateText, today, timeText, mayEdit } from './ui.js';
+import { h, icon, noteIcon, api, menu, confirmDialog, face, dueText, isLate, today, timeText, mayEdit } from './ui.js';
 import { page } from './app.js';
 import { current } from './board.js';
 import { canDictate, listen, weave, NOTHING } from './speech.js';
@@ -142,12 +142,12 @@ export function talk(note, again) {
 export async function minePage() {
   const { notes } = await api('assigned_list');
   const now = today(), week = today(7);
-  const parts = [['Überfällig', (n) => n.due && n.due < now], ['In den nächsten sieben Tagen', (n) => n.due >= now && n.due <= week], ['Später', (n) => n.due > week], ['Ohne Datum', (n) => !n.due]];
+  const parts = [['Überfällig', isLate], ['In den nächsten sieben Tagen', (n) => n.due >= now && n.due <= week && !isLate(n)], ['Später', (n) => n.due > week], ['Ohne Datum', (n) => !n.due]];
   const row = (n) => h('div', { class: 'pb-row px-5' },
     h('button', { type: 'button', class: 'pb-check is-plain', disabled: !mayEdit(n), 'aria-pressed': 'false', 'aria-label': `„${n.title}“ auf erledigt setzen`, onclick: async () => { await api('note_done', { note: n.id }); await minePage(); } }, h('span')),
     n.icon ? noteIcon(n.icon, 'size-5') : null,
     h('a', { class: 'pb-row-link', href: `/board/${n.board_id}?zettel=${n.id}` }, n.title, h('small', {}, `${n.column ? `${n.board} / ${n.column}` : n.board}${n.helping ? ', du hilfst mit' : ''}`)),
-    n.due ? h('span', { class: n.due < now ? 'text-error font-medium' : '' }, dateText(n.due)) : null);
+    n.due ? h('span', { class: isLate(n) ? 'text-error font-medium' : '' }, dueText(n)) : null);
   const cards = parts.map(([title, fits]) => [title, notes.filter(fits)]).filter(([, all]) => all.length)
     .map(([title, all]) => h('section', { class: 'admin-card' }, h('div', { class: 'admin-card-head' }, h('h2', { class: 'pb-card-title' }, `${title} (${all.length})`)), all.map(row)));
   page([{ text: 'Meine Zettel', icon: 'user' }], h('div', { class: 'pb-cards' }, cards.length ? cards : h('section', { class: 'admin-card' }, h('p', { class: 'pb-hint p-5' }, 'Du bist für keinen offenen Zettel zuständig. Im geöffneten Zettel steht rechts „Zuständig“, dort kannst du dich eintragen. Auch Zettel, bei denen du mithilfst, erscheinen hier.'))));

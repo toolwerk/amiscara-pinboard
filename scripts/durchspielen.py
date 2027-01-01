@@ -11,7 +11,7 @@ WebKit ist der Unterbau von Safari, ersetzt aber keinen Test auf einem Mac.
 Jeder Schritt prüft, was danach wirklich auf dem Board steht. Auch ein Fehler
 in der Konsole des Browsers gilt als Fehler.
 """
-import argparse, datetime, os, subprocess, sys, tempfile, time, traceback
+import argparse, datetime, os, sqlite3, subprocess, sys, tempfile, time, traceback
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
@@ -241,6 +241,60 @@ def kalender(p):
 
 
 @step
+def uhrzeit_und_erinnerung(p):
+    g, b = p.g, p.board("Uhrzeit")
+    n = p.note(b, "Abholen", x=300, y=100); p.open(b); p.el("Abholen").click(); g.wait_for_selector(".pb-note-box")
+    g.fill("input[aria-label=Fällig]", day(1)); g.locator("input[aria-label=Fällig]").dispatch_event("change"); g.wait_for_selector("[aria-label=Uhrzeit]")
+    g.fill("[aria-label=Uhrzeit]", "15:30"); g.locator("[aria-label=Uhrzeit]").dispatch_event("change"); g.wait_for_selector("[aria-label=Erinnern]")
+    g.select_option("[aria-label=Erinnern]", "30"); p.until(lambda: p.see(n)["remind"] == 30, "Erinnerung kommt nicht an")
+    now = p.see(n); assert (now["due"], now["due_time"]) == (day(1), "15:30"), now
+    g.keyboard.press("Escape"); g.wait_for_selector(".pb-meta:has-text('Morgen, 15:30')")
+    g.keyboard.press("Control+k"); g.keyboard.type(f"{n} übermorgen um 9"); g.wait_for_selector("#results [aria-selected=true]:has-text('09:00')"); g.keyboard.press("Enter")
+    p.until(lambda: (p.see(n)["due"], p.see(n)["due_time"]) == (day(2), "09:00"), "Suchfeld versteht die Uhrzeit nicht")
+    # Was vor einer Minute fällig war, ist heute schon zu spät.
+    p.api("note_update", note=n, due=day(0), time="00:00"); g.wait_for_selector(".pb-meta .is-late:has-text('überfällig, Heute, 00:00')")
+
+
+@step
+def verblassen(p):
+    g, b = p.g, p.board("Liegt")
+    for i, (title, k) in enumerate((("frisch", {}), ("alt", {}), ("uralt", {}), ("kommt noch", {"due": day(3)}))): p.note(b, title, x=80 + 280 * i, y=100, **k)
+    db = sqlite3.connect(p.data / "pinboard.sqlite", timeout=5)
+    for title, days in (("alt", 20), ("uralt", 200), ("kommt noch", 200)): db.execute("UPDATE notes SET updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now', ?) WHERE title = ?", (f"-{days} days", title))
+    db.commit(); db.close()
+    p.open(b); assert g.locator("[data-age]").count() == 0
+    g.click("[aria-label='Board-Optionen']"); g.click(".pb-menu button:has-text('Verblassen')"); g.select_option("[aria-label=Verblassen]", "14"); g.wait_for_selector("[data-age]"); g.keyboard.press("Escape")
+    ages = [p.el(t).get_attribute("data-age") for t in ("frisch", "alt", "kommt noch")] + [g.locator(".pb-note", has_text="uralt").get_attribute("data-age")]
+    assert ages == [None, "1", None, "3"], ages
+    p.api("comment_add", note=next(n["id"] for n in p.api("board_get", board=b)["notes"] if n["title"] == "uralt"), body="lebt noch")
+    p.until(lambda: g.locator("[data-age]").count() == 1, "Ein Kommentar frischt nicht auf")
+
+
+@step
+def kalender_abonnieren(p):
+    g, b = p.g, p.board("Abo")
+    p.note(b, "Zahnarzt", due=day(1) + " 10:15"); g.goto(B + "/kalender"); g.click("button:has-text('Abonnieren')")
+    g.select_option("[aria-label='Was soll in den Kalender?']", b); g.click("button:has-text('Abo anlegen')"); g.wait_for_selector(".pb-secret")
+    address = g.locator(".pb-secret").inner_text(); r = p.b.new_context().request.get(address)
+    assert r.ok and "SUMMARY:Zahnarzt" in r.text() and r.headers["content-type"].startswith("text/calendar"), (address, r.status)
+    g.click("[aria-label='Abo „Abo“ löschen']"); g.click(".btn-error"); g.wait_for_selector(".pb-feed", state="detached")
+    assert p.b.new_context().request.get(address).status == 404, "Gelöschtes Abo gilt noch"
+
+
+@step
+def von_aussen_teilen(p):
+    g, b = p.g, p.board("Ablage")
+    png = bytes.fromhex("89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c49444154789c63f8cfc0000003010100c9fe92ef0000000049454e44ae426082")
+    r = p.c.request.post(B + "/teilen", multipart={"title": "", "text": "Rezept für Sonntag\nhttps://example.org/suppe", "dateien": {"name": "suppe.png", "mimeType": "image/png", "buffer": png}}, max_redirects=0)
+    assert r.status == 303, r.status
+    g.goto(B + r.headers["location"]); g.wait_for_selector(".pb-shared"); assert g.input_value("#in-title") == "Rezept für Sonntag" and g.input_value("#in-body") == "https://example.org/suppe"
+    g.select_option("#in-board", b); g.click("button:has-text('Zettel anlegen')"); g.wait_for_selector(".pb-note:has-text('Rezept')")
+    p.until(lambda: p.api("board_get", board=b)["notes"][0]["cover"], "Das Bild fehlt")
+    g.goto(f"{B}/teilen?url=https%3A%2F%2Fwww.example.org%2Fx&title=Ein%20Fund"); g.wait_for_selector("#in-title"); assert (g.input_value("#in-title"), g.input_value("#in-body"), g.input_value("#in-board")) == ("Ein Fund", "https://www.example.org/x", b)
+    assert p.b.new_context().request.post(B + "/teilen", multipart={"title": "x"}, max_redirects=0).headers["location"] == "/anmelden"
+
+
+@step
 def zu_zweit(p):
     g, b = p.g, p.board("Gemeinsam")
     n = p.note(b, "Plan", x=900, y=100); p.api("member_set", board=b, account="Berta Beispiel", role="edit")
@@ -273,7 +327,7 @@ def main():
                 try:
                     time.sleep(1.5)
                     b = getattr(pw, name).launch(); print(f"{name} {b.version}")
-                    p = Play(b, name, a.bilder)
+                    p = Play(b, name, a.bilder); p.data = Path(data)
                     for f in STEPS:
                         p.problems.clear(); error = None
                         try: f(p)

@@ -9,7 +9,9 @@ pub mod guest;
 pub mod import;
 pub mod live;
 pub mod oidc;
+mod calendar;
 mod pack;
+pub mod share;
 pub mod passkey;
 pub mod second;
 
@@ -45,6 +47,8 @@ pub struct Web {
     pub oidc: Option<Arc<oidc::Oidc>>,
     /// Who is on which board
     pub hub: live::Hub,
+    /// What was shared from a phone and waits for a board
+    pub drafts: share::Drafts,
 }
 
 struct ApiError(CoreError);
@@ -397,6 +401,10 @@ pub fn router(web: Web) -> Router {
         .route("/meine", get(app))
         .route("/kalender", get(app))
         .route("/rueckblick", get(app))
+        .route("/teilen", get(app).post(share::take).layer(DefaultBodyLimit::max(share::MAX_SHARED)))
+        .route("/api/share/{id}", get(share::show))
+        .route("/api/share/{id}/{n}", get(share::file))
+        .route("/kalender/{file}", get(calendar::feed))
         .route("/export/{board}", get(export))
         .route("/import", post(import::import))
         .route("/anmelden", get(access))
