@@ -60,6 +60,12 @@
 - [x] Benannte Bereiche auf der Tafel
 - [x] Dateianhänge
 
+### M8 Von außen (0.8)
+
+- [x] Lese-Link für Leute ohne Konto
+- [x] Anmelden mit Passkey
+- [ ] Mail ans Board, erst nach abgestimmtem Konzept
+
 ### Später in Stufe 1
 
 - [ ] Fertiges Image veröffentlichen

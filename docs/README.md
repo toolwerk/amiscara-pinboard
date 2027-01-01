@@ -21,6 +21,7 @@ Jede Funktion des Pinboards, einzeln beschrieben.
 **Zusammen arbeiten**
 
 - [Teilen und gleichzeitig arbeiten](zusammenarbeit.md): Rechte, Gruppen, Mauszeiger, zwei am selben Text
+- [Lese-Link](lese-link.md): ein Board Leuten ohne Konto zeigen
 - [Zuständige und Kommentare](zustaendige-und-kommentare.md): wer sich kümmert, „Meine Zettel“, @Name
 - [Benachrichtigungen](benachrichtigungen.md): Glocke, Browser, Mail, ntfy
 
@@ -33,6 +34,7 @@ Jede Funktion des Pinboards, einzeln beschrieben.
 **Verwalten**
 
 - [Personen, Gruppen, Dienste](verwaltung.md): Konten, Passwörter, Token
+- [Anmelden mit Passkey](passkey.md)
 - [Anmeldung über Keycloak](keycloak.md)
 - [Sicherung und Export](sicherung-und-export.md): nächtliche Sicherung, zurückspielen, Boards mitnehmen
 

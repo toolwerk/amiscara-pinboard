@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pinboard</title>
+<script src="{{prefs.js}}"></script>
+<link rel="stylesheet" href="{{toolwerk/css/toolwerk-ui.css}}">
+<link rel="stylesheet" href="{{board.css}}">
+<link rel="icon" href="{{icon.svg}}">
+<link rel="apple-touch-icon" href="{{icon-192.png}}">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#1D1D20">
+</head>
+<body data-sprite="{{toolwerk/icons/lucide-sprite.svg}}" data-guest="ja" data-version="{{version}}">
+<div class="flex h-dvh min-w-0 flex-col bg-base-100">
+<header class="admin-topbar navbar relative z-30 h-12 min-h-12 shrink-0 gap-2 bg-base-100 py-0 pl-2 pr-2 lg:pl-4">
+<div class="pb-guest-brand"><img src="{{logo.svg}}" width="28" height="28" alt=""><span>Pinboard</span></div>
+<div class="flex-1"></div>
+<button type="button" class="btn btn-ghost btn-square btn-sm" id="theme-toggle"></button>
+</header>
+<div class="admin-stage" id="stage"></div>
+</div>
+<div id="toasts" class="toast toast-end pb-toasts" role="status" aria-live="polite"></div>
+<noscript>Pinboard braucht JavaScript.</noscript>
+<script type="module" src="/assets/app.js"></script>
+</body>
+</html>

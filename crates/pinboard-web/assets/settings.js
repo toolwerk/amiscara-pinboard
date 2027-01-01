@@ -2,6 +2,7 @@
 import { h, icon, api, toast, menu, ask, dialog, confirmDialog, timeText, face } from './ui.js';
 import { app, page, loadBoards } from './app.js';
 import { connectionsPage } from './links.js';
+import { knowsPasskeys, newPasskey } from './passkey.js';
 import { noticesPage } from './notices.js';
 
 const card = (title, action, ...rows) => h('section', { class: 'admin-card' }, h('div', { class: 'admin-card-head flex items-center gap-3' }, h('h2', { class: 'pb-card-title flex-1' }, title), action), rows);
@@ -57,13 +58,30 @@ const newToken = (account, again) => formDialog(account ? `Token für ${account.
 const tokenRow = (t, again) => h('div', { class: 'pb-row px-5' }, h('div', {}, t.name, h('small', {}, `${t.account}, ${t.prefix}, ${t.last_used_at ? `zuletzt ${timeText(t.last_used_at)}` : 'noch nie benutzt'}`)),
   button('Widerrufen', () => confirmDialog('Token widerrufen', `„${t.name}“ gilt danach sofort nicht mehr.`, 'Widerrufen', async () => { await api('token_revoke', { token: t.id }); await again(); })));
 
+function addPasskey() {
+  const system = navigator.userAgentData?.platform || (navigator.userAgent.match(/iPhone|iPad|Mac|Windows|Android|Linux/) || [''])[0];
+  formDialog('Passkey anlegen', [field('name', 'Name', 'text', 'off', 'Damit du ihn später wiedererkennst'), field('password', 'Dein Passwort', 'password', 'current-password', 'Zur Sicherheit noch einmal. Danach fragt dein Gerät nach Finger, Gesicht oder Code.')], 'Weiter', async (v) => {
+    if (await newPasskey(v.name, v.password)) toast('Passkey angelegt');
+    await access();
+  });
+  document.getElementById('name').value = system || 'Mein Gerät';
+}
+function passkeyCard(all) {
+  const can = app.me.has_password && app.me.passkeys && knowsPasskeys();
+  const why = !app.me.has_password ? 'Dein Konto meldet sich über den Anmeldedienst an. Passkeys richtest du dort ein.' : !app.me.passkeys ? 'Passkeys gehen nur unter der öffentlichen Adresse des Pinboards und nur mit HTTPS.' : can ? 'Mit einem Passkey meldest du dich mit Finger, Gesicht oder Gerätecode an. Das Passwort bleibt daneben gültig.' : 'Dieser Browser kennt keine Passkeys.';
+  return card('Passkeys', can ? button('Passkey anlegen', addPasskey) : null, all.map((p) => h('div', { class: 'pb-row px-5' }, icon('key-round'), h('div', {}, p.name, h('small', {}, `angelegt ${timeText(p.created_at)}, ${p.last_used_at ? `zuletzt ${timeText(p.last_used_at)}` : 'noch nie benutzt'}`)),
+    button('Löschen', () => confirmDialog('Passkey löschen', `Mit „${p.name}“ geht danach keine Anmeldung mehr. Auf dem Gerät selbst entfernst du ihn in dessen Passwörtern.`, 'Löschen', async () => { await api('passkey_delete', { passkey: p.id }); await access(); })))),
+    all.length && can ? null : h('p', { class: 'pb-hint p-5' }, why));
+}
+
 /** The own account. */
 async function access() {
-  const [me, { tokens }] = await Promise.all([api('whoami'), api('token_list')]);
+  const [me, { tokens }, { passkeys }] = await Promise.all([api('whoami'), api('token_list'), api('passkey_list')]);
   const own = tokens.filter((t) => t.account_id === me.id);
   page(crumb('Mein Zugang'), h('div', { class: 'pb-cards' },
     card('Angemeldet als', app.me.has_password ? button('Passwort ändern', () => formDialog('Passwort ändern', [field('current', 'Bisheriges Passwort', 'password', 'current-password'), newPassword('new')], 'Passwort ändern', async (v) => { await api('password_change', v); toast('Passwort geändert'); })) : null,
       h('div', { class: 'pb-row px-5' }, face(me, true), h('div', {}, me.name, h('small', {}, [me.email, me.is_admin ? 'Verwaltung' : null, me.groups.length ? `Gruppen: ${me.groups.join(', ')}` : 'in keiner Gruppe'].filter(Boolean).join(', '))))),
+    passkeyCard(passkeys),
     card('Meine Token', button('Token anlegen', () => newToken(null, access)), own.length ? own.map((t) => tokenRow(t, access)) : h('p', { class: 'pb-hint p-5' }, 'Ein Token brauchst du für Command Line, MCP und Skripte. Es arbeitet mit deinem Konto und deinen Rechten.'))));
 }
 

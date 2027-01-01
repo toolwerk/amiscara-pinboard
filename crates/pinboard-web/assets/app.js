@@ -1,6 +1,6 @@
 // Web surface of Amiscara Pinboard. Everything it does goes through the
 // operations of the API; there is no logic of its own about rights or done.
-import { h, icon, noteIcon, api, toast, menu, closeMenu, dateText, today, face } from './ui.js';
+import { h, icon, noteIcon, api, toast, menu, closeMenu, dateText, today, face, guest } from './ui.js';
 import { boardPage, refreshBoard, leaveBoard } from './board.js';
 import { settingsPage } from './settings.js';
 import { setFull } from './view.js';
@@ -14,6 +14,7 @@ const $ = (id) => document.getElementById(id);
 export const app = { me: null, boards: [], page: '' };
 
 export async function loadBoards() {
+  if (guest) return;
   app.boards = (await api('board_list')).boards;
   renderMenu();
 }
@@ -101,6 +102,8 @@ async function duePage() {
 async function route() {
   closeMenu();
   leaveBoard();
+  // A read link opens one board and nothing else.
+  if (guest) return boardPage('lesen', Number(new URLSearchParams(location.search).get('zettel')) || null).catch((e) => toast(e.message, true));
   $('nav').checked = false;
   const path = location.pathname;
   if (path !== '/' && !path.startsWith('/board/')) setFull(false);
@@ -161,7 +164,7 @@ function search() {
 
 document.addEventListener('click', (e) => {
   const a = e.target.closest('a[href^="/"]');
-  if (!a || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.button || a.getAttribute('href').match(/^\/(bilder|anhaenge)\//)) return;
+  if (guest || !a || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.button || a.getAttribute('href').match(/^\/(bilder|anhaenge)\//)) return;
   e.preventDefault();
   document.querySelectorAll('dialog[open]').forEach((d) => d.close());
   history.pushState(null, '', a.getAttribute('href'));
@@ -179,12 +182,13 @@ new MutationObserver(themeButton).observe(document.documentElement, { attributes
 
 // Others work on the same board: look for changes while the page is seen.
 // The stream tells it at once; asking is for the time without one.
-setInterval(() => { if (!document.hidden && !connected()) refreshBoard().catch(() => {}); }, 4000);
+setInterval(() => { if (!document.hidden && !connected()) refreshBoard().catch(() => {}); }, guest ? 15000 : 4000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshBoard().catch(() => {}); });
 
 (async () => {
-  $('menu-open').append(icon('menu', 'size-5'));
   themeButton();
+  if (guest) return route();
+  $('menu-open').append(icon('menu', 'size-5'));
   app.me = await (await fetch('/api/me')).json();
   search();
   await loadBoards();

@@ -26,7 +26,7 @@ async fn server() -> Server {
     let made = core.execute(&frank, "token_create", json!({"name": "Test"})).unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
-    let app = pinboard_app::router(core.clone(), false, None, Default::default());
+    let app = pinboard_app::router(core.clone(), "", None, Default::default());
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
     Server { core, url, token: made["token"].as_str().unwrap().into() }
 }
@@ -81,7 +81,7 @@ async fn mcp_offers_every_operation_without_secrets() {
     assert_eq!(names, expected);
     // Exactly these are left out, and nobody adds one by accident.
     let secret: Vec<&str> = ops::OPS.iter().filter(|o| o.secret).map(|o| o.name).collect();
-    assert_eq!(secret, ["notify_set", "connection_create", "account_create", "account_password", "password_change", "token_create"]);
+    assert_eq!(secret, ["notify_set", "read_link_create", "connection_create", "account_create", "account_password", "password_change", "token_create"]);
 
     let (_, a) = mcp(&s, &s.token, "tools/call", json!({"name": "note_create", "arguments": {"board": "Übersicht", "title": "Idee"}})).await;
     assert_ne!(a["result"]["isError"], json!(true), "{a}");
@@ -97,7 +97,7 @@ async fn mcp_offers_every_operation_without_secrets() {
 }
 
 async fn send(core: &Arc<Core>, request: Request<Body>) -> axum::response::Response {
-    pinboard_app::router(core.clone(), false, None, Default::default()).oneshot(request).await.unwrap()
+    pinboard_app::router(core.clone(), "", None, Default::default()).oneshot(request).await.unwrap()
 }
 
 fn post(path: &str, headers: &[(&str, &str)], body: Value) -> Request<Body> {
@@ -243,4 +243,40 @@ async fn a_change_arrives_at_once_and_only_with_access() {
     cli(&s, Command::Member(cli::Member::Remove { board: "P".into(), who: "KI".into(), group: false })).await.unwrap();
     let rest = rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
     assert_eq!(rest, "END");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_guest_reads_over_the_link() {
+    let s = server().await;
+    cli(&s, Command::NewBoard { title: "P".into(), parent: None, arrangement: None }).await.unwrap();
+    let url = cli(&s, Command::ReadLink(cli::ReadLink::Add { board: "P".into(), name: "Nachbarn".into(), days: 7, files: false, people: false })).await.unwrap();
+    let path = url.strip_prefix(&s.url).unwrap().to_owned();
+    let get = |p: String| send(&s.core, Request::get(p).body(Body::empty()).unwrap());
+    let page = get(path.clone()).await;
+    assert_eq!(page.status(), StatusCode::OK);
+    assert_eq!(page.headers()["referrer-policy"], "no-referrer");
+    assert!(page.headers()["x-robots-tag"].to_str().unwrap().contains("noindex"));
+    assert_eq!(get(format!("{path}/board")).await.status(), StatusCode::OK);
+    assert_eq!(get(format!("{path}/zettel/99")).await.status(), StatusCode::NOT_FOUND);
+    let list = cli(&s, Command::ReadLink(cli::ReadLink::List { board: "P".into() })).await.unwrap();
+    assert!(list.contains(&url) && list.contains("bis "));
+    cli(&s, Command::ReadLink(cli::ReadLink::Delete { id: list.split(' ').next().unwrap().into() })).await.unwrap();
+    for p in [path.clone(), format!("{path}/board")] {
+        assert_eq!(get(p).await.status(), StatusCode::NOT_FOUND);
+    }
+    assert_eq!(cli(&s, Command::Passkey(cli::Passkey::List)).await.unwrap(), "Keine Passkeys");
+}
+
+#[tokio::test]
+async fn passkeys_only_from_an_own_page_at_the_right_address() {
+    let core = Arc::new(Core::in_memory().unwrap());
+    let ask = |host: &'static str, origin: &'static str| {
+        let app = pinboard_app::router(core.clone(), "https://pinboard.example.org", None, Default::default());
+        let body = Request::post("/api/passkey/login/start").header("host", host).header("origin", origin).header("content-type", "application/json").body(Body::from("{}")).unwrap();
+        app.oneshot(body)
+    };
+    assert_eq!(ask("pinboard.example.org", "https://pinboard.example.org").await.unwrap().status(), StatusCode::OK);
+    assert_eq!(ask("pinboard.example.org", "https://evil.example").await.unwrap().status(), StatusCode::FORBIDDEN);
+    assert_eq!(ask("192.168.1.5:8080", "http://192.168.1.5:8080").await.unwrap().status(), StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(ask("localhost:8080", "http://localhost:8080").await.unwrap().status(), StatusCode::UNPROCESSABLE_ENTITY);
 }

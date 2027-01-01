@@ -10,13 +10,15 @@
 |---|---|
 | Lesen | ansehen |
 | Bearbeiten | Zettel, Spalten, Kommentare und Verknüpfungen ändern |
-| Verwalten | zusätzlich teilen, löschen, mit einem Repo verbinden, fremde Kommentare löschen |
+| Verwalten | zusätzlich teilen, [Lese-Links](lese-link.md) anlegen, löschen, mit einem Repo verbinden, fremde Kommentare löschen |
 
 - Rechte gelten für das ganze Board. Hat jemand selbst und über eine Gruppe Zugriff, zählt das höhere Recht.
 - Neue Unterboards übernehmen die Rechte des Boards, auf dem sie entstehen. Danach haben sie eigene.
 - Zeigt ein Zettel auf ein Board, das jemand nicht sehen darf, erfährt er nur das.
 - Mindestens eine Person verwaltet jedes Board selbst, nicht nur über eine Gruppe.
 - Auch die Verwaltung des Servers sieht fremde Boards nicht.
+
+Für Leute ohne Konto gibt es den [Lese-Link](lese-link.md).
 
 ## Gleichzeitig auf der Tafel
 

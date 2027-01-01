@@ -5,8 +5,10 @@
 //! in with a cookie, everything else with `Authorization: Bearer pin_…`.
 
 pub mod assets;
+pub mod guest;
 pub mod live;
 pub mod oidc;
+pub mod passkey;
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -19,6 +21,7 @@ use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use pinboard_core::error::CoreError;
+use pinboard_core::passkey::Site;
 use pinboard_core::{Channel, Core, Principal, ops};
 use serde_json::{Value, json};
 
@@ -32,6 +35,8 @@ pub struct Web {
     pub core: Arc<Core>,
     /// Behind HTTPS the cookie is only sent encrypted.
     pub secure_cookie: bool,
+    /// The public address, if passkeys can belong to it
+    pub site: Option<Site>,
     /// Sign-in with an outside service, if set up
     pub oidc: Option<Arc<oidc::Oidc>>,
     /// Who is on which board
@@ -164,13 +169,19 @@ async fn logout(State(web): State<Web>, headers: HeaderMap) -> ApiResult {
 }
 
 async fn me(State(web): State<Web>, headers: HeaderMap) -> ApiResult {
+    let passkeys = passkey::site(&web, &headers).is_some();
     let (who, has_password) = blocking(move || {
         let who = authenticate(&web.core, &headers)?;
         let has = web.core.has_password(&who.id)?;
         Ok((who, has))
     })
     .await?;
-    Ok(Json(json!({"id": who.id, "name": who.name, "kind": who.kind, "is_admin": who.is_admin, "has_password": has_password})).into_response())
+    Ok(Json(json!({"id": who.id, "name": who.name, "kind": who.kind, "is_admin": who.is_admin, "has_password": has_password, "passkeys": passkeys})).into_response())
+}
+
+fn to_save(name: &str, bytes: Vec<u8>) -> Response {
+    let to = format!("attachment; filename=\"datei\"; filename*=UTF-8''{}", percent(name));
+    ([(header::CONTENT_TYPE, "application/octet-stream".to_owned()), (header::CONTENT_DISPOSITION, to)], bytes).into_response()
 }
 
 async fn image(State(web): State<Web>, Path(id): Path<String>, headers: HeaderMap) -> ApiResult {
@@ -181,8 +192,7 @@ async fn image(State(web): State<Web>, Path(id): Path<String>, headers: HeaderMa
 /// A file, always to save and never to show: it may be a page with scripts.
 async fn file(State(web): State<Web>, Path(id): Path<String>, headers: HeaderMap) -> ApiResult {
     let (name, bytes) = blocking(move || web.core.file(&authenticate(&web.core, &headers)?, &id)).await?;
-    let to = format!("attachment; filename=\"datei\"; filename*=UTF-8''{}", percent(&name));
-    Ok(([(header::CONTENT_TYPE, "application/octet-stream".to_owned()), (header::CONTENT_DISPOSITION, to)], bytes).into_response())
+    Ok(to_save(&name, bytes))
 }
 
 /// `POST /anhaenge/<note>?name=<name>` with the file as it is. Who asks is
@@ -267,6 +277,7 @@ async fn app(State(web): State<Web>, headers: HeaderMap) -> ApiResult {
 }
 
 async fn access(State(web): State<Web>, request: Request) -> ApiResult {
+    let passkeys = passkey::site(&web, request.headers()).is_some();
     let core = web.core.clone();
     let empty = blocking(move || core.needs_setup()).await?;
     let wants_setup = request.uri().path() == "/einrichten";
@@ -278,7 +289,7 @@ async fn access(State(web): State<Web>, request: Request) -> ApiResult {
             let button = web.oidc.as_ref().map_or(String::new(), |o| {
                 format!(r#"<div class="pb-form"><a class="btn w-full" href="/oidc/start">Mit {} anmelden</a></div>"#, escape(o.name()))
             });
-            Html(assets::page(&include_str!("../pages/anmelden.html").replace("<!--oidc-->", &button))).into_response()
+            Html(assets::page(&include_str!("../pages/anmelden.html").replace("<!--oidc-->", &button).replace("<!--passkey-->", if passkeys { passkey::BUTTON } else { "" }))).into_response()
         }
     })
 }
@@ -347,14 +358,20 @@ async fn oidc_callback(State(web): State<Web>, Query(q): Query<HashMap<String, S
 }
 
 async fn security_headers(request: Request, next: Next) -> Response {
+    // The address of a read link is its key: it stays out of search
+    // engines and of the address other pages get to see.
+    let guest = request.uri().path().starts_with("/lesen/");
     let mut response = next.run(request).await;
     let headers = response.headers_mut();
     for (name, value) in [
         ("content-security-policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'; manifest-src 'self'"),
         ("x-content-type-options", "nosniff"),
-        ("referrer-policy", "same-origin"),
     ] {
         headers.insert(HeaderName::from_static(name), HeaderValue::from_static(value));
+    }
+    headers.insert(header::REFERRER_POLICY, HeaderValue::from_static(if guest { "no-referrer" } else { "same-origin" }));
+    if guest {
+        headers.insert(HeaderName::from_static("x-robots-tag"), HeaderValue::from_static("noindex, nofollow, noarchive"));
     }
     headers.entry(header::CACHE_CONTROL).or_insert(HeaderValue::from_static("no-store"));
     response
@@ -375,10 +392,19 @@ pub fn router(web: Web) -> Router {
         .route("/assets/{*path}", get(assets::serve))
         .route("/bilder/{id}", get(image))
         .route("/anhaenge/{id}", get(file).post(attach))
+        .route("/lesen/{token}", get(guest::page))
+        .route("/lesen/{token}/board", get(guest::board))
+        .route("/lesen/{token}/zettel/{id}", get(guest::note))
+        .route("/lesen/{token}/bilder/{id}", get(guest::image))
+        .route("/lesen/{token}/anhaenge/{id}", get(guest::file))
         .route("/healthz", get(health))
         .route("/api/openapi.json", get(openapi))
         .route("/api/setup", post(setup))
         .route("/api/login", post(login))
+        .route("/api/passkey/login/start", post(passkey::ask))
+        .route("/api/passkey/login", post(passkey::login))
+        .route("/api/passkey/create/start", post(passkey::start))
+        .route("/api/passkey/create", post(passkey::finish))
         .route("/api/logout", post(logout))
         .route("/api/me", get(me))
         .route("/api/live", get(live::stream).post(live::signal))

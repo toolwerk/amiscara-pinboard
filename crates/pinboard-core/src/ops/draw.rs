@@ -353,13 +353,17 @@ pub(super) fn files_on(ctx: &Ctx, board: &str) -> Result<Vec<(String, String, Ve
     Ok(stmt.query_map([board], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<rusqlite::Result<_>>()?)
 }
 
+pub(super) fn read(ctx: &Ctx, id: &str) -> Result<(String, Vec<u8>)> {
+    let (_, _, name) = file(ctx, id, Role::Read)?;
+    Ok((name, content(ctx, id)?))
+}
+
 impl Core {
     /// A file to download: name and content.
     pub fn file(&self, who: &Principal, id: &str) -> Result<(String, Vec<u8>)> {
         let mut conn = self.db();
         let tx = conn.transaction()?;
         let ctx = Ctx::new(&tx, who, "file");
-        let (_, _, name) = file(&ctx, id, Role::Read)?;
-        Ok((name, content(&ctx, id)?))
+        read(&ctx, id)
     }
 }

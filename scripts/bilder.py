@@ -17,7 +17,7 @@ from PIL import Image
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parent.parent
-OUT, B = ROOT / "docs/bilder", "http://127.0.0.1:8097"
+OUT, B = ROOT / "docs/bilder", "http://localhost:8097"
 CLOUD, PW = "http://127.0.0.1:8280", "ein-langes-passwort"
 ONLY = set(sys.argv[1:])
 problems = []
@@ -180,7 +180,11 @@ def main():
         q.goto("about:blank")
         note_of("Farbe").locator(".pb-more").click(); shot("zettelmenue"); close()
         g.get_by_label("Board-Optionen").click(); shot("board-optionen"); close()
-        g.get_by_role("button", name="Teilen").click(); g.wait_for_selector("dialog .pb-row"); shot("teilen"); close()
+        link = api(c, "read_link_create", board=bau, name="Nachbarn")["path"]
+        g.get_by_role("button", name="Teilen").click(); g.wait_for_selector(".pb-open-links .pb-row"); shot("teilen")
+        g.get_by_role("button", name="Lese-Link anlegen").click(); g.fill("#rl-name", "Bauausschuss"); g.wait_for_timeout(300); shot("lese-link"); close(); close()
+        guest = b.new_context(**size).new_page(); watch(guest)
+        at(link, ".pb-note", guest); shot("gast", guest); guest.close()
         g.get_by_role("button", name="Verlauf").last.click(); g.wait_for_selector("dialog .pb-changes li"); shot("verlauf"); close()
         g.locator("input[type=search]").first.fill("holz"); g.wait_for_selector(".pb-results a"); shot("suche"); g.locator("input[type=search]").first.fill("")
         g.keyboard.press("Escape"); g.locator(".pb-surface").click(position={"x": 900, "y": 560})
@@ -261,6 +265,12 @@ def main():
         c.route("**/api/v1/connection_list", names)
         if cloud: pages["verbindungen"] = ("verbindungen", ".pb-row")
         api(c, "token_create", name="Laptop"); api(c, "token_create", name="Abendroutine", account="KI")
+        # Ein Gerät für Passkeys, das es nur im Browser gibt.
+        cdp = c.new_cdp_session(g); cdp.send("WebAuthn.enable")
+        cdp.send("WebAuthn.addVirtualAuthenticator", {"options": {"protocol": "ctap2", "transport": "internal", "hasResidentKey": True, "hasUserVerification": True, "isUserVerified": True, "automaticPresenceSimulation": True}})
+        at("/einstellungen/zugaenge", ".admin-card"); g.get_by_role("button", name="Passkey anlegen").click(); g.fill("#name", "MacBook"); g.fill("#password", PW); g.get_by_role("button", name="Weiter").click(); g.wait_for_selector("text=MacBook"); g.wait_for_timeout(4000)
+        door = b.new_context(**size).new_page(); watch(door)
+        at("/anmelden", "#passkey:visible", door); shot("anmelden", door); door.close()
         for path, (name, wait) in pages.items():
             at(f"/einstellungen/{path}", wait); shot(name)
         api(c, "backup_now"); until(lambda: not api(c, "backup_list")["running"])

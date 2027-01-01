@@ -1,5 +1,5 @@
 // The board: surface with columns and loose notes, dragging, menus.
-import { h, icon, noteIcon, api, toast, menu, closeMenu, dialog, confirmDialog, ask, face, dateText, today, timeText, roleSelect, ROLES, CHANNELS, COLORS } from './ui.js';
+import { h, icon, noteIcon, api, toast, menu, closeMenu, dialog, confirmDialog, ask, face, dateText, today, timeText, roleSelect, ROLES, CHANNELS, COLORS, guest } from './ui.js';
 import { app, crumbs, go, home, loadBoards } from './app.js';
 import { openNote } from './note.js';
 import { facePicker } from './face.js';
@@ -9,6 +9,7 @@ import { quickNote, keys } from './quick.js';
 import { canDictate } from './speech.js';
 import { useBoard, passes, filterButton, filterChip, picked, isPicked, keepPicked, pick, pickBar, lasso, placesAround, tagChips, ruleText, newBoardDialog, copyBoard, archiveDialog } from './many.js';
 import { useDrawing, drawLines, isDrawing, stopDrawing, startArrow, finish, port, zoneEl, isPulling, around } from './draw.js';
+import { readLinks } from './share.js';
 import { follow, unfollow, others, isHere, writers, drawMice } from './live.js';
 import { zoom, boardPoint, placeInView, viewTools, openView, closeView, isPanning } from './view.js';
 
@@ -27,7 +28,7 @@ export async function boardPage(id, note) {
   useBoard(board.id);
   tab = null;
   render();
-  follow(board.id, { change: changed, people: showPeople, again: () => refreshBoard().catch(() => {}) });
+  if (!guest) follow(board.id, { change: changed, people: showPeople, again: () => refreshBoard().catch(() => {}) });
   if (note) openNote(note, { reload });
 }
 export function leaveBoard() { stopDrawing(); board = null; drag = null; unfollow(); closeView(); }
@@ -133,12 +134,12 @@ function render() {
       board.template ? h('span', {}, 'Vorlage') : null, filterChip(board, render),
       board.archived ? h('button', { type: 'button', class: 'btn btn-sm', onclick: archive }, icon('archive'), `${board.archived} im Archiv`) : null),
     h('div', { class: 'pb-head-actions' },
-      narrow.matches && !others().length ? null : facesEl(),
+      guest || (narrow.matches && !others().length) ? null : facesEl(),
       board.notes.length ? filterButton(board, render) : null,
       board.template ? h('button', { type: 'button', class: 'btn btn-sm', onclick: copy }, icon('layout-template'), 'Board daraus anlegen') : null,
-      h('button', { type: 'button', class: 'btn btn-sm', onclick: share }, icon('users'), 'Teilen'),
+      guest ? null : h('button', { type: 'button', class: 'btn btn-sm', onclick: share }, icon('users'), 'Teilen'),
       edit && !narrow.matches ? h('button', { type: 'button', class: 'btn btn-primary btn-sm', onclick: () => addNote() }, icon('plus'), 'Zettel anlegen') : null,
-      h('button', { type: 'button', class: 'btn btn-square btn-sm', 'aria-label': 'Board-Optionen', 'aria-haspopup': 'menu', onclick: (e) => options(e.currentTarget) }, icon('ellipsis'))));
+      guest ? null : h('button', { type: 'button', class: 'btn btn-square btn-sm', 'aria-label': 'Board-Optionen', 'aria-haspopup': 'menu', onclick: (e) => options(e.currentTarget) }, icon('ellipsis'))));
   const page = h('div', { class: `pb-page${edit ? ' can-edit' : ''}${narrow.matches ? ' is-narrow' : ''}` }, head);
   if (narrow.matches) list(page, canvas);
   else if (board.arrangement === 'columns') row(canvas);
@@ -234,13 +235,13 @@ function excerpt(body) {
 function noteEl(n) {
   const edit = canEdit(), child = n.child?.accessible ? n.child : null;
   const el = h('article', { class: `pb-note${n.done ? ' is-done' : ''}${n.child ? ' is-board' : ''}${isPicked(n.id) ? ' is-picked' : ''}`, 'data-id': n.id, 'data-color': n.color, tabindex: 0, 'aria-label': `Zettel ${n.title}${n.done ? ', erledigt' : ''}${isPicked(n.id) ? ', ausgewählt' : ''}` },
-    n.cover ? h('img', { class: 'pb-cover', src: `/bilder/${n.cover}`, alt: '', draggable: 'false' }) : null,
+    n.cover ? h('img', { class: 'pb-cover', src: `${guest}/bilder/${n.cover}`, alt: '', draggable: 'false' }) : null,
     h('div', { class: 'pb-note-top' }, n.icon ? h('span', { class: 'pb-icon' }, noteIcon(n.icon, 'size-5')) : null, h('h3', {}, n.title), edit ? h('button', { type: 'button', class: 'pb-more', 'aria-label': `Aktionen für „${n.title}“`, 'aria-haspopup': 'menu', onclick: (e) => noteMenu(e.currentTarget, n) }, icon('ellipsis')) : null),
     excerpt(n.body) ? h('p', { class: 'pb-text' }, excerpt(n.body)) : null, tagChips(n),
     child ? [h('div', { class: 'pb-mini', 'aria-hidden': 'true' }, child.columns.map((k) => h('span', {}, Array.from({ length: Math.min(k, 3) }, () => h('i'))))),
       h('div', { class: 'pb-bar', 'aria-hidden': 'true' }, h('i', { at: { width: `${child.total ? 100 * child.done / child.total : 0}%` } })),
       h('div', { class: 'pb-foot' }, h('span', { class: 'pb-progress' }, `${child.done} von ${child.total} erledigt`), h('a', { class: 'pb-open', href: `/board/${child.id}` }, 'Öffnen', icon('arrow-up-right', 'size-3.5')))] : null,
-    n.child && !child ? h('p', { class: 'pb-text' }, 'Zeigt auf ein Board, auf das du keinen Zugriff hast.') : null,
+    n.child && !child ? h('p', { class: 'pb-text' }, guest ? 'Dahinter liegt ein eigenes Board.' : 'Zeigt auf ein Board, auf das du keinen Zugriff hast.') : null,
     h('div', { class: 'pb-foot' }, h('div', { class: 'pb-meta' },
       n.due ? h('span', { class: !n.done && n.due < today() ? 'is-late' : '' }, icon('calendar', 'size-3.5'), !n.done && n.due < today() ? `überfällig, ${dateText(n.due)}` : dateText(n.due)) : null,
       n.repeat ? h('span', { title: ruleText(n.repeat) }, icon('repeat', 'size-3.5'), h('span', { class: 'sr-only' }, ruleText(n.repeat))) : null,
@@ -457,9 +458,9 @@ async function showHistory() {
 }
 
 async function share() {
-  const manage = board.role === 'manage', body = h('div', {}), id = board.id;
+  const manage = board.role === 'manage', body = h('div', {}), id = board.id, open = manage ? readLinks(id) : null;
   const [accounts, groups] = manage ? await Promise.all([api('account_list').then((r) => r.accounts.filter((a) => !a.disabled)), api('group_list').then((r) => r.groups)]) : [[], []];
-  dialog(`„${board.title}“ teilen`, body, h('p', { class: 'pb-hint mt-4' }, 'Rechte gelten für das ganze Board, bei Person und Gruppe zählt das höhere. Neue Unterboards übernehmen sie, danach haben sie eigene.'));
+  dialog(`„${board.title}“ teilen`, body, h('p', { class: 'pb-hint mt-4' }, 'Rechte gelten für das ganze Board, bei Person und Gruppe zählt das höhere. Neue Unterboards übernehmen sie, danach haben sie eigene.'), open?.el ?? '');
   const fill = async () => {
     const shared = await api('member_list', { board: id });
     const after = () => { fill(); reload(); };
@@ -476,5 +477,5 @@ async function share() {
         h('option', { value: '' }, 'Person oder Gruppe hinzufügen'), add('Gruppen', 'group', (g) => g.name), add('Personen und Dienste', 'account', (a) => (a.kind === 'service' ? `${a.name} (Dienst)` : a.name))))) : '');
     if (manage && accounts.length < 2 && !groups.length) body.append(h('p', { class: 'pb-hint' }, 'Personen und Gruppen legt die Verwaltung unter Einstellungen an.'));
   };
-  await fill();
+  await Promise.all([fill(), open?.fill()]);
 }

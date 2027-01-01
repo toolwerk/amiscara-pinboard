@@ -1,5 +1,6 @@
 // Set-up and sign-in: one form each, sent as JSON.
-'use strict';
+import { knowsPasskeys, signIn } from './passkey.js';
+
 const form = document.getElementById('access');
 const error = document.getElementById('error');
 // Why the outside sign-in service did not work out.
@@ -12,6 +13,18 @@ const reasons = {
 };
 const reason = reasons[new URLSearchParams(location.search).get('fehler')];
 if (reason) { error.textContent = reason; error.hidden = false; }
+
+const show = (text) => { error.textContent = text; error.hidden = false; };
+const passkey = document.getElementById('passkey');
+if (passkey && knowsPasskeys()) {
+  passkey.hidden = false;
+  passkey.addEventListener('click', async () => {
+    error.hidden = true;
+    passkey.disabled = true;
+    try { if (await signIn()) { location.href = '/'; return; } } catch (e) { show(e.message); }
+    passkey.disabled = false;
+  });
+}
 
 form.addEventListener('submit', async (e) => {
   e.preventDefault();

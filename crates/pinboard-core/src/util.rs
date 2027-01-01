@@ -20,7 +20,12 @@ pub fn now() -> String {
 
 /// The time so many seconds ago, in the form of [`now`].
 pub fn ago(seconds: i64) -> String {
-    OffsetDateTime::from_unix_timestamp(unix_now() - seconds).ok().and_then(|t| t.format(&Rfc3339).ok()).unwrap_or_default()
+    iso(unix_now() - seconds)
+}
+
+/// A moment in the form of [`now`].
+pub fn iso(seconds: i64) -> String {
+    OffsetDateTime::from_unix_timestamp(seconds).ok().and_then(|t| t.format(&Rfc3339).ok()).unwrap_or_default()
 }
 
 pub fn unix_now() -> i64 {

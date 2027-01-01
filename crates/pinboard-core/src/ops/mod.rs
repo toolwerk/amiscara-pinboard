@@ -9,6 +9,7 @@ pub mod house;
 pub mod links;
 pub mod many;
 pub mod notes;
+pub mod open;
 pub mod talk;
 
 use serde::Deserialize;
@@ -17,6 +18,7 @@ use serde_json::Value;
 
 use crate::ctx::Ctx;
 use crate::error::{CoreError, Result};
+use crate::passkey;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -118,6 +120,9 @@ pub static OPS: &[OpSpec] = &[
     op!("member_list", Read, boards::BoardArgs, boards::members, "Zeigt, mit welchen Konten und Gruppen ein Board geteilt ist."),
     op!("member_set", Write, boards::MemberArgs, boards::member_set, "Gibt einem Konto (account) oder einer Gruppe (group) ein Recht auf ein Board: read, edit oder manage. Es gilt immer das höchste Recht. Braucht manage."),
     op!("member_remove", Destructive, boards::MemberRemoveArgs, boards::member_remove, "Nimmt einem Konto (account) oder einer Gruppe (group) das Recht auf ein Board. Braucht manage."),
+    op!("read_link_list", Read, boards::BoardArgs, open::list, "Listet die Lese-Links eines Boards: für wen, was sie zeigen, bis wann und ob sie noch gelten. Braucht manage."),
+    op!("read_link_create", Write, open::CreateArgs, open::create, "Legt einen Lese-Link an: Wer die Adresse (path) kennt, sieht das Board ohne Konto, aber kann nichts ändern. Braucht manage.", true),
+    op!("read_link_delete", Destructive, open::LinkArgs, open::delete, "Löscht einen Lese-Link. Die Adresse gilt sofort nicht mehr. Braucht manage."),
     op!("connection_list", Read, Nothing, links::connection_list, "Listet die eigenen Verbindungen zu Nextcloud und GitHub. targets: Kalender (tasks, events) oder Repos. state: new wird gerade geprüft."),
     op!("connection_create", Write, links::ConnectionArgs, links::connection_create, "Verbindet das eigene Konto mit Nextcloud (url, username, App-Passwort) oder GitHub (Token). Geprüft wird im Hintergrund, das Ergebnis zeigt connection_list.", true),
     op!("connection_check", Write, links::ConnectionId, links::connection_check, "Prüft eine Verbindung neu und liest Kalender oder Repos neu ein."),
@@ -146,6 +151,8 @@ pub static OPS: &[OpSpec] = &[
     op!("token_create", Write, accounts::TokenArgs, accounts::token_create, "Erzeugt ein Token für das eigene Konto oder, als Verwaltung, für einen Dienst. Das Token erscheint nur einmal.", true),
     op!("token_list", Read, Nothing, accounts::token_list, "Listet Token mit Name, Anfang und letzter Nutzung. Die Verwaltung sieht auch die Token der Dienste."),
     op!("token_revoke", Destructive, accounts::TokenRevokeArgs, accounts::token_revoke, "Widerruft ein Token sofort."),
+    op!("passkey_list", Read, Nothing, passkey::list, "Listet die eigenen Passkeys. Angelegt werden sie nur im Browser."),
+    op!("passkey_delete", Destructive, passkey::PasskeyArgs, passkey::delete, "Löscht einen eigenen Passkey. Mit ihm geht danach keine Anmeldung mehr."),
 ];
 
 pub fn find(name: &str) -> Option<&'static OpSpec> {

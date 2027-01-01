@@ -192,7 +192,7 @@ fn serve(listen: &str, data: &std::path::Path, public_url: &str, oidc: OidcArgs,
             tracing::info!("not set up yet: open the address in the browser and create the first account");
         }
         let hub = pinboard_web::live::Hub::default();
-        let app = pinboard_app::router(core.clone(), public_url.starts_with("https://"), oidc, hub.clone());
+        let app = pinboard_app::router(core.clone(), public_url, oidc, hub.clone());
         let sync = pinboard_sync::start(core.clone()).map_err(|e| e.to_string())?;
         let house = pinboard_house::start(core, house)?;
         let end = axum::serve(listener, app)

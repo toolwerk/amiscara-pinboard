@@ -746,3 +746,102 @@ fn files_hang_on_a_note_and_come_along_with_a_copy() {
     let anna = w.person("Anna");
     assert!(w.core.file(&anna, f.as_str().unwrap()).is_err());
 }
+
+/// Everything a guest gets, as one text, to look for what must not be there.
+fn guest_sees(core: &Core, token: &str, notes: &[i64]) -> String {
+    let mut all = core.guest_board(token, None).unwrap().to_string();
+    for n in notes {
+        all += &core.guest_note(token, *n).unwrap().to_string();
+    }
+    all
+}
+
+#[test]
+fn a_read_link_shows_one_board_and_nothing_else() {
+    let core = Core::in_memory().unwrap();
+    let alex = core.setup("Alex Beispiel", "alex@example.org", "ein-langes-passwort").unwrap();
+    let run = |op: &str, args: Value| core.execute(&alex, op, args).unwrap();
+    run("account_create", json!({"kind": "person", "name": "Berta Geheim", "email": "berta@example.org", "password": "ein-langes-passwort"}));
+    for title in ["Offen für alle", "Intern"] {
+        run("board_create", json!({"title": title}));
+    }
+    run("member_set", json!({"board": "Offen für alle", "account": "Berta Geheim", "role": "manage"}));
+    let note = |board: &str, title: &str, body: &str| run("note_create", json!({"board": board, "title": title, "body": body}))["id"].as_i64().unwrap();
+    let (fest, intern) = (note("Offen für alle", "Fest", "Am **Samstag**"), note("Intern", "Streng vertraulich", ""));
+    let png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+    let picture = run("image_add", json!({"note": fest, "name": "a", "content_base64": png}))["id"].as_str().unwrap().to_owned();
+    let foreign = run("image_add", json!({"note": intern, "name": "b", "content_base64": png}))["id"].as_str().unwrap().to_owned();
+    let file = run("file_add", json!({"note": fest, "name": "Vertrag.txt", "content_base64": "aGFsbG8="}))["id"].as_str().unwrap().to_owned();
+    let hidden = run("file_add", json!({"note": intern, "name": "Gehalt.txt", "content_base64": "aGFsbG8="}))["id"].as_str().unwrap().to_owned();
+    run("note_update", json!({"note": fest, "assignee": "Berta Geheim"}));
+    run("comment_add", json!({"note": fest, "body": "Nur unter uns"}));
+    let below = note("Offen für alle", "Kasse", "");
+    run("note_to_board", json!({"note": below}));
+    let child = run("note_get", json!({"note": below}))["child"]["id"].as_str().unwrap().to_owned();
+
+    let token = |args: Value| run("read_link_create", args)["path"].as_str().unwrap().strip_prefix("/lesen/").unwrap().to_owned();
+    let bare = token(json!({"board": "Offen für alle", "name": "Nachbarn"}));
+    let all = guest_sees(&core, &bare, &[fest, below]);
+    assert!(all.contains("<strong>Samstag</strong>") && all.contains(&format!("/lesen/{bare}/bilder/{picture}")));
+    for secret in ["Berta", "Alex", "example.org", "Nur unter uns", "Vertrag", "vertraulich", "Intern", alex.id.as_str(), child.as_str(), "angelegt"] {
+        assert!(!all.contains(secret), "{secret} in {all}");
+    }
+    assert!(core.guest_image(&bare, &picture).is_ok());
+    assert!(core.guest_image(&bare, &foreign).is_err() && core.guest_note(&bare, intern).is_err());
+    assert!(core.guest_file(&bare, &file).is_err(), "files only if the link says so");
+
+    let wide = token(json!({"board": "Offen für alle", "name": "Team", "days": 0, "files": true, "people": true}));
+    let all = guest_sees(&core, &wide, &[fest]);
+    assert!(all.contains("Berta Geheim") && all.contains("Nur unter uns") && all.contains("Vertrag.txt") && !all.contains("example.org"));
+    assert_eq!(core.guest_file(&wide, &file).unwrap(), ("Vertrag.txt".into(), b"hallo".to_vec()));
+    assert!(core.guest_file(&wide, &hidden).is_err());
+
+    let version = core.guest_board(&bare, None).unwrap()["version"].as_i64();
+    assert_eq!(core.guest_board(&bare, version).unwrap()["unchanged"], true);
+    run("note_done", json!({"note": fest}));
+    run("board_archive", json!({"board": "Offen für alle"}));
+    assert!(core.guest_note(&bare, fest).is_err() && core.guest_image(&bare, &picture).is_err() && core.guest_file(&wide, &file).is_err(), "what is in the archive is out of sight");
+}
+
+#[test]
+fn a_read_link_ends() {
+    let core = Core::in_memory().unwrap();
+    let alex = core.setup("Alex Beispiel", "alex@example.org", "ein-langes-passwort").unwrap();
+    let run = |op: &str, args: Value| core.execute(&alex, op, args).unwrap();
+    let berta = run("account_create", json!({"kind": "person", "name": "Berta", "email": "berta@example.org", "password": "ein-langes-passwort"}))["id"].as_str().unwrap().to_owned();
+    let berta = pinboard_core::Principal { id: berta, name: "Berta".into(), kind: "person".into(), is_admin: false, channel: Channel::Web };
+    run("board_create", json!({"title": "P"}));
+    let share = |role: &str| run("member_set", json!({"board": "P", "account": "Berta", "role": role}));
+    let create = |who: &pinboard_core::Principal| core.execute(who, "read_link_create", json!({"board": "P", "name": "N"})).map(|v| v["path"].as_str().unwrap()[7..].to_owned());
+    let open = |token: &str| core.guest_enter(token).is_ok();
+
+    share("edit");
+    assert!(create(&berta).is_err(), "only who manages");
+    assert!(core.execute(&berta, "read_link_list", json!({"board": "P"})).is_err());
+    share("manage");
+    let hers = create(&berta).unwrap();
+    assert!(open(&hers) && !open("") && !open("abc") && !open(&hers[1..]));
+    let state = || run("read_link_list", json!({"board": "P"}))["read_links"][0]["state"].as_str().unwrap().to_owned();
+    share("edit");
+    assert!(!open(&hers), "it lives from the right of its maker");
+    assert_eq!(state(), "no_right");
+    share("manage");
+    assert!(open(&hers));
+    run("account_disable", json!({"account": "Berta"}));
+    assert!(!open(&hers));
+
+    let own = create(&alex).unwrap();
+    run("board_delete", json!({"board": "P"}));
+    assert!(!open(&own));
+    let id = run("board_trash", json!({}))["boards"][0]["id"].clone();
+    run("board_restore", json!({"id": id}));
+    assert!(open(&own));
+    let links = run("read_link_list", json!({"board": "P"}));
+    assert_eq!(links["read_links"][0]["path"], format!("/lesen/{own}"));
+    let ai = pinboard_core::Principal { channel: Channel::Mcp, ..alex.clone() };
+    assert!(core.execute(&ai, "read_link_list", json!({"board": "P"})).unwrap()["read_links"][0]["path"].is_null(), "no address for a language model");
+    assert!(core.execute(&ai, "read_link_create", json!({"board": "P", "name": "N"})).is_err());
+    run("read_link_delete", json!({"read_link": links["read_links"][0]["id"]}));
+    assert!(!open(&own));
+    assert!(core.execute(&alex, "read_link_create", json!({"board": "P", "name": "N", "days": -1})).is_err());
+}

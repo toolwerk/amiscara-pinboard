@@ -166,6 +166,37 @@ pub enum File {
 }
 
 #[derive(Subcommand)]
+pub enum ReadLink {
+    /// Listet die Lese-Links eines Boards mit ihren Adressen
+    List { board: String },
+    /// Legt einen an und zeigt die Adresse: Wer sie kennt, sieht das Board ohne Konto
+    Add {
+        board: String,
+        /// Für wen oder wofür
+        name: String,
+        /// Gilt so viele Tage, 0: ohne Ende
+        #[arg(long, default_value_t = 30)]
+        days: i64,
+        /// Auch angehängte Dateien
+        #[arg(long)]
+        files: bool,
+        /// Auch Zuständige und Kommentare, mit Namen
+        #[arg(long)]
+        people: bool,
+    },
+    /// Löscht einen Lese-Link, id aus `read-link list`
+    Delete { id: String },
+}
+
+#[derive(Subcommand)]
+pub enum Passkey {
+    /// Listet die eigenen Passkeys. Anlegen geht nur im Browser
+    List,
+    /// Löscht einen Passkey, id aus `passkey list`
+    Delete { id: String },
+}
+
+#[derive(Subcommand)]
 pub enum Archive {
     /// Listet, was im Archiv liegt
     List {
@@ -571,6 +602,12 @@ pub enum Command {
     /// Wohin eigene Benachrichtigungen außerhalb des Browsers gehen
     #[command(subcommand)]
     Notify(Notify),
+    /// Lese-Links: ein Board für Leute ohne Konto
+    #[command(subcommand)]
+    ReadLink(ReadLink),
+    /// Passkeys des eigenen Kontos
+    #[command(subcommand)]
+    Passkey(Passkey),
     /// Gibt ein Board als Text aus, zum Lesen oder mit allen Angaben
     Export {
         board: String,
@@ -966,6 +1003,29 @@ pub fn run(client: &Client, command: Command) -> Result<String, String> {
             let token = if ntfy_token { Some(read_line()?) } else { None };
             call("notify_set", json!({"mail": mail, "ntfy_url": ntfy, "ntfy_token": token, "kinds": kinds, "test": test}))?;
             if test { "Gespeichert. Ob die Probe ankam, zeigt gleich: pinboard notify show".into() } else { "Gespeichert".into() }
+        }
+        Command::ReadLink(ReadLink::List { board }) => {
+            let all = call("read_link_list", json!({"board": board}))?;
+            list(&all["read_links"], |l| {
+                let state = match s(&l["state"]) {
+                    "expired" => "abgelaufen".into(),
+                    "no_right" => format!("gilt nicht, {} verwaltet das Board nicht mehr", s(&l["account"])),
+                    _ => l["expires_at"].as_str().map_or("ohne Ende".into(), |e| format!("bis {}", e.get(..10).unwrap_or(e))),
+                };
+                format!("{}  {}  {state}  {}{}", s(&l["id"]), s(&l["name"]), client.url, s(&l["path"]))
+            }, "Keine Lese-Links")
+        }
+        Command::ReadLink(ReadLink::Add { board, name, days, files, people }) => {
+            format!("{}{}", client.url, s(&call("read_link_create", json!({"board": board, "name": name, "days": days, "files": files, "people": people}))?["path"]))
+        }
+        Command::ReadLink(ReadLink::Delete { id }) => {
+            call("read_link_delete", json!({"read_link": id}))?;
+            "Lese-Link gelöscht. Die Adresse gilt nicht mehr.".into()
+        }
+        Command::Passkey(Passkey::List) => list(&call("passkey_list", json!({}))?["passkeys"], |p| format!("{}  {}", s(&p["id"]), s(&p["name"])), "Keine Passkeys"),
+        Command::Passkey(Passkey::Delete { id }) => {
+            call("passkey_delete", json!({"passkey": id}))?;
+            "Passkey gelöscht".into()
         }
         Command::Export { board, format, out } => {
             let format = match format { Format::Markdown => "markdown", Format::Json => "json" };

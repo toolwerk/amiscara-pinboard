@@ -15,7 +15,7 @@ Ein Rust-Programm, eine SQLite-Datei. Kein weiterer Dienst.
 
 Jeder Vorgang steht einmal in `ops::OPS`: Name, Beschreibung, Schema der Angaben, Funktion. Daraus entstehen die REST-API (`POST /api/v1/<vorgang>`), die MCP-Werkzeuge und `pinboard call`. Die Web-Oberfläche nutzt dieselbe API. So kann keine Bedienung mehr oder weniger als die andere, und Rechte werden an genau einer Stelle geprüft.
 
-Ausnahme: Konten, Token und Verbindungen anlegen, Passwörter ändern und die Ziele von Benachrichtigungen setzen sind als `secret` markiert und erscheinen nicht in MCP. Eine KI soll sich keine weiteren Zugänge verschaffen können. Die Beschreibung der API liegt unter `/api/openapi.json`.
+Ausnahme: Konten, Token, Lese-Links und Verbindungen anlegen, Passwörter ändern und die Ziele von Benachrichtigungen setzen sind als `secret` markiert und erscheinen nicht in MCP. Eine KI soll sich keine weiteren Zugänge verschaffen können. Die Beschreibung der API liegt unter `/api/openapi.json`.
 
 ## Verlauf und gleichzeitige Änderungen
 
@@ -28,6 +28,8 @@ Der Server ist maßgeblich. Jede Änderung läuft in einer Transaktion und legt 
 ## Rechte
 
 Ein Board ist mit Konten (`members`) und Gruppen (`board_groups`) geteilt. Die Sicht `access` liefert je Konto das höchste Recht, alle Abfragen benutzen nur sie. Gruppen aus Keycloak werden bei jeder Anmeldung neu gesetzt. Mindestens eine Person verwaltet jedes Board selbst, nicht nur über eine Gruppe.
+
+**Lese-Links** sind kein Konto und kein Recht in `access`. Sie haben eigene Adressen unter `/lesen/`, die nur lesen können und kein Cookie beachten. Der Kern prüft bei jeder Anfrage, ob der Link noch gilt und ob sein Urheber das Board noch verwaltet. Die Antwort wird Feld für Feld zusammengestellt (`ops/open.rs`). Kommt an einem Zettel etwas Neues hinzu, bleibt es für Gäste unsichtbar, bis es dort jemand einträgt.
 
 ## Erledigt, Archiv und Wiederholung
 
@@ -64,6 +66,8 @@ Die Kopie entsteht mit `VACUUM INTO` über eine eigene Verbindung, der Server ar
 ## Sicherheit
 
 - Passwörter mit Argon2id, Token und Sitzungen nur als Prüfsumme gespeichert
+- Passkeys nach WebAuthn: Gespeichert ist nur der öffentliche Schlüssel. Geprüft werden Adresse, Herkunft, Unterschrift, Zähler und ob das Gerät die Person geprüft hat. Jede Aufgabe gilt fünf Minuten und einmal. Die Bauart des Geräts wird nicht abgefragt
+- Lese-Links mit 256 Bit Zufall, gespeichert als Prüfsumme und verschlüsselt zum Wiederanzeigen. Ihre Seiten geben die Adresse nicht an andere Seiten weiter
 - Keycloak über OpenID Connect mit Code, PKCE, `state` und `nonce`. Das ID-Token kommt direkt vom Dienst über HTTPS, unverschlüsselte Adressen werden abgelehnt
 - Passwörter und Token für Nextcloud, GitHub und ntfy mit XChaCha20-Poly1305 verschlüsselt. Der Schlüssel liegt in `pinboard.key` neben der Datenbank, nicht in ihr. Sie werden nur über HTTPS gesendet, Umleitungen werden nicht verfolgt
 - Cookie `HttpOnly` und `SameSite`, bei HTTPS `Secure`. Schreibende Anfragen aus dem Browser prüfen die Herkunft

@@ -157,6 +157,12 @@ impl Core {
 
     /// Checks e-mail and password and opens a session. Returns its secret.
     pub fn login(&self, email: &str, password: &str) -> Result<String> {
+        self.open_session(&self.check_password(email, password, "E-Mail-Adresse oder Passwort stimmt nicht.")?)
+    }
+
+    /// The account of an address with its password, with a pause after many
+    /// wrong ones.
+    pub(crate) fn check_password(&self, email: &str, password: &str, wrong: &str) -> Result<String> {
         let key = email.trim().to_lowercase();
         let now = util::unix_now();
         {
@@ -187,11 +193,10 @@ impl Core {
             map.retain(|_, (_, at)| now - *at < LOCK_SECONDS);
             let entry = map.entry(key).or_insert((0, now));
             *entry = (entry.0 + 1, now);
-            return Err(CoreError::Invalid("E-Mail-Adresse oder Passwort stimmt nicht.".into()));
+            return Err(CoreError::Invalid(wrong.into()));
         };
         map.remove(&key);
-        drop(map);
-        self.open_session(&id)
+        Ok(id)
     }
 
     /// Signs in a person from an outside service and returns the secret of
@@ -306,7 +311,10 @@ impl Core {
         if n == 0 {
             return Err(CoreError::NotFound("Zu dieser E-Mail-Adresse gibt es kein Konto.".into()));
         }
-        conn.execute("DELETE FROM sessions WHERE account_id = (SELECT id FROM accounts WHERE email = ?1)", [check_email(email)?])?;
+        // A fresh start: whoever was in must prove themselves anew.
+        for table in ["sessions", "passkeys"] {
+            conn.execute(&format!("DELETE FROM {table} WHERE account_id = (SELECT id FROM accounts WHERE email = ?1)"), [check_email(email)?])?;
+        }
         Ok(())
     }
 }

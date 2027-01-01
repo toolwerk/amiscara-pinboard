@@ -4,7 +4,7 @@ Kanban-Board und Notizzettel auf einer großen Tafel. Zettel hängen frei oder s
 
 ![Board mit drei Spalten, freien Zetteln und einem Unterboard](docs/bilder/board-hell.png)
 
-**Stand:** Version 0.7.0. Alles im Einzelnen erklärt das [Handbuch](docs/README.md), was noch kommt, steht im [Umsetzungsplan](docs/umsetzungsplan.md).
+**Stand:** Version 0.8.0. Alles im Einzelnen erklärt das [Handbuch](docs/README.md), was noch kommt, steht im [Umsetzungsplan](docs/umsetzungsplan.md).
 
 ## Was es kann
 
@@ -24,6 +24,7 @@ Kanban-Board und Notizzettel auf einer großen Tafel. Zettel hängen frei oder s
 
 - [Mehrere Personen gleichzeitig](docs/zusammenarbeit.md) auf einer Tafel, mit Mauszeigern und Schutz vor gegenseitigem Überschreiben
 - Boards mit Personen und Gruppen teilen: Lesen, Bearbeiten, Verwalten
+- [Lese-Link](docs/lese-link.md): ein Board Leuten ohne Konto zeigen
 - [Zuständige Person, „Meine Zettel“ und Kommentare](docs/zustaendige-und-kommentare.md) mit `@Name`
 - [Benachrichtigungen](docs/benachrichtigungen.md) mit Glocke, im Browser, per Mail oder mit ntfy aufs Handy
 
@@ -35,7 +36,7 @@ Kanban-Board und Notizzettel auf einer großen Tafel. Zettel hängen frei oder s
 
 **Betrieb**
 
-- [Personen, Gruppen und Dienste](docs/verwaltung.md) im Browser verwalten, Anmeldung mit Passwort oder über [Keycloak](docs/keycloak.md)
+- [Personen, Gruppen und Dienste](docs/verwaltung.md) im Browser verwalten, Anmeldung mit Passwort, [Passkey](docs/passkey.md) oder über [Keycloak](docs/keycloak.md)
 - [Sicherung jede Nacht](docs/sicherung-und-export.md), Export pro Board als Markdown und JSON
 - [Hell und dunkel](docs/darstellung.md), Akzentfarbe, Untergrund und Muster wählbar, [als App installierbar](docs/als-app.md)
 
@@ -48,6 +49,8 @@ Kanban-Board und Notizzettel auf einer großen Tafel. Zettel hängen frei oder s
 | ![Drei ausgewählte Zettel mit der Leiste für gemeinsame Änderungen](docs/bilder/auswahl.png) | ![Board, gefiltert nach einem Schlagwort](docs/bilder/filter.png) |
 | **Pfeile und Bereiche** | **Dateien am Zettel** |
 | ![Tafel mit zwei benannten Bereichen und Zetteln, die Pfeile verbinden](docs/bilder/pfeile.png) | ![Geöffneter Zettel mit zwei angehängten Dateien](docs/bilder/anhaenge.png) |
+| **Lese-Link für Gäste** | **Anmelden mit Passkey** |
+| ![Das Board, wie ein Gast es sieht](docs/bilder/gast.png) | ![Anmeldeseite mit dem Knopf für Passkeys](docs/bilder/anmelden.png) |
 | **Dunkel** | **Nur frei** |
 | ![Das Board im Dunkelmodus](docs/bilder/board-dunkel.png) | ![Tafel ohne Spalten](docs/bilder/anordnung-frei.png) |
 

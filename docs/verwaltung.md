@@ -10,7 +10,7 @@ Diese Seiten sieht nur, wer zur Verwaltung gehört. Das erste Konto gehört imme
 - **Passwort neu setzen**, Name und Adresse ändern, zur Verwaltung machen: im Menü der Person.
 - **Sperren** wirkt sofort, auch für Token. Boards und Zettel bleiben, und die Sperre lässt sich aufheben. Gelöscht werden Konten nicht, damit der Verlauf stimmt.
 
-Statt mit Passwort können sich Personen auch [über Keycloak](keycloak.md) anmelden.
+Statt mit Passwort können sich Personen auch [mit einem Passkey](passkey.md) oder [über Keycloak](keycloak.md) anmelden. Ein neu gesetztes Passwort löscht die Passkeys der Person.
 
 ## Gruppen
 
@@ -28,7 +28,7 @@ Eine KI oder ein Skript bekommt ein eigenes Konto. So steht im Verlauf, wer es w
 
 ![Eigenes Konto und eigene Token](bilder/zugang.png)
 
-Diese Seite hat jede Person. Hier steht, mit welchem Konto du angemeldet bist und in welchen Gruppen du bist. Hier änderst du dein Passwort und legst Token an. Ein Token arbeitet mit deinem Konto und deinen Rechten. Es erscheint nur einmal und lässt sich jederzeit widerrufen.
+Diese Seite hat jede Person. Hier steht, mit welchem Konto du angemeldet bist und in welchen Gruppen du bist. Hier änderst du dein Passwort und legst [Passkeys](passkey.md) und Token an. Ein Token arbeitet mit deinem Konto und deinen Rechten. Es erscheint nur einmal und lässt sich jederzeit widerrufen.
 
 ## Command Line
 

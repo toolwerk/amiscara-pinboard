@@ -34,7 +34,22 @@ export function noteIcon(name, size) {
   return svg;
 }
 
+/** With a read link: its address, and everything comes from below it. */
+export const guest = document.body.dataset.guest ? location.pathname.split('/').slice(0, 3).join('/') : '';
+/** What a guest may ask; the rest stays silent, there is nothing to do. */
+async function guestApi(op, args) {
+  const path = op === 'board_get' ? `board${args.known_version === undefined ? '' : `?known=${args.known_version}`}` : op === 'note_get' ? `zettel/${args.note}` : null;
+  if (!path) return {};
+  const r = await fetch(`${guest}/${path}`).catch(() => { throw new Error('Der Server antwortet nicht. Bitte versuch es noch einmal.'); });
+  // The link has ended: the page says so.
+  if (r.status === 404 && op === 'board_get') location.reload();
+  const body = await r.json();
+  if (!r.ok) throw Object.assign(new Error(body.error.message), { code: body.error.code });
+  return body;
+}
+
 export async function api(op, args = {}) {
+  if (guest) return guestApi(op, args);
   let r, body;
   try {
     r = await fetch(`/api/v1/${op}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(args) });

@@ -15,6 +15,7 @@ base64.workspace = true
 chacha20poly1305.workspace = true
 getrandom.workspace = true
 pulldown-cmark.workspace = true
+ring.workspace = true
 rusqlite.workspace = true
 schemars.workspace = true
 serde.workspace = true

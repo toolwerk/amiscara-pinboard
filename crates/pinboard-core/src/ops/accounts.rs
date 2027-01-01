@@ -116,7 +116,8 @@ pub struct ResetArgs {
     pub password: String,
 }
 
-/// A new password for somebody who has lost theirs. Ends all sessions.
+/// A new password for somebody who has lost theirs. Ends all sessions and takes
+/// the passkeys away.
 pub fn password_reset(ctx: &Ctx, a: ResetArgs) -> Result<Value> {
     admin(ctx)?;
     let id = find(ctx, &a.account)?;
@@ -126,6 +127,7 @@ pub fn password_reset(ctx: &Ctx, a: ResetArgs) -> Result<Value> {
     }
     ctx.tx.execute("UPDATE accounts SET password_hash = ?2 WHERE id = ?1", params![id, auth::hash_password(&a.password)?])?;
     ctx.tx.execute("DELETE FROM sessions WHERE account_id = ?1", [&id])?;
+    ctx.tx.execute("DELETE FROM passkeys WHERE account_id = ?1", [&id])?;
     Ok(json!({"ok": true}))
 }
 

@@ -106,6 +106,14 @@ Boards, Spalten, Personen und Gruppen gibst du mit ihrem Namen an, Zettel mit ih
 | `file read <ID>` | Gibt eine Textdatei aus, id aus `note` |
 | `file delete <ID>` | Löscht eine Datei, id aus `note` |
 
+### Lese-Links
+
+| Befehl | Wirkung |
+|---|---|
+| `read-link list <BOARD>` | Listet die Lese-Links eines Boards mit ihren Adressen |
+| `read-link add <BOARD> <NAME>` | Legt einen an und zeigt die Adresse: Wer sie kennt, sieht das Board ohne Konto |
+| `read-link delete <ID>` | Löscht einen Lese-Link, id aus `read-link list` |
+
 ### Nextcloud und GitHub
 
 | Befehl | Wirkung |
@@ -161,6 +169,8 @@ Boards, Spalten, Personen und Gruppen gibst du mit ihrem Namen an, Zettel mit ih
 | `token create <NAME>` | Erzeugt ein Token und zeigt es einmal |
 | `token revoke <ID>` | Widerruft ein Token, id aus `token list` |
 | `password` | Ändert das eigene Passwort. Liest zwei Zeilen von der Standardeingabe: bisheriges und neues |
+| `passkey list` | Listet die eigenen Passkeys. Anlegen geht nur im Browser |
+| `passkey delete <ID>` | Löscht einen Passkey, id aus `passkey list` |
 
 ### Alles andere
 

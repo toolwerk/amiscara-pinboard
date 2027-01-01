@@ -14,7 +14,7 @@ Jede Nacht ab 3 Uhr kopiert der Server seine Datenbank, während er weiterläuft
 
 **Was drin ist:** alle Boards, Zettel, Bilder, Dateien, Kommentare, Konten und der Verlauf. Wer eine Sicherung hat, kann alles lesen.
 
-**Was nicht drin ist:** die Datei `pinboard.key` neben der Datenbank. Mit ihr sind die Zugangsdaten für Nextcloud, GitHub und ntfy verschlüsselt. Bewahre sie einmal getrennt auf. Ohne sie geht alles andere, nur diese Verbindungen müssen neu eingerichtet werden.
+**Was nicht drin ist:** die Datei `pinboard.key` neben der Datenbank. Mit ihr sind die Zugangsdaten für Nextcloud, GitHub und ntfy verschlüsselt. Bewahre sie einmal getrennt auf. Ohne sie geht alles andere, nur diese Verbindungen müssen neu eingerichtet werden. [Lese-Links](lese-link.md) gelten dann weiter, ihre Adressen lassen sich aber nicht mehr anzeigen.
 
 ## Die Kopien woanders ablegen
 

@@ -4,6 +4,18 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unreleased]
 
+## [0.8.0] - 2027-01-01
+
+### Hinzugefügt
+
+- Lese-Links: ein Board Leuten ohne Konto zeigen, mit Ablauf und auf Wunsch mit Kommentaren und Dateien
+- Anmelden mit Passkey
+- Neue Vorgänge: `read_link_list`, `read_link_create`, `read_link_delete`, `passkey_list`, `passkey_delete`
+
+### Geändert
+
+- Setzt die Verwaltung oder `reset-password` ein Passwort neu, werden auch die Passkeys des Kontos gelöscht
+
 ## [0.7.0] - 2027-01-01
 
 ### Hinzugefügt
