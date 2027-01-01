@@ -479,3 +479,18 @@ async function share() {
   };
   await Promise.all([fill(), open?.fill()]);
 }
+
+/** What the search field offers for the board that is open. */
+export function boardCommands() {
+  if (!board) return [];
+  const edit = canEdit(), wide = !narrow.matches;
+  return [
+    edit ? { icon: 'undo-2', text: 'Rückgängig', words: 'zurück undo', run: () => undo() } : null,
+    { icon: 'history', text: 'Verlauf', words: 'änderungen', run: showHistory },
+    { icon: 'users', text: 'Teilen', words: 'rechte freigeben lese-link', run: share },
+    { icon: 'archive', text: 'Archiv', words: 'erledigte', run: archive },
+    edit && !free() ? { icon: 'table-2', text: 'Spalte anlegen', words: 'neue spalte', run: addColumn } : null,
+    edit && wide && board.arrangement !== 'columns' ? { icon: 'layout-grid', text: 'Bereich anlegen', words: 'neuer bereich', run: () => addZone() } : null,
+    { icon: 'download', text: 'Board exportieren', words: 'zip markdown json', run: () => location.assign(`/export/${board.id}`) },
+  ].filter(Boolean);
+}

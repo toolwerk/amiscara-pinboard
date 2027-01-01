@@ -44,7 +44,40 @@ pub struct Letter {
     pub test: bool,
 }
 
+/// A look back for one person.
+pub struct Weekly {
+    pub account: String,
+    pub name: String,
+    pub email: String,
+    /// What `review` gives
+    pub review: Value,
+}
+
 impl Core {
+    /// Who gets the look back at the week before this Monday and has not
+    /// had it yet.
+    pub fn weekly_letters(&self, from: &str, to: &str, monday: &str, utc_offset: i64) -> Result<Vec<Weekly>> {
+        let rows: Vec<(String, String, String, bool)> = {
+            let conn = self.db();
+            let mut stmt = conn.prepare(
+                "SELECT a.id, a.name, a.email, s.weekly = 'mine' FROM notify_settings s JOIN accounts a ON a.id = s.account_id AND a.disabled_at IS NULL
+                 WHERE s.weekly <> '' AND s.weekly_sent < ?1 AND a.email IS NOT NULL")?;
+            stmt.query_map([monday], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?.collect::<rusqlite::Result<_>>()?
+        };
+        let mut out = Vec::new();
+        for (account, name, email, mine) in rows {
+            let who = crate::auth::principal(&self.db(), &account, crate::Channel::Auto)?;
+            let review = self.execute(&who, "review", serde_json::json!({"from": from, "to": to, "today": monday, "utc_offset": utc_offset, "mine": mine}))?;
+            out.push(Weekly { account, name, email, review });
+        }
+        Ok(out)
+    }
+
+    pub fn weekly_sent(&self, account: &str, monday: &str) -> Result<()> {
+        self.db().execute("UPDATE notify_settings SET weekly_sent = ?2 WHERE account_id = ?1", [account, monday])?;
+        Ok(())
+    }
+
     pub fn notify_mail_possible(&self, possible: bool) -> Result<()> {
         house::set_value(&self.db(), "mail", if possible { "1" } else { "0" })
     }

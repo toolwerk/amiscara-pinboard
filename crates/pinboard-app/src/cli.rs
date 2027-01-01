@@ -259,10 +259,20 @@ pub enum Notify {
         /// Mit Komma getrennt: assigned, mention, comment, due
         #[arg(long, value_delimiter = ',')]
         kinds: Option<Vec<String>>,
+        /// Montags ein Rückblick per Mail: eigene Zettel, alle Boards oder nicht
+        #[arg(long, value_enum)]
+        weekly: Option<Weekly>,
         /// Schickt danach eine Probe
         #[arg(long)]
         test: bool,
     },
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+pub enum Weekly {
+    Off,
+    Mine,
+    All,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -647,6 +657,34 @@ pub enum Command {
         #[arg(long)]
         until: Option<String>,
     },
+    /// Listet Zettel mit Datum in einem Zeitraum, auch erledigte. Vorgabe: die nächsten 30 Tage
+    Calendar {
+        /// JJJJ-MM-TT, Vorgabe heute
+        #[arg(long)]
+        from: Option<String>,
+        /// JJJJ-MM-TT
+        #[arg(long)]
+        to: Option<String>,
+        #[arg(long)]
+        board: Option<String>,
+        /// Nur, wofür du zuständig bist
+        #[arg(long)]
+        mine: bool,
+    },
+    /// Rückblick: was erledigt wurde, was liegt und was kommt. Vorgabe: die letzten sieben Tage
+    Review {
+        /// JJJJ-MM-TT
+        #[arg(long)]
+        from: Option<String>,
+        /// JJJJ-MM-TT
+        #[arg(long)]
+        to: Option<String>,
+        #[arg(long)]
+        board: Option<String>,
+        /// Nur, wofür du zuständig bist
+        #[arg(long)]
+        mine: bool,
+    },
     /// Zeigt den Verlauf eines Boards
     History { board: String },
     /// Nimmt die letzte eigene Änderung zurück oder eine bestimmte aus dem Verlauf
@@ -996,12 +1034,13 @@ pub fn run(client: &Client, command: Command) -> Result<String, String> {
             let empty = Vec::new();
             let kinds: Vec<&str> = now["kinds"].as_array().unwrap_or(&empty).iter().map(s).collect();
             let mail = match (now["mail_possible"] == true, now["mail"] == true) { (false, _) => "auf diesem Server nicht eingerichtet", (_, true) => s(&now["email"]), _ => "aus" };
+            let weekly = match s(&now["weekly"]) { "mine" => "eigene Zettel", "all" => "alle Boards", _ => "aus" };
             let result = match now["result"].as_str() { None => String::new(), Some("ok") => "\nDie letzte Probe ist hinausgegangen".into(), Some(e) => format!("\nFehler: {e}") };
-            format!("Mail: {mail}\nntfy: {}\nArten: {}{result}", if s(&now["ntfy_url"]).is_empty() { "aus" } else { s(&now["ntfy_url"]) }, kinds.join(", "))
+            format!("Mail: {mail}\nntfy: {}\nArten: {}\nRückblick am Montag: {weekly}{result}", if s(&now["ntfy_url"]).is_empty() { "aus" } else { s(&now["ntfy_url"]) }, kinds.join(", "))
         }
-        Command::Notify(Notify::Set { mail, ntfy, ntfy_token, kinds, test }) => {
+        Command::Notify(Notify::Set { mail, ntfy, ntfy_token, kinds, weekly, test }) => {
             let token = if ntfy_token { Some(read_line()?) } else { None };
-            call("notify_set", json!({"mail": mail, "ntfy_url": ntfy, "ntfy_token": token, "kinds": kinds, "test": test}))?;
+            call("notify_set", json!({"mail": mail, "ntfy_url": ntfy, "ntfy_token": token, "kinds": kinds, "weekly": weekly.map(|w| match w { Weekly::Off => "", Weekly::Mine => "mine", Weekly::All => "all" }), "test": test}))?;
             if test { "Gespeichert. Ob die Probe ankam, zeigt gleich: pinboard notify show".into() } else { "Gespeichert".into() }
         }
         Command::ReadLink(ReadLink::List { board }) => {
@@ -1082,6 +1121,20 @@ pub fn run(client: &Client, command: Command) -> Result<String, String> {
         Command::Due { until } => {
             let due = call("due_list", json!({"until": until}))?;
             list(&due["notes"], |n| format!("{}  {:>4}  {}  ({})", s(&n["due"]), n["id"].to_string(), s(&n["title"]), s(&n["board"])), "Nichts fällig")
+        }
+        Command::Calendar { from, to, board, mine } => {
+            let from = from.unwrap_or_else(|| pinboard_core::util::day(0));
+            let to = to.unwrap_or_else(|| pinboard_core::util::day(30));
+            let all = call("calendar", json!({"from": from, "to": to, "board": board, "mine": mine}))?;
+            list(&all["notes"], |n| format!("{}  {} {:>4}  {}  ({})", s(&n["due"]), if n["done"] == true { "[x]" } else { "[ ]" }, n["id"].to_string(), s(&n["title"]), s(&n["board"])), "Nichts in diesem Zeitraum")
+        }
+        Command::Review { from, to, board, mine } => {
+            let all = call("review", json!({"from": from, "to": to, "board": board, "mine": mine}))?;
+            let part = |key: &str, title: &str| {
+                let rows = list(&all[key]["notes"], |n| format!("  {:>4}  {}  ({}{})", n["id"].to_string(), s(&n["title"]), s(&n["board"]), n["due"].as_str().filter(|_| key != "done").map(|d| format!(", {d}")).unwrap_or_default()), "  nichts");
+                format!("{title}: {}\n{rows}", all[key]["total"])
+            };
+            [format!("{} bis {}, {} neu", s(&all["from"]), s(&all["to"]), all["created"]["total"]), part("done", "Erledigt"), part("overdue", "Überfällig"), part("next", "In den nächsten sieben Tagen"), part("quiet", "Seit 30 Tagen unverändert")].join("\n\n")
         }
         Command::History { board } => {
             let h = call("history", json!({"board": board}))?;

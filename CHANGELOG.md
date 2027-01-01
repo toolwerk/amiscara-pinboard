@@ -4,6 +4,15 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unreleased]
 
+## [0.9.0] - 2027-01-01
+
+### Hinzugefügt
+
+- Kalender über alle Boards, als Monat und Woche. Ziehen ändert das Datum
+- Wochenrückblick: erledigt, überfällig, als Nächstes und liegen geblieben, als Text kopierbar und auf Wunsch montags per Mail
+- Das Suchfeld führt auch aus: Zettel anlegen und ändern, Seiten öffnen, Schalter umlegen
+- Neue Vorgänge: `calendar`, `review`
+
 ## [0.8.0] - 2027-01-01
 
 ### Hinzugefügt

@@ -384,6 +384,8 @@ pub fn router(web: Web) -> Router {
         .route("/einstellungen/{page}", get(app))
         .route("/faellig", get(app))
         .route("/meine", get(app))
+        .route("/kalender", get(app))
+        .route("/rueckblick", get(app))
         .route("/export/{board}", get(export))
         .route("/anmelden", get(access))
         .route("/einrichten", get(access))

@@ -65,6 +65,18 @@
 - [x] Lese-Link für Leute ohne Konto
 - [x] Anmelden mit Passkey
 
+### M9 Überblick und Tempo (0.9)
+
+- [x] Kalender über alle Boards
+- [x] Wochenrückblick, auf Wunsch montags per Mail
+- [x] Befehlsleiste im Suchfeld
+
+### M10 Umziehen und Besprechen (0.10)
+
+- [ ] Import aus Trello, Nextcloud Deck und dem eigenen Export
+- [ ] Präsentieren, Bereich für Bereich
+- [ ] Abstimmen mit Punkten
+
 ### Später in Stufe 1
 
 - [ ] Fertiges Image veröffentlichen

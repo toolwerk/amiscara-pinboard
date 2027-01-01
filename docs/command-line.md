@@ -80,6 +80,8 @@ Boards, Spalten, Personen und Gruppen gibst du mit ihrem Namen an, Zettel mit ih
 | `assign <NOTE> [WHO]` | Gibt einen Zettel jemandem: Name, E-Mail-Adresse oder „ich“. Ohne Angabe ist niemand mehr zuständig |
 | `mine` | Listet die offenen Zettel, für die du zuständig bist |
 | `due` | Listet fällige Zettel |
+| `calendar` | Listet Zettel mit Datum in einem Zeitraum, auch erledigte. Vorgabe: die nächsten 30 Tage |
+| `review` | Rückblick: was erledigt wurde, was liegt und was kommt. Vorgabe: die letzten sieben Tage |
 | `search <QUERY>` | Sucht in Zetteln und Boards |
 | `comment add <NOTE> <TEXT>` | Schreibt einen Kommentar in Markdown. @Name benachrichtigt eine Person oder Gruppe |
 | `comment edit <ID> <TEXT>` | Ändert einen eigenen Kommentar, id aus `note` |

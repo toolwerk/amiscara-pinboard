@@ -23,7 +23,11 @@ Unter Einstellungen, Benachrichtigungen. Alles hier ist ausgeschaltet, bis du es
 
 Der Browser zeigt eine Meldung, solange das Pinboard irgendwo offen ist, du aber gerade woanders bist. Aus dem Hintergrund kann das bis zu einer Minute dauern. Die Seite muss dafür mit `https://` erreichbar sein.
 
-### Mail
+### Rückblick am Montag
+
+Auf Wunsch kommt montags eine Mail mit dem [Wochenrückblick](rueckblick.md). Sie lässt sich getrennt von den anderen Mails einschalten.
+
+## Mail
 
 Mails kommen gesammelt und nur für das, was nach zwei Minuten noch ungelesen ist. Wer gerade im Pinboard arbeitet, bekommt keine.
 

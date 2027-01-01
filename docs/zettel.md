@@ -35,7 +35,7 @@ Jeder Zettel hat einen Haken, unabhängig von Spalten. Gibt es eine Spalte für 
 
 ## Fälligkeit, Farbe, Zuständige
 
-- **Fällig:** ein Tag ohne Uhrzeit. Überfälliges ist auf dem Zettel unterstrichen. Am Tag selbst gibt es eine [Benachrichtigung](benachrichtigungen.md).
+- **Fällig:** ein Tag ohne Uhrzeit. Im [Kalender](kalender.md) lässt er sich verschieben. Überfälliges ist auf dem Zettel unterstrichen. Am Tag selbst gibt es eine [Benachrichtigung](benachrichtigungen.md).
 - **Farbe:** Gelb, Blau, Grün, Rosa oder Weiß.
 - **Wiederholen:** siehe [Zettel, die wiederkommen](vorlagen-und-wiederholung.md#zettel-die-wiederkommen).
 - **Schlagworte:** siehe [Viele Zettel im Griff](viele-zettel.md#schlagworte).

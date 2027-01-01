@@ -14,6 +14,9 @@ Jede Funktion des Pinboards, einzeln beschrieben.
 - [Pfeile und Bereiche](pfeile-und-bereiche.md): Zusammenhänge zeigen, die Tafel gliedern
 - [Viele Zettel im Griff](viele-zettel.md): Schlagworte, Filter, mehrere auf einmal ändern, Archiv
 - [Vorlagen und Wiederholung](vorlagen-und-wiederholung.md): Boards aus Vorlagen, Zettel, die wiederkommen
+- [Suchen und ausführen](befehlsleiste.md): Zettel anlegen und ändern, ohne die Maus
+- [Kalender](kalender.md): alle Zettel mit Datum, Ziehen verschiebt
+- [Wochenrückblick](rueckblick.md): was fertig wurde, was liegt und was kommt
 - [Zettel diktieren](diktat.md): Titel und Text sprechen statt tippen
 - [Darstellung](darstellung.md): hell und dunkel, Farben, Untergrund, Tasten
 - [Als App installieren](als-app.md)

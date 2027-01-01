@@ -6,6 +6,8 @@ import { settingsPage } from './settings.js';
 import { setFull } from './view.js';
 import { connected, follow } from './live.js';
 import { minePage } from './talk.js';
+import { calendarPage, reviewPage } from './plan.js';
+import { commands, EXAMPLES } from './command.js';
 import { startBell } from './notices.js';
 import { newBoardDialog } from './many.js';
 import { forest, navTree, reveal } from './tree.js';
@@ -40,12 +42,12 @@ function group(title, items) {
 
 function renderMenu() {
   const path = location.pathname;
-  const area = path.startsWith('/einstellungen') ? 'settings' : path === '/faellig' ? 'due' : path === '/meine' ? 'mine' : 'boards';
+  const area = path.startsWith('/einstellungen') ? 'settings' : path === '/faellig' ? 'due' : path === '/meine' ? 'mine' : path === '/kalender' ? 'plan' : path === '/rueckblick' ? 'review' : 'boards';
   const rail = (id, href, name, text) => h('div', { class: 'tooltip tooltip-right tooltip-primary', 'data-tip': text },
     h('a', { href, class: `btn btn-ghost btn-square rail-item${area === id ? ' rail-active' : ''}`, 'aria-label': text, 'aria-current': area === id ? 'true' : null }, icon(name, 'size-5')));
   $('rail').replaceChildren(
     h('a', { href: '/', class: 'rail-brand', 'aria-label': 'Pinboard, zur Übersicht' }, h('img', { src: '/assets/mark.svg', width: 34, height: 34, alt: '' })),
-    rail('boards', '/', 'square-kanban', 'Boards'), rail('mine', '/meine', 'user', 'Meine Zettel'), rail('due', '/faellig', 'calendar-clock', 'Fällig'), rail('settings', '/einstellungen/darstellung', 'settings', 'Einstellungen'),
+    rail('boards', '/', 'square-kanban', 'Boards'), rail('mine', '/meine', 'user', 'Meine Zettel'), rail('due', '/faellig', 'calendar-clock', 'Fällig'), rail('plan', '/kalender', 'calendar-days', 'Kalender'), rail('review', '/rueckblick', 'chart-column', 'Rückblick'), rail('settings', '/einstellungen/darstellung', 'settings', 'Einstellungen'),
     h('span', { class: 'flex-1' }),
     h('button', { type: 'button', class: 'rail-user cursor-pointer', 'aria-label': `Benutzermenü, ${app.me.name}`, onclick: (e) => menu(e.currentTarget, [
       { title: app.me.name },
@@ -83,11 +85,14 @@ export function crumbs(steps) {
 }
 
 /** A page of text and forms, in the narrow width of Toolwerk UI. */
-export function page(steps, ...content) {
+export const page = (steps, ...content) => framed('max-w-3xl', steps, content);
+/** For a calendar, which needs the room. */
+export const widePage = (steps, ...content) => framed('max-w-6xl', steps, content);
+function framed(width, steps, content) {
   document.title = `${steps.at(-1).text} · Pinboard`;
   const stage = $('stage');
   stage.className = 'admin-stage';
-  stage.replaceChildren(h('main', { class: 'mx-auto w-full min-w-0 max-w-screen-2xl p-4 lg:p-6' }, h('div', { class: 'mx-auto w-full min-w-0 max-w-3xl' },
+  stage.replaceChildren(h('main', { class: 'mx-auto w-full min-w-0 max-w-screen-2xl p-4 lg:p-6' }, h('div', { class: `mx-auto w-full min-w-0 ${width}` },
     h('div', { class: 'mb-4 lg:mb-6' }, crumbs(steps)), h('h1', { class: 'sr-only' }, steps.at(-1).text), content)));
 }
 
@@ -115,6 +120,8 @@ async function route() {
     if (path.startsWith('/einstellungen/')) await settingsPage(path.split('/')[2]);
     else if (path === '/faellig') await duePage();
     else if (path === '/meine') await minePage();
+    else if (path === '/kalender') await calendarPage();
+    else if (path === '/rueckblick') await reviewPage();
     else {
       const id = path.startsWith('/board/') ? decodeURIComponent(path.slice(7)) : home()?.id;
       if (id) await boardPage(id, Number(new URLSearchParams(location.search).get('zettel')) || null);
@@ -126,39 +133,49 @@ async function route() {
 }
 
 function search() {
-  const input = h('input', { type: 'search', placeholder: 'Zettel und Boards suchen', role: 'combobox', 'aria-expanded': 'false', 'aria-controls': 'results', 'aria-label': 'Suchen', autocomplete: 'off' });
+  const input = h('input', { type: 'search', placeholder: 'Suchen oder ausführen', role: 'combobox', 'aria-expanded': 'false', 'aria-controls': 'results', 'aria-label': 'Suchen oder ausführen', 'aria-autocomplete': 'list', autocomplete: 'off', spellcheck: 'false' });
   const list = h('div', { id: 'results', role: 'listbox', class: 'pb-results', hidden: true });
-  const close = () => { list.hidden = true; input.setAttribute('aria-expanded', 'false'); };
+  const rowsNow = () => [...list.querySelectorAll('[role=option]')];
+  const close = () => { list.hidden = true; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); };
+  const show = (...parts) => {
+    list.replaceChildren(...parts.flat().filter(Boolean));
+    list.hidden = false;
+    input.setAttribute('aria-expanded', 'true');
+    // What Enter takes is marked from the start.
+    choose(0);
+  };
+  const choose = (n) => rowsNow().forEach((r, i) => { r.id = `result-${i}`; r.setAttribute('aria-selected', String(i === n)); if (i === n) { input.setAttribute('aria-activedescendant', r.id); r.scrollIntoView({ block: 'nearest' }); } });
+  const head = (text, rows) => (rows.length ? [h('div', { class: 'pb-menu-title' }, text), ...rows] : []);
+  const doing = (c) => h('button', { type: 'button', role: 'option', 'aria-selected': 'false', tabindex: -1, onclick: () => { input.value = ''; close(); input.blur(); c.run(); } }, icon(c.icon), h('span', {}, c.text, c.sub ? h('small', {}, c.sub) : null));
   let timer, turn = 0;
-  input.addEventListener('input', () => {
-    clearTimeout(timer);
-    timer = setTimeout(async () => {
-      const q = input.value.trim(), mine = ++turn;
-      if (!q) return close();
-      const hits = await api('search', { query: q });
-      if (mine !== turn) return;
-      const row = (href, text, sub) => h('a', { href, role: 'option', 'aria-selected': 'false' }, text, sub ? h('small', {}, sub) : null);
-      const rows = [...hits.boards.map((b) => row(`/board/${b.id}`, b.title, 'Board')), ...hits.notes.map((n) => row(`/board/${n.board_id}?zettel=${n.id}`, n.title, n.archived ? `${n.board}, im Archiv` : n.done ? `${n.board}, erledigt` : n.board))];
-      list.replaceChildren(...(rows.length ? rows : [h('p', {}, `Nichts gefunden für „${q}“.`)]));
-      list.hidden = false;
-      input.setAttribute('aria-expanded', 'true');
-    }, 180);
-  });
-  input.addEventListener('keydown', (e) => {
-    const rows = [...list.querySelectorAll('a')], at = rows.findIndex((r) => r.getAttribute('aria-selected') === 'true');
-    if (e.key === 'Escape') { input.value = ''; close(); }
-    if (e.key === 'Enter' && rows.length) { e.preventDefault(); rows[Math.max(at, 0)].click(); }
+  const hints = () => { turn++; show(h('div', { class: 'pb-menu-title' }, 'Das geht hier'), EXAMPLES.map(([text, sub]) => h('button', { type: 'button', class: 'pb-example', tabindex: -1, onclick: () => { input.value = text; input.focus(); look(); } }, h('span', {}, h('kbd', {}, text), h('small', {}, sub))))); };
+  const look = async () => {
+    const q = input.value.trim(), mine = ++turn;
+    if (!q) return hints();
+    const [hits, todo] = await Promise.all([api('search', { query: q.slice(0, 200) }), commands(q)]);
+    if (mine !== turn) return;
+    const row = (href, text, sub) => h('a', { href, role: 'option', 'aria-selected': 'false', tabindex: -1 }, text, sub ? h('small', {}, sub) : null);
+    const found = [...hits.boards.map((b) => row(`/board/${b.id}`, b.title, 'Board')), ...hits.notes.map((n) => row(`/board/${n.board_id}?zettel=${n.id}`, n.title, n.archived ? `${n.board}, im Archiv` : n.done ? `${n.board}, erledigt` : n.board))];
+    const first = todo.first.map(doing), after = todo.after.map(doing);
+    if (!found.length && !first.length && !after.length) return show(h('p', {}, `Nichts gefunden für „${q}“.`));
+    show(head('Ausführen', first), first.length ? head('Gefunden', found) : found, head('Ausführen', after));
+  };
+  // A quick Enter waits for what belongs to the text.
+  let pending = Promise.resolve();
+  input.addEventListener('input', () => { clearTimeout(timer); turn++; pending = new Promise((done) => { timer = setTimeout(() => look().finally(done), 180); }); });
+  input.addEventListener('focus', () => { if (input.value.trim()) look(); else hints(); });
+  input.addEventListener('keydown', async (e) => {
+    if (e.key === 'Escape') { if (input.value) { input.value = ''; hints(); } else { close(); input.blur(); } }
+    if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); await pending; rowsNow().find((r) => r.getAttribute('aria-selected') === 'true')?.click(); }
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
-      if (!rows.length) return;
-      const next = (at + (e.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length;
-      rows.forEach((r, i) => r.setAttribute('aria-selected', String(i === next)));
-      rows[next].scrollIntoView({ block: 'nearest' });
+      const rows = rowsNow(), at = rows.findIndex((r) => r.getAttribute('aria-selected') === 'true');
+      if (rows.length) choose((at + (e.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length);
     }
   });
-  list.addEventListener('click', () => { input.value = ''; close(); });
+  list.addEventListener('click', (e) => { if (e.target.closest('a')) { input.value = ''; close(); } });
   document.addEventListener('pointerdown', (e) => { if (!$('gsearch').contains(e.target)) close(); });
-  addEventListener('keydown', (e) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); input.focus(); } });
+  addEventListener('keydown', (e) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setFull(false); input.focus(); input.select(); } });
   $('gsearch').append(h('label', { class: 'admin-search' }, icon('search', 'size-4'), input), list);
 }
 

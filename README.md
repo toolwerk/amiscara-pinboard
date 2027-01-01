@@ -4,7 +4,7 @@ Kanban-Board und Notizzettel auf einer großen Tafel. Zettel hängen frei oder s
 
 ![Board mit drei Spalten, freien Zetteln und einem Unterboard](docs/bilder/board-hell.png)
 
-**Stand:** Version 0.8.0. Alles im Einzelnen erklärt das [Handbuch](docs/README.md), was noch kommt, steht im [Umsetzungsplan](docs/umsetzungsplan.md).
+**Stand:** Version 0.9.0. Alles im Einzelnen erklärt das [Handbuch](docs/README.md), was noch kommt, steht im [Umsetzungsplan](docs/umsetzungsplan.md).
 
 ## Was es kann
 
@@ -17,6 +17,8 @@ Kanban-Board und Notizzettel auf einer großen Tafel. Zettel hängen frei oder s
 - Jeder Zettel kann [selbst ein Board sein](docs/boards.md#boards-in-boards) und zeigt dann „n von y erledigt“
 - [Schlagworte, Filter, Mehrfachauswahl und Archiv](docs/viele-zettel.md) für volle Tafeln
 - [Vorlagen und Zettel, die wiederkommen](docs/vorlagen-und-wiederholung.md)
+- [Kalender](docs/kalender.md) über alle Boards und [Wochenrückblick](docs/rueckblick.md), auch montags per Mail
+- [Suchfeld, das auch ausführt](docs/befehlsleiste.md): `neu Lampe tauschen morgen #Technik`
 - [Diktieren](docs/diktat.md): Taste `D` drücken, Titel sagen, fertig
 - [Verlauf](docs/boards.md#verlauf-und-rückgängig) mit Rückgängig für jede Änderung, egal woher sie kam
 
@@ -47,6 +49,8 @@ Kanban-Board und Notizzettel auf einer großen Tafel. Zettel hängen frei oder s
 | ![Geöffneter Zettel, dessen Text gerade diktiert wird](docs/bilder/diktat.png) | ![Die Glocke mit neuen Nachrichten](docs/bilder/glocke.png) |
 | **Mehrere Zettel auf einmal** | **Filtern** |
 | ![Drei ausgewählte Zettel mit der Leiste für gemeinsame Änderungen](docs/bilder/auswahl.png) | ![Board, gefiltert nach einem Schlagwort](docs/bilder/filter.png) |
+| **Kalender** | **Suchen und ausführen** |
+| ![Monatsansicht mit Zetteln aus allen Boards](docs/bilder/kalender.png) | ![Das Suchfeld legt einen Zettel mit Datum und Schlagwort an](docs/bilder/befehlsleiste.png) |
 | **Pfeile und Bereiche** | **Dateien am Zettel** |
 | ![Tafel mit zwei benannten Bereichen und Zetteln, die Pfeile verbinden](docs/bilder/pfeile.png) | ![Geöffneter Zettel mit zwei angehängten Dateien](docs/bilder/anhaenge.png) |
 | **Lese-Link für Gäste** | **Anmelden mit Passkey** |

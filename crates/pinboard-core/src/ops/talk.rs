@@ -325,17 +325,23 @@ pub fn notification_read(ctx: &Ctx, a: ReadArgs) -> Result<Value> {
     Ok(json!({"read": n}))
 }
 
+/// This week's Monday, by the clock in UTC.
+fn monday() -> Result<String> {
+    let today = super::many::date(&util::now().chars().take(10).collect::<String>())?;
+    Ok(super::many::iso(today - time::Duration::days(i64::from(today.weekday().number_days_from_monday()))))
+}
+
 pub fn notify_get(ctx: &Ctx, _: Nothing) -> Result<Value> {
-    let (mail, url, token, kinds, testing, result): (bool, String, bool, String, bool, Option<String>) = ctx
+    let (mail, url, token, kinds, testing, result, weekly): (bool, String, bool, String, bool, Option<String>, String) = ctx
         .tx
-        .query_row("SELECT mail, ntfy_url, ntfy_token <> '', kinds, test, result FROM notify_settings WHERE account_id = ?1", [&ctx.who.id],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)))
+        .query_row("SELECT mail, ntfy_url, ntfy_token <> '', kinds, test, result, weekly FROM notify_settings WHERE account_id = ?1", [&ctx.who.id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?)))
         .optional()?
-        .unwrap_or((false, String::new(), false, KINDS.join(" "), false, None));
+        .unwrap_or((false, String::new(), false, KINDS.join(" "), false, None, String::new()));
     let email: Option<String> = ctx.tx.query_row("SELECT email FROM accounts WHERE id = ?1", [&ctx.who.id], |r| r.get(0))?;
     let possible = super::house::value(ctx.tx, "mail")?.is_some_and(|v| v == "1");
     Ok(json!({"mail": mail, "mail_possible": possible, "email": email, "ntfy_url": url, "ntfy_has_token": token,
-        "kinds": kinds.split_whitespace().collect::<Vec<_>>(), "testing": testing, "result": result}))
+        "kinds": kinds.split_whitespace().collect::<Vec<_>>(), "testing": testing, "result": result, "weekly": weekly}))
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -349,6 +355,8 @@ pub struct NotifyArgs {
     pub ntfy_token: Option<String>,
     /// Was per Mail und ntfy kommt: assigned, mention, comment, due
     pub kinds: Option<Vec<String>>,
+    /// Montags ein Rückblick per Mail: mine (eigene Zettel), all (alle Boards) oder leer (nicht)
+    pub weekly: Option<String>,
     /// Schickt danach eine Probe
     #[serde(default)]
     pub test: bool,
@@ -381,6 +389,14 @@ pub fn notify_set(ctx: &Ctx, a: NotifyArgs) -> Result<Value> {
             return Err(CoreError::Invalid(format!("„{odd}“ gibt es nicht. Möglich sind {}.", KINDS.join(", "))));
         }
         set("kinds", &kinds.join(" "))?;
+    }
+    if let Some(weekly) = &a.weekly {
+        if !["", "mine", "all"].contains(&weekly.as_str()) {
+            return Err(CoreError::Invalid("Möglich sind mine, all oder leer.".into()));
+        }
+        set("weekly", weekly)?;
+        // The first one comes next Monday, not for a week that has begun.
+        set("weekly_sent", &monday()?)?;
     }
     if a.test {
         set("test", &true)?;

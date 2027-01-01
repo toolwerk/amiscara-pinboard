@@ -188,6 +188,7 @@ def main():
         g.get_by_role("button", name="Verlauf").last.click(); g.wait_for_selector("dialog .pb-changes li"); shot("verlauf"); close()
         g.locator("input[type=search]").first.fill("holz"); g.wait_for_selector(".pb-results a"); shot("suche"); g.locator("input[type=search]").first.fill("")
         g.keyboard.press("Escape"); g.locator(".pb-surface").click(position={"x": 900, "y": 560})
+        g.keyboard.press("Control+k"); g.keyboard.type("neu Popcorn kaufen in Dorfkino morgen #Technik"); g.wait_for_selector("#results [aria-selected=true]"); g.wait_for_timeout(500); shot("befehlsleiste"); g.keyboard.press("Escape"); g.keyboard.press("Escape")
         g.keyboard.press("d"); g.wait_for_timeout(400); g.evaluate("say('dachpappe besorgen')"); shot("diktat-titel"); close()
         for t in ("Holz", "Farbe", "Fundament"): note_of(t).click(modifiers=["Control"])
         g.wait_for_selector(".pb-pick-bar"); shot("auswahl"); close()
@@ -234,6 +235,8 @@ def main():
         at(f"/board/{kino}", ".pb-bell-count"); g.click("#bell"); g.wait_for_selector(".pb-inbox button"); shot("glocke"); close()
         at("/meine", ".pb-row-link"); shot("meine-zettel")
         at("/faellig", ".pb-row"); shot("faellig")
+        at("/kalender", ".pb-chip"); shot("kalender")
+        at("/rueckblick?woche=" + day(0), ".pb-numbers"); shot("rueckblick")
 
         # ---- GitHub
         Hub.add("Öffnungszeiten stimmen nicht", "Im Winter schließen wir früher."); Hub.add("Dunkelmodus für die Startseite", "")

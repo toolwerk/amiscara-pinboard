@@ -8,7 +8,7 @@ use lettre::transport::smtp::authentication::Credentials;
 use lettre::transport::smtp::client::{Tls, TlsParameters};
 use lettre::{Message, SmtpTransport, Transport};
 use pinboard_core::Core;
-use pinboard_core::post::{Item, Letter};
+use pinboard_core::post::{Item, Letter, Weekly};
 use serde_json::json;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -33,6 +33,9 @@ pub struct Mail {
 
 /// After a failure the same way rests for so long.
 const REST: Duration = Duration::from_secs(300);
+/// So many notes of a kind stand in the look back; the page shows all.
+const MAX_LINES: usize = 25;
+const FOOT: &str = "--\nWelche Nachrichten kommen, stellst du im Pinboard unter Einstellungen, Benachrichtigungen ein.\n";
 
 pub struct Post {
     mail: Option<Mail>,
@@ -111,9 +114,6 @@ impl Post {
     }
 
     fn by_mail(&self, letter: &Letter) -> Result<(), String> {
-        let Some(mail) = &self.mail else { return Err("Der Server hat keinen Mailversand eingerichtet.".into()) };
-        let to: Mailbox = Mailbox::new(Some(letter.name.clone()), letter.email.parse().map_err(|_| "Deine E-Mail-Adresse ist nicht gültig.".to_owned())?);
-        let from: Mailbox = mail.from.parse().map_err(|_| "Die Absenderadresse des Servers ist nicht gültig.".to_owned())?;
         let subject = match letter.by_mail.as_slice() {
             [] => "Probe vom Pinboard".to_owned(),
             [one] => line(one),
@@ -128,7 +128,72 @@ impl Post {
             let link = self.link(i);
             text += &if link.is_empty() { "\n".to_owned() } else { format!("\n{link}\n\n") };
         }
-        text += "--\nWelche Nachrichten kommen, stellst du im Pinboard unter Einstellungen, Benachrichtigungen ein.\n";
+        text += FOOT;
+        self.send(&letter.name, &letter.email, subject, text)
+    }
+
+    /// The look back at last week. Rests like the other mails after a failure.
+    pub fn weekly(&mut self, core: &Core, now: &jiff::Zoned) -> pinboard_core::error::Result<()> {
+        if self.mail.is_none() {
+            return Ok(());
+        }
+        let day = |n: i64| now.date().saturating_sub(jiff::Span::new().days(n));
+        let since = i64::from(now.weekday().to_monday_zero_offset());
+        let (from, to, monday) = (day(since + 7).to_string(), day(since + 1).to_string(), day(since).to_string());
+        for w in core.weekly_letters(&from, &to, &monday, i64::from(now.offset().seconds() / 60))? {
+            if self.rest.contains_key(&(w.account.clone(), true)) {
+                continue;
+            }
+            // Nothing to tell: no mail, and no second look this week.
+            let Some(text) = self.look_back(&w) else {
+                core.weekly_sent(&w.account, &monday)?;
+                continue;
+            };
+            match self.send(&w.name, &w.email, format!("Deine Woche im Pinboard, {} bis {}", self::day(&from), self::day(&to)), text) {
+                Ok(()) => core.weekly_sent(&w.account, &monday)?,
+                Err(e) => {
+                    self.rest.insert((w.account.clone(), true), Instant::now() + REST);
+                    core.notify_result(&w.account, false, Some(&e))?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn look_back(&self, w: &Weekly) -> Option<String> {
+        let parts = [("done", "Erledigt"), ("overdue", "Überfällig"), ("next", "In den nächsten sieben Tagen"), ("quiet", "Liegt seit über 30 Tagen")];
+        if parts.iter().all(|(key, _)| w.review[key]["total"] == 0) {
+            return None;
+        }
+        let mut text = format!("{} neue Zettel sind dazugekommen.\n", w.review["created"]["total"]);
+        if w.review["created"]["total"] == 1 {
+            text = "Ein neuer Zettel ist dazugekommen.\n".into();
+        }
+        for (key, title) in parts {
+            let (all, total) = (w.review[key]["notes"].as_array()?, w.review[key]["total"].as_u64()?);
+            if total == 0 {
+                continue;
+            }
+            text += &format!("\n{title} ({total})\n");
+            for n in all.iter().take(MAX_LINES) {
+                let word = |k: &str| n[k].as_str().unwrap_or_default();
+                let due = if key == "done" || word("due").is_empty() { String::new() } else { format!(", {}", day(word("due"))) };
+                text += &format!("- {} ({}{due})\n", word("title"), word("board"));
+            }
+            if total > MAX_LINES as u64 {
+                text += &format!("- und {} weitere\n", total - MAX_LINES as u64);
+            }
+        }
+        if !self.public_url.is_empty() {
+            text += &format!("\n{}/rueckblick\n", self.public_url);
+        }
+        Some(text + "\n" + FOOT)
+    }
+
+    fn send(&self, name: &str, email: &str, subject: String, text: String) -> Result<(), String> {
+        let Some(mail) = &self.mail else { return Err("Der Server hat keinen Mailversand eingerichtet.".into()) };
+        let to: Mailbox = Mailbox::new(Some(name.to_owned()), email.parse().map_err(|_| "Deine E-Mail-Adresse ist nicht gültig.".to_owned())?);
+        let from: Mailbox = mail.from.parse().map_err(|_| "Die Absenderadresse des Servers ist nicht gültig.".to_owned())?;
         let message = Message::builder().from(from).to(to).subject(subject).header(ContentType::TEXT_PLAIN).body(text).map_err(|_| "Die Mail ließ sich nicht schreiben.".to_owned())?;
         let setup = || TlsParameters::new(mail.host.clone());
         let tls = match mail.security {
@@ -170,7 +235,55 @@ impl Post {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used)]
     use super::*;
+
+    /// A mail server that takes one mail and keeps it.
+    fn mailbox() -> (u16, std::sync::mpsc::Receiver<String>) {
+        use std::io::{BufRead, BufReader, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let (port, (tx, rx)) = (listener.local_addr().unwrap().port(), std::sync::mpsc::channel());
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut out = stream.unwrap();
+                let mut lines = BufReader::new(out.try_clone().unwrap()).lines();
+                let (mut mail, mut inside) = (String::new(), false);
+                out.write_all(b"220 test\r\n").unwrap();
+                while let Some(Ok(line)) = lines.next() {
+                    let answer: &[u8] = match (inside, line.as_str()) {
+                        (true, ".") => { inside = false; tx.send(std::mem::take(&mut mail)).unwrap(); b"250 ok\r\n" }
+                        (true, _) => { mail += &(line + "\n"); continue }
+                        (_, "DATA") => { inside = true; b"354 go\r\n" }
+                        (_, l) if l.starts_with("EHLO") => b"250-test\r\n250 8BITMIME\r\n",
+                        _ => b"250 ok\r\n",
+                    };
+                    out.write_all(answer).unwrap();
+                }
+            }
+        });
+        (port, rx)
+    }
+
+    #[test]
+    fn the_look_back_comes_once_on_monday() {
+        let core = Core::in_memory().unwrap();
+        let who = core.setup("Alex Beispiel", "alex@example.org", "ein-langes-passwort").unwrap();
+        let note = core.execute(&who, "note_create", json!({"board": "Übersicht", "title": "Lampe"})).unwrap()["id"].clone();
+        core.execute(&who, "note_done", json!({"note": note})).unwrap();
+        core.execute(&who, "notify_set", json!({"weekly": "all"})).unwrap();
+        let (port, inbox) = mailbox();
+        let mail = Mail { host: "127.0.0.1".into(), port, user: String::new(), password: String::new(), from: "pinboard@example.org".into(), security: Security::None };
+        let mut post = Post::new(Some(mail), "https://pinboard.example.org/".into());
+        // The next Monday in the morning: what was done today is last week.
+        let now = jiff::Zoned::now();
+        let monday = now.saturating_add(jiff::Span::new().days(7 - i64::from(now.weekday().to_monday_zero_offset())));
+        post.weekly(&core, &now).unwrap();
+        post.weekly(&core, &monday).unwrap();
+        post.weekly(&core, &monday).unwrap();
+        let text = inbox.try_recv().unwrap();
+        assert!(text.contains("To: \"Alex Beispiel\" <alex@example.org>") && text.contains("Erledigt (1)") && text.contains("- Lampe (") && text.contains("https://pinboard.example.org/rueckblick"), "{text}");
+        assert!(inbox.try_recv().is_err(), "once, and not this week");
+    }
 
     #[test]
     fn dates_read_as_here() {

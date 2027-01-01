@@ -47,9 +47,9 @@ Zusammenhänge zeigen [Pfeile, und benannte Bereiche](pfeile-und-bereiche.md) gl
 
 ![Suchfeld mit einem Treffer](bilder/suche.png)
 
-Strg oder Cmd und `K` springt ins Suchfeld. Gesucht wird in Titeln und Texten aller Boards, die du sehen darfst.
+Strg oder Cmd und `K` springt ins Suchfeld. Gesucht wird in Titeln und Texten aller Boards, die du sehen darfst. Das Feld kann auch [etwas ausführen](befehlsleiste.md), etwa einen Zettel anlegen.
 
-Die Uhr in der linken Leiste zeigt alles, was in den nächsten sieben Tagen fällig oder schon überfällig ist.
+Die Uhr in der linken Leiste zeigt alles, was in den nächsten sieben Tagen fällig oder schon überfällig ist. Weiter voraus schaut der [Kalender](kalender.md).
 
 ![Liste fälliger Zettel über alle Boards](bilder/faellig.png)
 

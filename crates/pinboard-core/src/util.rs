@@ -28,6 +28,11 @@ pub fn iso(seconds: i64) -> String {
     OffsetDateTime::from_unix_timestamp(seconds).ok().and_then(|t| t.format(&Rfc3339).ok()).unwrap_or_default()
 }
 
+/// Today in UTC, or so many days later.
+pub fn day(plus: i64) -> String {
+    iso(unix_now() + plus * 24 * 3600).chars().take(10).collect()
+}
+
 pub fn unix_now() -> i64 {
     OffsetDateTime::now_utc().unix_timestamp()
 }

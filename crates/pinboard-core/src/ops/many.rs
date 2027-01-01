@@ -362,7 +362,7 @@ fn copy_board(ctx: &Ctx, from: &str, title: &str, people: Option<&str>, made: &m
 
 const UNITS: [&str; 5] = ["day", "weekday", "week", "month", "year"];
 
-fn date(text: &str) -> Result<Date> {
+pub(super) fn date(text: &str) -> Result<Date> {
     let odd = || CoreError::Invalid("Das ist kein gültiges Datum.".into());
     let p: Vec<&str> = text.split('-').collect();
     let [y, m, d] = p.as_slice() else { return Err(odd()) };
@@ -370,7 +370,7 @@ fn date(text: &str) -> Result<Date> {
     Date::from_calendar_date(y.parse().map_err(|_| odd())?, month, d.parse().map_err(|_| odd())?).map_err(|_| odd())
 }
 
-fn iso(d: Date) -> String {
+pub(super) fn iso(d: Date) -> String {
     format!("{:04}-{:02}-{:02}", d.year(), u8::from(d.month()), d.day())
 }
 

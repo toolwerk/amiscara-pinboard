@@ -845,3 +845,61 @@ fn a_read_link_ends() {
     assert!(!open(&own));
     assert!(core.execute(&alex, "read_link_create", json!({"board": "P", "name": "N", "days": -1})).is_err());
 }
+
+#[test]
+fn the_calendar_and_the_look_back_go_over_all_boards() {
+    let w = world();
+    let anna = w.person("Anna");
+    for b in ["P", "Q"] {
+        w.run("board_create", json!({"title": b}));
+    }
+    w.run("member_set", json!({"board": "P", "account": "Anna", "role": "read"}));
+    let day = pinboard_core::util::day;
+    let note = |board: &str, title: &str, due: i64| w.run("note_create", json!({"board": board, "title": title, "due": day(due)}))["id"].as_i64().unwrap();
+    let (late, soon, other) = (note("P", "spät", -3), note("P", "bald", 2), note("Q", "fremd", 2));
+    note("P", "fern", 40);
+    let done = w.note("P", "fertig", None);
+    w.run("note_done", json!({"note": done}));
+    w.run("note_update", json!({"note": soon, "assignee": "Anna"}));
+    let ids = |v: &Value| v["notes"].as_array().unwrap().iter().map(|n| n["id"].as_i64().unwrap()).collect::<Vec<_>>();
+
+    let month = |who: &Principal, more: Value| {
+        let mut args = json!({"from": day(-5), "to": day(30)});
+        args.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        ids(&w.core.execute(who, "calendar", args).unwrap())
+    };
+    assert_eq!(month(&w.frank, json!({})), [late, soon, other]);
+    assert_eq!(month(&w.frank, json!({"board": "Q"})), [other]);
+    assert_eq!(month(&anna, json!({})), [late, soon], "only boards one may see");
+    assert_eq!(month(&anna, json!({"mine": true})), [soon]);
+    for bad in [json!({"from": day(1), "to": day(0)}), json!({"from": day(0), "to": day(900)}), json!({"from": "morgen", "to": day(0)})] {
+        assert!(w.core.execute(&w.frank, "calendar", bad).is_err());
+    }
+
+    let r = w.run("review", json!({}));
+    assert_eq!((ids(&r["done"]), ids(&r["overdue"]), ids(&r["next"])), (vec![done], vec![late], vec![soon, other]));
+    assert_eq!((r["created"]["total"].as_i64(), r["quiet"]["total"].as_i64()), (Some(5), Some(0)));
+    let hers = w.core.execute(&anna, "review", json!({})).unwrap();
+    assert!(!hers.to_string().contains("fremd"));
+    let before = w.run("review", json!({"from": day(-14), "to": day(-8)}));
+    assert_eq!((before["done"]["total"].as_i64(), before["created"]["total"].as_i64()), (Some(0), Some(0)));
+    w.run("board_delete", json!({"board": "Q"}));
+    assert_eq!(month(&w.frank, json!({})), [late, soon]);
+}
+
+#[test]
+fn the_weekly_mail_goes_out_once_a_week() {
+    let w = world();
+    let monday = pinboard_core::util::day(7);
+    let due = || w.core.weekly_letters(&pinboard_core::util::day(-3), &pinboard_core::util::day(3), &monday, 60).unwrap();
+    assert!(due().is_empty(), "only for those who want it");
+    assert!(w.core.execute(&w.frank, "notify_set", json!({"weekly": "immer"})).is_err());
+    w.run("notify_set", json!({"weekly": "all"}));
+    assert_eq!(w.run("notify_get", json!({}))["weekly"], "all");
+    assert!(w.core.weekly_letters("2020-01-06", "2020-01-12", "2020-01-13", 0).unwrap().is_empty(), "not for a week before it was wanted");
+    w.note("Übersicht", "neu", None);
+    let letters = due();
+    assert_eq!((letters.len(), letters[0].email.as_str(), letters[0].review["created"]["total"].as_i64()), (1, "frank@example.org", Some(1)));
+    w.core.weekly_sent(&letters[0].account, &monday).unwrap();
+    assert!(due().is_empty());
+}

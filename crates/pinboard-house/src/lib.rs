@@ -108,6 +108,10 @@ fn round(core: &Core, set: &Settings, post: &mut post::Post, now: &Zoned) -> pin
         core.set_house_value("archived_on", &today.to_string())?;
     }
     post.deliver(core)?;
+    // On Tuesday for a server that was off on Monday; later it is old news.
+    if matches!(now.weekday(), jiff::civil::Weekday::Monday | jiff::civil::Weekday::Tuesday) && now.hour() >= MORNING {
+        post.weekly(core, now)?;
+    }
     let wanted = core.backup_wanted()?;
     let tonight = set.keep > 0 && now.hour() >= NIGHT && core.house_value("backup_tried")?.as_deref() != Some(&today.to_string());
     if wanted || tonight {
