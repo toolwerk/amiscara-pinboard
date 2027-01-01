@@ -7,6 +7,7 @@ import { boardPicker } from './tree.js';
 import { linkMarks, boardRepo } from './links.js';
 import { quickNote, keys } from './quick.js';
 import { canDictate } from './speech.js';
+import { useBoard, passes, filterButton, filterChip, picked, isPicked, keepPicked, pick, pickBar, lasso, placesAround, tagChips, ruleText, newBoardDialog, copyBoard, archiveDialog } from './many.js';
 import { follow, unfollow, others, isHere, writers, drawMice } from './live.js';
 import { zoom, boardPoint, placeInView, viewTools, openView, closeView, isPanning } from './view.js';
 
@@ -22,6 +23,7 @@ export const current = () => board;
 
 export async function boardPage(id, note) {
   board = await api('board_get', { board: id });
+  useBoard(board.id);
   tab = null;
   render();
   follow(board.id, { change: changed, people: showPeople, again: () => refreshBoard().catch(() => {}) });
@@ -121,13 +123,18 @@ function render() {
   document.title = `${board.title} · Pinboard`;
   stage.className = 'admin-stage is-board';
   const edit = canEdit();
+  keepPicked(board);
   const canvas = h('div', { class: 'pb-canvas' });
   const surface = h('div', { class: 'pb-surface', 'data-board': board.id, 'data-view': `${board.id} ${board.arrangement}` }, narrow.matches ? canvas : h('div', { class: 'pb-world' }, canvas));
   const above = parents();
   const head = h('div', { class: `pb-head${above.length ? ' is-nested' : ''}` }, crumbs([...above, { text: board.title }]), h('h1', { class: 'sr-only' }, board.title),
-    h('div', { class: 'pb-head-info' }, h('span', {}, `${board.done} von ${board.total} erledigt${edit ? '' : ', nur lesen'}`), board.repo ? h('span', { class: board.repo.error ? 'text-error' : '', title: board.repo.error }, board.repo.error ? `GitHub: ${board.repo.repo}, Abgleich gestört` : `GitHub: ${board.repo.repo}`) : null),
+    h('div', { class: 'pb-head-info' }, h('span', {}, `${board.done} von ${board.total} erledigt${edit ? '' : ', nur lesen'}`), board.repo ? h('span', { class: board.repo.error ? 'text-error' : '', title: board.repo.error }, board.repo.error ? `GitHub: ${board.repo.repo}, Abgleich gestört` : `GitHub: ${board.repo.repo}`) : null,
+      board.template ? h('span', {}, 'Vorlage') : null, filterChip(board, render),
+      board.archived ? h('button', { type: 'button', class: 'btn btn-sm', onclick: archive }, icon('archive'), `${board.archived} im Archiv`) : null),
     h('div', { class: 'pb-head-actions' },
       narrow.matches && !others().length ? null : facesEl(),
+      board.notes.length ? filterButton(board, render) : null,
+      board.template ? h('button', { type: 'button', class: 'btn btn-sm', onclick: copy }, icon('layout-template'), 'Board daraus anlegen') : null,
       h('button', { type: 'button', class: 'btn btn-sm', onclick: share }, icon('users'), 'Teilen'),
       edit && !narrow.matches ? h('button', { type: 'button', class: 'btn btn-primary btn-sm', onclick: () => addNote() }, icon('plus'), 'Zettel anlegen') : null,
       h('button', { type: 'button', class: 'btn btn-square btn-sm', 'aria-label': 'Board-Optionen', 'aria-haspopup': 'menu', onclick: (e) => options(e.currentTarget) }, icon('ellipsis'))));
@@ -153,7 +160,11 @@ function render() {
   }
   if (!narrow.matches) {
     tools.append(...viewTools());
-    page.append(tools);
+    page.append(picked.size && edit ? pickBar(board, { act, redraw: render, swatches, pickBoard: pickFor }) : tools);
+    if (edit) lasso(surface, render);
+  } else if (picked.size && edit) {
+    page.querySelectorAll('.pb-mobile-add, .pb-mobile-mic').forEach((el) => el.remove());
+    page.append(pickBar(board, { act, redraw: render, swatches, pickBoard: pickFor }));
   }
   stage.replaceChildren(page);
   if (narrow.matches) surface.scrollTo(0, place);
@@ -163,8 +174,8 @@ function render() {
 const tool = (name, text, run) => h('button', { type: 'button', class: 'btn btn-ghost btn-sm', onclick: run }, icon(name), text);
 
 // ---- layouts
-const inColumn = (id) => board.notes.filter((n) => n.column_id === id);
-const loose = () => board.notes.filter((n) => free() || !n.column_id);
+const inColumn = (id) => board.notes.filter((n) => n.column_id === id && passes(n));
+const loose = () => board.notes.filter((n) => (free() || !n.column_id) && passes(n));
 
 function columnEl(c, notes) {
   return h('section', { class: 'pb-col', 'data-col': c.id || '' },
@@ -219,25 +230,26 @@ function excerpt(body) {
 
 function noteEl(n) {
   const edit = canEdit(), child = n.child?.accessible ? n.child : null;
-  const el = h('article', { class: `pb-note${n.done ? ' is-done' : ''}${n.child ? ' is-board' : ''}`, 'data-id': n.id, 'data-color': n.color, tabindex: 0, 'aria-label': `Zettel ${n.title}${n.done ? ', erledigt' : ''}` },
+  const el = h('article', { class: `pb-note${n.done ? ' is-done' : ''}${n.child ? ' is-board' : ''}${isPicked(n.id) ? ' is-picked' : ''}`, 'data-id': n.id, 'data-color': n.color, tabindex: 0, 'aria-label': `Zettel ${n.title}${n.done ? ', erledigt' : ''}${isPicked(n.id) ? ', ausgewählt' : ''}` },
     n.cover ? h('img', { class: 'pb-cover', src: `/bilder/${n.cover}`, alt: '', draggable: 'false' }) : null,
     h('div', { class: 'pb-note-top' }, n.icon ? h('span', { class: 'pb-icon' }, noteIcon(n.icon, 'size-5')) : null, h('h3', {}, n.title), edit ? h('button', { type: 'button', class: 'pb-more', 'aria-label': `Aktionen für „${n.title}“`, 'aria-haspopup': 'menu', onclick: (e) => noteMenu(e.currentTarget, n) }, icon('ellipsis')) : null),
-    excerpt(n.body) ? h('p', { class: 'pb-text' }, excerpt(n.body)) : null,
+    excerpt(n.body) ? h('p', { class: 'pb-text' }, excerpt(n.body)) : null, tagChips(n),
     child ? [h('div', { class: 'pb-mini', 'aria-hidden': 'true' }, child.columns.map((k) => h('span', {}, Array.from({ length: Math.min(k, 3) }, () => h('i'))))),
       h('div', { class: 'pb-bar', 'aria-hidden': 'true' }, h('i', { at: { width: `${child.total ? 100 * child.done / child.total : 0}%` } })),
       h('div', { class: 'pb-foot' }, h('span', { class: 'pb-progress' }, `${child.done} von ${child.total} erledigt`), h('a', { class: 'pb-open', href: `/board/${child.id}` }, 'Öffnen', icon('arrow-up-right', 'size-3.5')))] : null,
     n.child && !child ? h('p', { class: 'pb-text' }, 'Zeigt auf ein Board, auf das du keinen Zugriff hast.') : null,
     h('div', { class: 'pb-foot' }, h('div', { class: 'pb-meta' },
       n.due ? h('span', { class: !n.done && n.due < today() ? 'is-late' : '' }, icon('calendar', 'size-3.5'), !n.done && n.due < today() ? `überfällig, ${dateText(n.due)}` : dateText(n.due)) : null,
+      n.repeat ? h('span', { title: ruleText(n.repeat) }, icon('repeat', 'size-3.5'), h('span', { class: 'sr-only' }, ruleText(n.repeat))) : null,
       n.checklist ? h('span', {}, icon('list-checks', 'size-3.5'), `${n.checklist.done} von ${n.checklist.total}`) : null,
       n.comments ? h('span', { title: n.comments === 1 ? 'Ein Kommentar' : `${n.comments} Kommentare` }, icon('messages-square', 'size-3.5'), n.comments) : null, linkMarks(n),
       writers(n.id).length ? writingEl(writers(n.id)) : null),
     n.assignee ? h('span', { class: 'pb-who', title: `Zuständig: ${n.assignee.name}` }, face(n.assignee, true), h('span', { class: 'sr-only' }, `Zuständig: ${n.assignee.name}`)) : null,
     h('button', { type: 'button', class: 'pb-check', disabled: !edit, 'aria-pressed': String(n.done), 'aria-label': n.done ? `„${n.title}“ wieder öffnen` : `„${n.title}“ auf erledigt setzen`, onclick: () => act('note_done', { note: n.id, done: !n.done }) }, h('span', {}, n.done ? icon('check', 'size-3') : null))));
-  const show = () => openNote(n.id, { reload });
-  el.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target === el) show(); });
+  const show = (e) => (edit && (picked.size || e?.shiftKey || e?.ctrlKey || e?.metaKey) ? pick(n.id, render) : openNote(n.id, { reload }));
+  el.addEventListener('keydown', (e) => { if (e.target !== el) return; if (e.key === 'Enter') show(e); if (e.key === ' ' && edit) { e.preventDefault(); pick(n.id, render); } });
   if (edit && !narrow.matches) el.addEventListener('pointerdown', (e) => dragNote(e, n, el, show));
-  else el.addEventListener('click', (e) => { if (!e.target.closest('button,a')) show(); });
+  else el.addEventListener('click', (e) => { if (!e.target.closest('button,a')) show(e); });
   return el;
 }
 
@@ -248,7 +260,9 @@ function dragNote(e, n, el, show) {
   const start = { x: e.clientX, y: e.clientY }, box = el.getBoundingClientRect();
   el.style.transform = '';
   const canvas = stage.querySelector('.pb-canvas'), slot = h('div', { class: 'pb-slot' });
-  let target = null, last = e;
+  let target = null, last = e, others = null;
+  // One of several: the others come along.
+  const group = isPicked(n.id) && picked.size > 1, from = boardPoint(box.left, box.top);
   const move = (ev) => {
     if (ev.pointerId !== e.pointerId) return;
     // Released where no event reached us, such as outside the window.
@@ -259,6 +273,11 @@ function dragNote(e, n, el, show) {
       drag = n;
       closeMenu();
       slot.style.height = `${el.offsetHeight}px`;
+      if (group) {
+        others = placesAround(n.id, () => boardPoint(box.left + last.clientX - start.x, box.top + last.clientY - start.y));
+        canvas.querySelectorAll('.pb-note.is-picked').forEach((o) => o !== el && o.classList.add('is-along'));
+        el.append(h('span', { class: 'pb-along' }, picked.size));
+      }
       el.classList.add('is-drag');
       canvas.append(el);
       el.setPointerCapture(e.pointerId);
@@ -284,11 +303,13 @@ function dragNote(e, n, el, show) {
     removeEventListener('pointermove', move);
     removeEventListener('pointerup', end);
     removeEventListener('pointercancel', end);
-    if (!drag) { if (ev.type === 'pointerup') show(); return; }
+    if (!drag) { if (ev.type === 'pointerup') show(ev); return; }
     drag = null;
     if (ev.type === 'pointercancel') return render();
     const spot = boardPoint(box.left + last.clientX - start.x, box.top + last.clientY - start.y);
-    if (target?.column) await act('note_move', { note: n.id, column: target.column, before: target.before ?? undefined });
+    if (group && target?.column) await act('notes_change', { notes: [...picked], column: target.column }, `${picked.size} Zettel verschoben`);
+    else if (group && !(board.arrangement === 'columns')) await act('notes_change', { notes: [...picked], places: others(from) }, `${picked.size} Zettel verschoben`);
+    else if (target?.column) await act('note_move', { note: n.id, column: target.column, before: target.before ?? undefined });
     else if (board.arrangement === 'columns' && !target) render();
     else await act('note_move', { note: n.id, ...spot });
   };
@@ -338,7 +359,12 @@ function quick(speak) {
 }
 keys({ n: () => quick(false), ...(canDictate ? { d: () => quick(true) } : {}) });
 const addColumn = () => ask('Spalte anlegen', 'Titel', '', 'Spalte anlegen', (title) => act('column_create', { board: board.id, title }));
-const addBoard = () => ask('Board anlegen', 'Titel des Boards, das hier als Zettel hängt', '', 'Board anlegen', (title) => act('board_create', { title, parent: board.id }));
+const addBoard = () => newBoardDialog(app.boards, board.id, reload, narrow.matches || board.arrangement === 'columns' ? {} : placeInView());
+const archive = () => archiveDialog(board, canEdit(), (id) => openNote(id, { reload }), reload);
+/** Next to the original, if there is a board above it that may be changed. */
+const copy = () => { const up = app.boards.find((b) => b.id === app.boards.find((x) => x.id === board.id)?.parent_id); copyBoard(board, up && up.role !== 'read' ? up.id : null, async (made) => { await loadBoards(); go(`/board/${made.id}`); }); };
+const pickFor = (word, run) => pickBoard(`${word} auf ein anderes Board`, { button: 'Hierhin', none: 'Es gibt kein anderes Board, das du bearbeiten darfst.', allowed: (b) => b.id !== board.id && b.role !== 'read', pick: run });
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && picked.size && board && !document.querySelector('dialog[open], .pb-menu')) { picked.clear(); render(); } });
 
 export const swatches = (value, pick) => h('div', { class: 'pb-swatches', role: 'group', 'aria-label': 'Farbe' }, Object.entries(COLORS).map(([c, t]) =>
   h('button', { type: 'button', 'data-swatch': c, 'aria-label': t, title: t, 'aria-pressed': String(c === value), onclick: () => pick(c) })));
@@ -358,7 +384,10 @@ function noteMenu(anchor, n) {
     n.column_id && board.arrangement === 'mixed' ? { icon: 'sticky-note', text: 'Frei auf die Tafel', run: () => { const c = board.columns.find((x) => x.id === n.column_id); return act('note_move', { note: n.id, x: c.x + 290, y: c.y + 60 }); } } : null,
     { icon: 'folder', text: 'Auf ein anderes Board', run: () => otherBoard(n) },
     { line: true }, { node: swatches(n.color, (color) => { closeMenu(); act('note_update', { note: n.id, color }); }) },
-    { icon: 'image', text: 'Icon oder Bild', run: () => facePicker(n, reload) }, { line: true },
+    { icon: 'image', text: 'Icon oder Bild', run: () => facePicker(n, reload) },
+    { icon: 'copy', text: 'Kopieren', run: () => act('note_copy', { note: n.id }, `„${n.title}“ kopiert`) },
+    { icon: 'list-checks', text: 'Auswählen', sub: 'Um mehrere auf einmal zu ändern', run: () => pick(n.id, render) },
+    n.done ? { icon: 'archive', text: 'Ins Archiv', run: () => act('notes_change', { notes: [n.id], archived: true }, `„${n.title}“ liegt im Archiv`) } : null, { line: true },
     { icon: 'trash-2', text: 'Löschen', run: () => act('note_delete', { note: n.id }, `„${n.title}“ gelöscht`) },
   ]);
 }
@@ -375,6 +404,7 @@ function columnMenu(anchor, c) {
   menu(anchor, [
     { icon: 'pencil', text: 'Umbenennen', run: () => ask('Spalte umbenennen', 'Titel', c.title, 'Speichern', (title) => act('column_update', { column: c.id, title })) },
     { icon: 'check', text: c.marks_done ? 'Nicht mehr für Erledigtes' : 'Spalte für Erledigtes', sub: c.marks_done ? null : 'Erledigte Zettel wandern hierher', run: () => act('column_update', { column: c.id, marks_done: !c.marks_done }) },
+    c.marks_done ? { icon: 'archive', text: 'Alle ins Archiv', run: () => act('board_archive', { board: board.id }, 'Erledigtes liegt im Archiv') } : null,
     { line: true },
     { icon: 'trash-2', text: 'Spalte löschen', sub: 'Die Zettel bleiben auf der Tafel', run: () => act('column_delete', { column: c.id }, `Spalte „${c.title}“ gelöscht`) },
   ]);
@@ -388,6 +418,9 @@ function options(anchor) {
       { icon: 'pencil', text: 'Board umbenennen', run: () => ask('Board umbenennen', 'Titel', board.title, 'Speichern', (title) => act('board_update', { board: board.id, title })) }] : []),
     board.role === 'manage' ? { icon: 'code-xml', text: board.repo ? 'GitHub-Repo' : 'Mit GitHub-Repo verbinden', sub: board.repo ? (board.repo.error ? 'Der Abgleich klappt gerade nicht' : board.repo.repo) : null, run: () => boardRepo(board, reload) } : null,
     { icon: 'history', text: 'Verlauf', run: showHistory },
+    { icon: 'archive', text: 'Archiv', sub: board.archived ? `${board.archived} Zettel` : null, run: archive },
+    board.template ? null : { icon: 'copy', text: 'Board kopieren', sub: 'Mit allen Zetteln, wieder offen', run: copy },
+    canEdit() ? { icon: 'layout-template', text: board.template ? 'Ist keine Vorlage mehr' : 'Zur Vorlage machen', sub: board.template ? null : 'Erscheint beim Anlegen neuer Boards', run: () => act('board_update', { board: board.id, template: !board.template }) } : null,
     { icon: 'download', text: 'Exportieren', sub: 'Mit Bildern und Unterboards', run: () => location.assign(`/export/${board.id}`) },
     board.role === 'manage' ? { icon: 'trash-2', text: 'Board löschen', run: () => confirmDialog('Board löschen', `„${board.title}“ kommt in den Papierkorb. Dort kannst du es wiederherstellen.`, 'Board löschen', async () => {
       const parent = parents().at(-1)?.href;

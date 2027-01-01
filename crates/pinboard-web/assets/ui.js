@@ -50,12 +50,16 @@ export async function api(op, args = {}) {
 export function toast(text, error = false, action = null) {
   const el = h('div', { class: `alert ${error ? 'alert-error' : ''}` }, h('span', {}, text),
     action ? h('button', { type: 'button', class: 'btn btn-sm', onclick: () => { el.remove(); action.run(); } }, action.text) : null);
+  // Only the last one counts; a failure stays until its time is over.
+  document.querySelectorAll('#toasts > :not(.alert-error)').forEach((old) => old.remove());
   document.getElementById('toasts').append(el);
   setTimeout(() => el.remove(), error || action ? 7000 : 3500);
 }
 addEventListener('unhandledrejection', (e) => { toast(e.reason?.message || 'Das hat nicht geklappt.', true); });
 
 let open = null;
+/** A button that was drawn anew while its menu was open is still the same. */
+const sameAnchor = (el) => open.anchor === el || Boolean(open.anchor.dataset.menu && open.anchor.dataset.menu === el.dataset.menu);
 export function closeMenu() {
   open?.el.remove();
   open?.anchor?.focus?.({ preventScroll: true });
@@ -64,7 +68,7 @@ export function closeMenu() {
 
 /** A menu at an element. Entries: {title}, {line}, {node}, {icon,text,sub,run,checked}. */
 export function menu(anchor, entries) {
-  const again = open?.anchor === anchor;
+  const again = open && sameAnchor(anchor);
   closeMenu();
   if (again) return;
   const el = h('div', { class: 'pb-menu', role: 'menu' }, entries.filter(Boolean).map((e) => e.title ? h('div', { class: 'pb-menu-title' }, e.title)
@@ -76,14 +80,15 @@ export function menu(anchor, entries) {
   el.style.left = `${Math.max(8, Math.min(a.right - m.width, innerWidth - m.width - 8))}px`;
   el.style.top = `${a.bottom + m.height + 8 > innerHeight ? Math.max(8, a.top - m.height - 4) : a.bottom + 4}px`;
   open = { el, anchor };
-  el.querySelector('button')?.focus({ preventScroll: true });
+  const stops = () => [...el.querySelectorAll('button, input:not([tabindex])')];
+  stops()[0]?.focus({ preventScroll: true });
   el.addEventListener('keydown', (e) => {
-    const all = [...el.querySelectorAll('button')], i = all.indexOf(document.activeElement);
+    const all = stops(), i = all.indexOf(document.activeElement);
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeMenu(); }
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); all[(i + (e.key === 'ArrowDown' ? 1 : -1) + all.length) % all.length].focus(); }
   });
 }
-document.addEventListener('pointerdown', (e) => { if (open && !open.el.contains(e.target) && !open.anchor.contains(e.target)) closeMenu(); });
+document.addEventListener('pointerdown', (e) => { if (open && !open.el.contains(e.target) && !open.anchor.contains(e.target) && !(e.target.closest('[data-menu]') && sameAnchor(e.target.closest('[data-menu]')))) closeMenu(); });
 
 export function modal(box, onclose) {
   const d = h('dialog', { class: 'modal' }, box, h('form', { method: 'dialog', class: 'modal-backdrop' }, h('button', { 'aria-label': 'Schließen' })));
@@ -130,7 +135,7 @@ export function dateText(iso) {
   return d.toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' });
 }
 export const timeText = (iso) => new Date(iso).toLocaleString('de-DE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-export const CHANNELS = { web: 'im Browser', api: 'über die API', cli: 'über die Command Line', mcp: 'per MCP', nextcloud: 'aus Nextcloud', github: 'von GitHub' };
+export const CHANNELS = { web: 'im Browser', api: 'über die API', cli: 'über die Command Line', mcp: 'per MCP', nextcloud: 'aus Nextcloud', github: 'von GitHub', auto: 'von selbst' };
 export const COLORS = { yellow: 'Gelb', blue: 'Blau', green: 'Grün', pink: 'Rosa', white: 'Weiß' };
 export const ROLES = { read: 'Lesen', edit: 'Bearbeiten', manage: 'Verwalten' };
 export const roleSelect = (value, label, change) => h('select', { class: 'select w-auto', 'aria-label': label, onchange: (e) => change(e.target.value) },

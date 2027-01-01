@@ -7,7 +7,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::boards::{self, Arrangement};
-use super::talk;
+use super::{many, talk};
 use crate::ctx::{Ctx, Role};
 use crate::error::{CoreError, Result};
 use crate::icons::ICONS;
@@ -132,7 +132,7 @@ pub(super) fn view(ctx: &Ctx, id: i64) -> Result<Value> {
                 |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
             )?;
             let mut stmt = ctx.tx.prepare(
-                "SELECT (SELECT COUNT(*) FROM notes n WHERE n.column_id = c.id AND n.deleted_at IS NULL) FROM columns c
+                "SELECT (SELECT COUNT(*) FROM notes n WHERE n.column_id = c.id AND n.deleted_at IS NULL AND n.archived_at IS NULL) FROM columns c
                  WHERE c.board_id = ?1 AND c.deleted_at IS NULL ORDER BY c.x, c.id LIMIT 4",
             )?;
             let counts: Vec<i64> = stmt.query_map([&c], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
@@ -142,6 +142,7 @@ pub(super) fn view(ctx: &Ctx, id: i64) -> Result<Value> {
     };
     note["links"] = json!(super::links::of_note(ctx, id)?);
     note["comments"] = json!(talk::count(ctx, id)?);
+    many::extras(ctx, id, &mut note)?;
     note["assignee"] = match assignee {
         Some(a) => ctx.tx.query_row("SELECT id, name, kind FROM accounts WHERE id = ?1", [a], |r| Ok(json!({"id": r.get::<_, String>(0)?, "name": r.get::<_, String>(1)?, "kind": r.get::<_, String>(2)?})))?,
         None => Value::Null,
@@ -178,6 +179,13 @@ pub(crate) fn insert(ctx: &Ctx, board: &str, title: &str, body: &str, color: &st
     let id = ctx.tx.last_insert_rowid();
     ctx.created("notes", id);
     Ok(id)
+}
+
+/// A note that was just made shows a board, at its place if one is given.
+pub(super) fn stand_for(ctx: &Ctx, note: i64, child: &str, x: Option<f64>, y: Option<f64>) -> Result<()> {
+    let (x, y) = (x.map(util::check_coord).transpose()?, y.map(util::check_coord).transpose()?);
+    ctx.tx.execute("UPDATE notes SET child_board_id = ?2, x = COALESCE(?3, x), y = COALESCE(?4, y) WHERE id = ?1", params![note, child, x, y])?;
+    Ok(())
 }
 
 fn check_body(body: &str) -> Result<()> {
@@ -223,6 +231,10 @@ pub struct CreateArgs {
     pub icon: Option<String>,
     /// Wer zuständig ist: Id, Name, E-Mail-Adresse oder „ich“
     pub assignee: Option<String>,
+    /// Schlagworte
+    pub tags: Option<Vec<String>>,
+    /// Kommt nach dem Erledigen wieder: day, weekday, week, month oder year, auch „2 week“. Braucht due
+    pub repeat: Option<String>,
 }
 
 pub fn create(ctx: &Ctx, a: CreateArgs) -> Result<Value> {
@@ -243,6 +255,12 @@ pub fn create(ctx: &Ctx, a: CreateArgs) -> Result<Value> {
     if let Some(who) = &a.assignee {
         talk::assign(ctx, &board, id, who)?;
     }
+    if let Some(tags) = &a.tags {
+        many::set_tags(ctx, &board, id, tags)?;
+    }
+    if let Some(rule) = &a.repeat {
+        many::set_repeat(ctx, id, rule)?;
+    }
     talk::tell_mentioned(ctx, &board, id, "", &body)?;
     if let Some(column) = &a.column {
         to_column(ctx, &board, id, column, None)?;
@@ -253,7 +271,7 @@ pub fn create(ctx: &Ctx, a: CreateArgs) -> Result<Value> {
     Ok(json!({"id": id, "board_id": board}))
 }
 
-#[derive(Deserialize, JsonSchema)]
+#[derive(Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct UpdateArgs {
     /// Nummer des Zettels
@@ -273,6 +291,10 @@ pub struct UpdateArgs {
     pub cover: Option<String>,
     /// Wer zuständig ist: Id, Name, E-Mail-Adresse oder „ich“. Leer: niemand
     pub assignee: Option<String>,
+    /// Alle Schlagworte, ersetzt die bisherigen
+    pub tags: Option<Vec<String>>,
+    /// Kommt nach dem Erledigen wieder: day, weekday, week, month oder year, auch „2 week“. Leer: nicht
+    pub repeat: Option<String>,
 }
 
 pub fn update(ctx: &Ctx, a: UpdateArgs) -> Result<Value> {
@@ -301,7 +323,16 @@ pub fn update(ctx: &Ctx, a: UpdateArgs) -> Result<Value> {
     if let Some(d) = &a.due {
         let due = if d.trim().is_empty() { None } else { Some(util::check_date(d)?) };
         ctx.tx.execute("UPDATE notes SET due = ?2 WHERE id = ?1", params![a.note, due])?;
+        many::due_changed(ctx, a.note)?;
         parts.push("Fälligkeit");
+    }
+    if let Some(rule) = &a.repeat {
+        many::set_repeat(ctx, a.note, rule)?;
+        parts.push("Wiederholung");
+    }
+    if let Some(tags) = &a.tags {
+        many::set_tags(ctx, &board, a.note, tags)?;
+        parts.push("Schlagworte");
     }
     if let Some(i) = &a.icon {
         let icon = Some(i.trim()).filter(|i| !i.is_empty());
@@ -386,6 +417,7 @@ pub fn mv(ctx: &Ctx, a: MoveArgs) -> Result<Value> {
     let source = board_of(ctx, a.note, Role::Edit)?;
     ctx.touch("notes", a.note)?;
     let title = title_of(ctx, a.note)?;
+    let was: bool = ctx.tx.query_row("SELECT done FROM notes WHERE id = ?1", [a.note], |r| r.get(0))?;
     let mut board = source.clone();
     if let Some(other) = &a.board {
         let target = boards::find(ctx, other)?;
@@ -417,6 +449,7 @@ pub fn mv(ctx: &Ctx, a: MoveArgs) -> Result<Value> {
     } else {
         return Err(CoreError::Invalid("Nenne column, x und y oder board.".into()));
     };
+    many::finished(ctx, a.note, was)?;
     ctx.tx.execute("UPDATE notes SET updated_at = ?2 WHERE id = ?1", params![a.note, util::now()])?;
     let summary = if board == source {
         summary
@@ -451,6 +484,7 @@ pub fn done(ctx: &Ctx, a: DoneArgs) -> Result<Value> {
             && let Some(column) = boards::done_column(ctx.tx, &board)? {
                 follow_done(ctx, a.note, a.done, &column)?;
             }
+        many::finished(ctx, a.note, was)?;
         let title = title_of(ctx, a.note)?;
         ctx.change(&board, Some(a.note), if a.done { format!("„{title}“ erledigt") } else { format!("„{title}“ wieder geöffnet") });
     }
@@ -596,17 +630,19 @@ pub struct SearchArgs {
 
 pub fn search(ctx: &Ctx, a: SearchArgs) -> Result<Value> {
     let q = util::check_text(&a.query, "Der Suchtext", 200)?;
-    let like = format!("%{}%", q.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_"));
+    // „#Garten“ means the tag and nothing else.
+    let tag = q.strip_prefix('#').map(|t| t.trim().to_owned()).filter(|t| !t.is_empty());
+    let like = util::like(tag.as_deref().unwrap_or(&q));
     let mut stmt = ctx.tx.prepare(
-        "SELECT n.id, n.title, n.done, b.id, b.title FROM notes n JOIN boards b ON b.id = n.board_id AND b.deleted_at IS NULL
+        "SELECT n.id, n.title, n.done, b.id, b.title, n.archived_at IS NOT NULL FROM notes n JOIN boards b ON b.id = n.board_id AND b.deleted_at IS NULL
          JOIN access m ON m.board_id = b.id AND m.account_id = ?1
-         WHERE n.deleted_at IS NULL AND (n.title LIKE ?2 ESCAPE '\\' OR n.body LIKE ?2 ESCAPE '\\')
+         WHERE n.deleted_at IS NULL AND (EXISTS (SELECT 1 FROM json_each(n.tags) t WHERE t.value LIKE ?2 ESCAPE '\\') OR (NOT ?3 AND (n.title LIKE ?2 ESCAPE '\\' OR n.body LIKE ?2 ESCAPE '\\')))
          ORDER BY n.done, n.title LIKE ?2 ESCAPE '\\' DESC, n.updated_at DESC LIMIT 30",
     )?;
     let notes: Vec<Value> = stmt
-        .query_map(params![ctx.who.id, like], |r| {
+        .query_map(params![ctx.who.id, like, tag.is_some()], |r| {
             Ok(json!({"id": r.get::<_, i64>(0)?, "title": r.get::<_, String>(1)?, "done": r.get::<_, bool>(2)?,
-                      "board_id": r.get::<_, String>(3)?, "board": r.get::<_, String>(4)?}))
+                      "board_id": r.get::<_, String>(3)?, "board": r.get::<_, String>(4)?, "archived": r.get::<_, bool>(5)?}))
         })?
         .collect::<rusqlite::Result<_>>()?;
     let mut stmt = ctx.tx.prepare(
@@ -614,7 +650,7 @@ pub fn search(ctx: &Ctx, a: SearchArgs) -> Result<Value> {
          WHERE b.deleted_at IS NULL AND b.title LIKE ?2 ESCAPE '\\' ORDER BY b.title LIMIT 10",
     )?;
     let boards: Vec<Value> = stmt
-        .query_map(params![ctx.who.id, like], |r| Ok(json!({"id": r.get::<_, String>(0)?, "title": r.get::<_, String>(1)?})))?
+        .query_map(params![ctx.who.id, if tag.is_some() { String::new() } else { like }], |r| Ok(json!({"id": r.get::<_, String>(0)?, "title": r.get::<_, String>(1)?})))?
         .collect::<rusqlite::Result<_>>()?;
     Ok(json!({"boards": boards, "notes": notes}))
 }

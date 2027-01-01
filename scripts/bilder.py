@@ -142,10 +142,11 @@ def main():
         board("Technik", kino)
         for who in ("Berta Beispiel", "KI"): api(c, "member_set", board=bau, account=who, role="edit")
         api(c, "member_set", board=bau, group="Bauteam", role="edit")
-        holz = note(bau, "Holz bestellen", column="Offen", body="Zuschnitt vorher **ausmessen**.\n\n- [x] Maße aufschreiben\n- [ ] Angebot einholen\n- [ ] Anhänger leihen", due=day(4), icon="hammer", assignee="Berta Beispiel")
-        farbe = note(bau, "Farbe aussuchen", column="Offen", color="pink", icon="paintbrush", body="Zum Zaun passend.")
-        note(bau, "Fundament", column="In Arbeit", color="blue", body="- [x] Fläche abstecken\n- [x] Aushub\n- [ ] Kies verteilen", assignee="ich", due=day(1))
+        holz = note(bau, "Holz bestellen", column="Offen", body="Zuschnitt vorher **ausmessen**.\n\n- [x] Maße aufschreiben\n- [ ] Angebot einholen\n- [ ] Anhänger leihen", due=day(4), icon="hammer", assignee="Berta Beispiel", tags=["Einkauf"])
+        farbe = note(bau, "Farbe aussuchen", column="Offen", color="pink", icon="paintbrush", body="Zum Zaun passend.", tags=["Einkauf", "Außen"])
+        note(bau, "Fundament", column="In Arbeit", color="blue", body="- [x] Fläche abstecken\n- [x] Aushub\n- [ ] Kies verteilen", assignee="ich", due=day(1), tags=["Außen"])
         api(c, "note_done", note=note(bau, "Skizze zeichnen", column="Offen", color="green"))
+        note(bau, "Rasen mähen", column="Offen", color="green", due=day(8), repeat="2 week", tags=["Außen"])
         note(bau, "Idee: Regenrinne", x=884, y=40, color="white", body="Wasser in die Tonne leiten")
         fest = api(c, "board_create", title="Einweihung", parent=bau)["id"]
         for t in ("Einladung", "Grill", "Musik"): last = note(fest, t, column="Offen")
@@ -175,6 +176,9 @@ def main():
         g.locator("input[type=search]").first.fill("holz"); g.wait_for_selector(".pb-results a"); shot("suche"); g.locator("input[type=search]").first.fill("")
         g.keyboard.press("Escape"); g.locator(".pb-surface").click(position={"x": 900, "y": 560})
         g.keyboard.press("d"); g.wait_for_timeout(400); g.evaluate("say('dachpappe besorgen')"); shot("diktat-titel"); close()
+        for t in ("Holz", "Farbe", "Fundament"): note_of(t).click(modifiers=["Control"])
+        g.wait_for_selector(".pb-pick-bar"); shot("auswahl"); close()
+        g.get_by_role("button", name="Filtern").click(); g.locator(".pb-filter-row", has_text="Außen").click(); shot("filter"); close(); g.get_by_title("Filter aufheben").click()
         at(f"/board/{kino}", ".pb-note"); shot("anordnung-spalten")
         at(f"/board/{ideen}", ".pb-note"); shot("anordnung-frei")
         at(f"/board/{fest}", ".pb-note"); shot("unterboard")
@@ -226,6 +230,14 @@ def main():
         api(c, "comment_add", note=zeiten, body="Danke für den Hinweis, ich ändere es heute.")
         at(f"/board/{web}?zettel={zeiten}", ".pb-comment >> nth=1"); shot("github-issue"); close()
         g.get_by_label("Board-Optionen").click(); g.get_by_role("menuitem", name="GitHub-Repo").click(); g.wait_for_selector("#repo"); shot("github-repo"); close()
+
+        # ---- Archiv, Wiederholung, Vorlagen
+        for i, t in enumerate(("Fläche vermessen", "Genehmigung geprüft", "Nachbarn gefragt")): api(c, "note_done", note=note(bau, t, column="Offen", tags=["Planung"] if i else []))
+        api(c, "board_archive", board=bau)
+        at(f"/board/{bau}", ".pb-note"); g.get_by_role("button", name="im Archiv").click(); g.wait_for_selector("dialog .pb-link"); shot("archiv"); close()
+        note_of("Rasen").click(); g.wait_for_selector(".pb-tag-editor"); shot("wiederholen"); close()
+        api(c, "board_update", board=fest, template=True)
+        at(f"/board/{ideen}", ".pb-note"); g.locator(".pb-tools").get_by_role("button", name="Board").click(); g.fill("#nb-title", "Sommerfest"); g.select_option("#nb-from", label="Einweihung"); shot("vorlage"); close()
 
         # ---- Einstellungen
         pages = {"darstellung": ("darstellung", ".pb-preview"), "zugaenge": ("zugang", ".admin-card"), "benachrichtigungen": ("benachrichtigungen", "#ntfy"),

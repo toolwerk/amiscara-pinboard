@@ -29,6 +29,10 @@ Der Server ist maßgeblich. Jede Änderung läuft in einer Transaktion und legt 
 
 Ein Board ist mit Konten (`members`) und Gruppen (`board_groups`) geteilt. Die Sicht `access` liefert je Konto das höchste Recht, alle Abfragen benutzen nur sie. Gruppen aus Keycloak werden bei jeder Anmeldung neu gesetzt. Mindestens eine Person verwaltet jedes Board selbst, nicht nur über eine Gruppe.
 
+## Erledigt, Archiv und Wiederholung
+
+Erledigt wird ein Zettel auf vielen Wegen: Haken, Spalte, Abgleich, mehrere auf einmal. Was daraus folgt, hängt deshalb nicht am einzelnen Vorgang. Zeitpunkt und Archiv pflegen Trigger der Datenbank, den nächsten Zettel einer Wiederholung legt eine gemeinsame Stelle in `ops/many.rs` in derselben Transaktion an. So bleibt es ein Eintrag im Verlauf und ein Schritt zurück.
+
 ## Abgleich mit Nextcloud und GitHub
 
 Die Vorgänge schreiben nur auf, was verknüpft sein soll. Mit den Diensten spricht ein eigener Thread: kurz nach einer Änderung im Pinboard und einmal pro Minute für Änderungen dort. Das Pinboard muss dafür nicht aus dem Internet erreichbar sein.

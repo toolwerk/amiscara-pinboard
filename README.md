@@ -4,7 +4,7 @@ Kanban-Board und Notizzettel auf einer großen Tafel. Zettel hängen frei oder s
 
 ![Board mit drei Spalten, freien Zetteln und einem Unterboard](docs/bilder/board-hell.png)
 
-**Stand:** Version 0.5.0. Alles im Einzelnen erklärt das [Handbuch](docs/README.md), was noch kommt, steht im [Umsetzungsplan](docs/umsetzungsplan.md).
+**Stand:** Version 0.6.0. Alles im Einzelnen erklärt das [Handbuch](docs/README.md), was noch kommt, steht im [Umsetzungsplan](docs/umsetzungsplan.md).
 
 ## Was es kann
 
@@ -13,6 +13,8 @@ Kanban-Board und Notizzettel auf einer großen Tafel. Zettel hängen frei oder s
 - [Anordnung pro Board](docs/boards.md): gemischt, nur Spalten oder nur frei. Zoom, Vollbild, in alle Richtungen verschieben
 - [Zettel](docs/zettel.md) mit Markdown, Checklisten, Bildern, Farbe, Icon, Fälligkeit und Erledigt-Haken
 - Jeder Zettel kann [selbst ein Board sein](docs/boards.md#boards-in-boards) und zeigt dann „n von y erledigt“
+- [Schlagworte, Filter, Mehrfachauswahl und Archiv](docs/viele-zettel.md) für volle Tafeln
+- [Vorlagen und Zettel, die wiederkommen](docs/vorlagen-und-wiederholung.md)
 - [Diktieren](docs/diktat.md): Taste `D` drücken, Titel sagen, fertig
 - [Verlauf](docs/boards.md#verlauf-und-rückgängig) mit Rückgängig für jede Änderung, egal woher sie kam
 
@@ -33,13 +35,15 @@ Kanban-Board und Notizzettel auf einer großen Tafel. Zettel hängen frei oder s
 
 - [Personen, Gruppen und Dienste](docs/verwaltung.md) im Browser verwalten, Anmeldung mit Passwort oder über [Keycloak](docs/keycloak.md)
 - [Sicherung jede Nacht](docs/sicherung-und-export.md), Export pro Board als Markdown und JSON
-- [Hell und dunkel](docs/darstellung.md), Akzentfarbe, Untergrund und Muster wählbar
+- [Hell und dunkel](docs/darstellung.md), Akzentfarbe, Untergrund und Muster wählbar, [als App installierbar](docs/als-app.md)
 
 | Ein Zettel mit Kommentaren und Verknüpfungen | Meine Zettel |
 |---|---|
 | ![Geöffneter Zettel mit Checkliste, Kommentaren, Aufgabe und Termin](docs/bilder/zettel.png) | ![Alle offenen Zettel einer Person, nach Fälligkeit](docs/bilder/meine-zettel.png) |
 | **Diktieren** | **Benachrichtigungen** |
 | ![Geöffneter Zettel, dessen Text gerade diktiert wird](docs/bilder/diktat.png) | ![Die Glocke mit neuen Nachrichten](docs/bilder/glocke.png) |
+| **Mehrere Zettel auf einmal** | **Filtern** |
+| ![Drei ausgewählte Zettel mit der Leiste für gemeinsame Änderungen](docs/bilder/auswahl.png) | ![Board, gefiltert nach einem Schlagwort](docs/bilder/filter.png) |
 | **Dunkel** | **Nur frei** |
 | ![Das Board im Dunkelmodus](docs/bilder/board-dunkel.png) | ![Tafel ohne Spalten](docs/bilder/anordnung-frei.png) |
 

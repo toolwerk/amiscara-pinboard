@@ -35,10 +35,12 @@ Jeder Zettel hat einen Haken, unabhängig von Spalten. Gibt es eine Spalte für 
 
 - **Fällig:** ein Tag ohne Uhrzeit. Überfälliges ist auf dem Zettel unterstrichen. Am Tag selbst gibt es eine [Benachrichtigung](benachrichtigungen.md).
 - **Farbe:** Gelb, Blau, Grün, Rosa oder Weiß.
+- **Wiederholen:** siehe [Zettel, die wiederkommen](vorlagen-und-wiederholung.md#zettel-die-wiederkommen).
+- **Schlagworte:** siehe [Viele Zettel im Griff](viele-zettel.md#schlagworte).
 - **Zuständig:** siehe [Zuständige und Kommentare](zustaendige-und-kommentare.md).
 
 ## Das Menü am Zettel
 
 ![Menü eines Zettels](bilder/zettelmenue.png)
 
-Die drei Punkte sparen das Öffnen: erledigen, selbst übernehmen, in ein Board verwandeln, in eine andere Spalte oder auf ein anderes Board legen, Farbe wechseln, löschen. Ein gelöschter Zettel kommt mit „Rückgängig“ oder über den Verlauf wieder.
+Die drei Punkte sparen das Öffnen: erledigen, selbst übernehmen, in ein Board verwandeln, in eine andere Spalte oder auf ein anderes Board legen, Farbe wechseln, kopieren, auswählen, archivieren, löschen. Ein gelöschter Zettel kommt mit „Rückgängig“ oder über den Verlauf wieder.

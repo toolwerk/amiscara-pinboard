@@ -6,6 +6,7 @@ pub mod boards;
 pub mod groups;
 pub mod house;
 pub mod links;
+pub mod many;
 pub mod notes;
 pub mod talk;
 
@@ -65,7 +66,7 @@ pub static OPS: &[OpSpec] = &[
     op!("board_list", Read, Nothing, boards::list, "Listet alle Boards, auf die du Zugriff hast, mit Fortschritt (done von total), deinem Recht und dem übergeordneten Board (parent_id)."),
     op!("board_get", Read, boards::GetArgs, boards::get, "Zeigt ein Board mit Spalten und allen Zetteln. board ist die Id oder der genaue Titel. Mit known_version kommt nur unchanged zurück, wenn sich nichts geändert hat."),
     op!("board_create", Write, boards::CreateArgs, boards::create, "Legt ein Board an. arrangement: mixed (Spalten und freie Zettel, Vorgabe), columns (nur Spalten) oder free (ohne Spalten). Ohne columns entstehen Offen, In Arbeit und Erledigt; eine leere Liste legt keine an. Mit parent entsteht auf diesem Board ein Zettel, der auf das neue Board zeigt."),
-    op!("board_update", Write, boards::UpdateArgs, boards::update, "Ändert Titel oder Anordnung eines Boards. Beim Wechsel der Anordnung geht nichts verloren."),
+    op!("board_update", Write, boards::UpdateArgs, boards::update, "Ändert Titel oder Anordnung eines Boards. Beim Wechsel der Anordnung geht nichts verloren. template macht es zur Vorlage, archive_after räumt Erledigtes nach so vielen Tagen ins Archiv."),
     op!("board_delete", Destructive, boards::BoardArgs, boards::delete, "Legt ein Board in den Papierkorb. Braucht das Recht manage. Mit board_restore kommt es zurück."),
     op!("board_trash", Read, Nothing, boards::trash, "Listet gelöschte Boards, die du wiederherstellen darfst."),
     op!("board_restore", Write, boards::IdArgs, boards::restore, "Holt ein Board aus dem Papierkorb zurück (id aus board_trash)."),
@@ -73,8 +74,8 @@ pub static OPS: &[OpSpec] = &[
     op!("column_update", Write, boards::ColumnUpdateArgs, boards::column_update, "Ändert Titel, Lage oder marks_done einer Spalte (column ist die Id)."),
     op!("column_delete", Destructive, boards::ColumnArgs, boards::column_delete, "Löscht eine Spalte. Ihre Zettel bleiben und liegen danach frei auf der Tafel."),
     op!("note_get", Read, notes::NoteArgs, notes::get, "Zeigt einen Zettel (note ist seine Nummer) mit Text, HTML-Fassung, Kommentaren (comment_list) und Verlauf."),
-    op!("note_create", Write, notes::CreateArgs, notes::create, "Legt einen Zettel an. body ist Markdown, „- [ ] Text“ wird zur Checkliste. column ist Id oder Titel einer Spalte; ohne column liegt der Zettel frei. due als JJJJ-MM-TT. color: yellow, blue, green, pink, white. assignee: wer zuständig ist."),
-    op!("note_update", Write, notes::UpdateArgs, notes::update, "Ändert Titel, Text, Farbe, Fälligkeit, zuständiges Konto (assignee), Icon (icon: Name aus icon_list) oder Titelbild (cover: Id eines Bildes dieses Zettels). Nicht genannte Felder bleiben, ein leerer Text bei due, assignee, icon oder cover nimmt die Angabe weg."),
+    op!("note_create", Write, notes::CreateArgs, notes::create, "Legt einen Zettel an. body ist Markdown, „- [ ] Text“ wird zur Checkliste. column ist Id oder Titel einer Spalte; ohne column liegt der Zettel frei. due als JJJJ-MM-TT. color: yellow, blue, green, pink, white. assignee: wer zuständig ist. tags: Schlagworte. repeat: kommt nach dem Erledigen mit neuem Datum wieder."),
+    op!("note_update", Write, notes::UpdateArgs, notes::update, "Ändert Titel, Text, Farbe, Fälligkeit, Wiederholung (repeat), Schlagworte (tags), zuständiges Konto (assignee), Icon (icon: Name aus icon_list) oder Titelbild (cover: Id eines Bildes dieses Zettels). Nicht genannte Felder bleiben, ein leerer Text bei due, repeat, assignee, icon oder cover nimmt die Angabe weg."),
     op!("assigned_list", Read, talk::AssignedArgs, talk::assigned_list, "Listet über alle Boards die offenen Zettel, für die jemand zuständig ist, ohne account die eigenen."),
     op!("comment_add", Write, talk::CommentAddArgs, talk::comment_add, "Schreibt einen Kommentar zu einem Zettel. @Name benachrichtigt eine Person oder Gruppe, die das Board sieht. Die zuständige Person und alle, die dort schon kommentiert haben, hören auch davon."),
     op!("comment_update", Write, talk::CommentUpdateArgs, talk::comment_update, "Ändert einen eigenen Kommentar."),
@@ -86,6 +87,13 @@ pub static OPS: &[OpSpec] = &[
     op!("board_export", Read, house::ExportArgs, house::board_export, "Gibt ein Board als Text zurück: markdown zum Lesen oder json mit allen Angaben."),
     op!("backup_list", Read, Nothing, house::backup_list, "Zeigt die Sicherungen des Servers, nur für die Verwaltung."),
     op!("backup_now", Write, Nothing, house::backup_now, "Startet eine Sicherung sofort, nur für die Verwaltung. Den Stand zeigt backup_list."),
+    op!("notes_change", Write, many::ChangeArgs, many::change, "Ändert mehrere Zettel eines Boards auf einmal: erledigt, Spalte, Board, Farbe, Fälligkeit, Zuständige, Schlagworte (add_tags, remove_tags) oder Archiv. Ein Schritt im Verlauf, ein Schritt zurück."),
+    op!("notes_delete", Destructive, many::NotesArgs, many::delete, "Löscht mehrere Zettel eines Boards auf einmal. Mit undo kommen alle zurück."),
+    op!("note_copy", Write, notes::NoteArgs, many::note_copy, "Kopiert einen Zettel mit Text, Bildern, Farbe und Schlagworten. Die Checkliste ist wieder offen. Kommentare, Verknüpfungen und Zuständige bleiben beim alten."),
+    op!("tag_list", Read, many::TagArgs, many::tag_list, "Listet die Schlagworte eines Boards oder aller Boards, mit der Zahl der Zettel (total) und der offenen (open)."),
+    op!("board_copy", Write, many::CopyArgs, many::board_copy, "Legt ein neues Board aus einem vorhandenen oder einer Vorlage an: Spalten, Zettel und Unterboards, alles wieder offen. Daten, Zuständige, Kommentare und Verknüpfungen kommen nicht mit. Mit parent entsteht dort ein Zettel dazu."),
+    op!("board_archive", Write, many::ArchiveArgs, many::board_archive, "Legt alle erledigten Zettel eines Boards ins Archiv, mit days nur die, die so lange erledigt sind. Sie zählen weiter zum Fortschritt."),
+    op!("archive_list", Read, many::ArchiveListArgs, many::archive_list, "Listet die Zettel im Archiv eines Boards, zuletzt erledigte zuerst. Zurück kommen sie mit notes_change und archived=false oder wenn sie wieder geöffnet werden."),
     op!("icon_list", Read, Nothing, notes::icon_list, "Listet die Icons, die ein Zettel tragen kann."),
     op!("note_move", Write, notes::MoveArgs, notes::mv, "Verschiebt einen Zettel: mit column in eine Spalte (before: Nummer des Zettels, vor dem er liegen soll), mit x und y frei auf die Tafel, mit board auf ein anderes Board. Landet er in der Spalte für Erledigtes, ist er erledigt."),
     op!("note_done", Write, notes::DoneArgs, notes::done, "Setzt einen Zettel auf erledigt oder mit done=false wieder auf offen. Gibt es eine Spalte für Erledigtes, wandert er dorthin und beim Öffnen wieder zurück."),
@@ -93,7 +101,7 @@ pub static OPS: &[OpSpec] = &[
     op!("note_link_board", Write, notes::LinkArgs, notes::link_board, "Lässt einen Zettel auf ein vorhandenes Board zeigen. Ohne board wird der Verweis gelöst; das Board bleibt."),
     op!("note_delete", Destructive, notes::NoteArgs, notes::delete, "Löscht einen Zettel. Mit undo kommt er zurück."),
     op!("image_add", Write, notes::ImageArgs, notes::image_add, "Hängt ein Bild an einen Zettel (PNG, JPEG, GIF oder WebP, höchstens 8 MB, Inhalt als Base64) und fügt es am Ende des Textes ein, mit cover=true als Titelbild oben auf dem Zettel."),
-    op!("search", Read, notes::SearchArgs, notes::search, "Sucht in Titeln und Texten der Zettel und in den Titeln der Boards."),
+    op!("search", Read, notes::SearchArgs, notes::search, "Sucht in Titeln, Texten und Schlagworten der Zettel und in den Titeln der Boards. „#Garten“ sucht nur das Schlagwort."),
     op!("due_list", Read, notes::DueArgs, notes::due_list, "Listet offene Zettel mit Fälligkeit bis zu einem Tag (until als JJJJ-MM-TT, Vorgabe heute in UTC), älteste zuerst."),
     op!("history", Read, boards::HistoryArgs, boards::history, "Zeigt den Verlauf eines Boards, neueste Änderung zuerst: wer, über welchen Weg, was."),
     op!("undo", Write, boards::UndoArgs, boards::undo, "Nimmt die letzte eigene Änderung auf einem Board zurück oder mit change eine bestimmte aus history. Geht nicht, wenn dieselben Zettel danach geändert wurden."),

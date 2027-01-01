@@ -57,11 +57,15 @@ Die Uhr in der linken Leiste zeigt alles, was in den nächsten sieben Tagen fäl
 
 Jede Änderung steht im Verlauf: was, von wem, wann und auf welchem Weg (Browser, Command Line, MCP, Nextcloud, GitHub). „Zurück“ nimmt eine einzelne Änderung zurück, auch eine ältere. Hat danach jemand dieselbe Stelle geändert, sagt das Pinboard das und lässt sie stehen. „Rückgängig“ in der Werkzeugleiste nimmt die letzte eigene Änderung zurück.
 
+Was nachts von allein ins Archiv wandert, steht im Verlauf mit dem Zusatz „von selbst“.
+
 ## Board-Optionen
 
-![Menü mit Anordnung, Umbenennen, GitHub, Verlauf, Exportieren und Löschen](bilder/board-optionen.png)
+![Menü mit Anordnung, Archiv, Kopieren, Vorlage, Exportieren und Löschen](bilder/board-optionen.png)
 
 - **Mit GitHub-Repo verbinden:** siehe [Nextcloud und GitHub](verbindungen.md#github)
+- **Archiv:** siehe [Viele Zettel im Griff](viele-zettel.md#archiv)
+- **Board kopieren, zur Vorlage machen:** siehe [Vorlagen](vorlagen-und-wiederholung.md#board-vorlagen)
 - **Exportieren:** siehe [Sicherung und Export](sicherung-und-export.md#ein-board-mitnehmen)
 - **Board löschen:** legt es in den Papierkorb unter Einstellungen. Dort lässt es sich wiederherstellen. Von selbst geleert wird er nicht.
 

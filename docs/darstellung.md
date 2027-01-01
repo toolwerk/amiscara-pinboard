@@ -25,3 +25,5 @@ Unter Einstellungen, Darstellung. Die Auswahl gilt für den jeweiligen Browser, 
 | Strg oder Cmd und `K` | Suchen |
 | Strg oder Cmd und Eingabe | Text oder Kommentar speichern |
 | Eingabe auf einem Zettel | Zettel öffnen |
+| Leertaste auf einem Zettel | Zettel auswählen |
+| Esc | Auswahl aufheben |

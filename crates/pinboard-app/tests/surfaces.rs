@@ -54,7 +54,7 @@ async fn the_command_line_does_a_day_of_work() {
     let s = server().await;
     let ok = |r: Result<String, String>| r.unwrap();
     ok(cli(&s, Command::NewBoard { title: "Dorfkino".into(), parent: Some("Übersicht".into()), arrangement: None }).await);
-    let add = Command::Add { title: "Lampe tauschen".into(), board: "Dorfkino".into(), column: Some("Offen".into()), body: Some("- [x] a\n- [ ] b".into()), due: Some("2027-01-08".into()), color: None, assignee: None };
+    let add = Command::Add { title: "Lampe tauschen".into(), board: "Dorfkino".into(), column: Some("Offen".into()), body: Some("- [x] a\n- [ ] b".into()), due: Some("2027-01-08".into()), color: None, assignee: None, tags: None, repeat: None };
     assert_eq!(ok(cli(&s, add).await), "Zettel 2 angelegt");
     ok(cli(&s, Command::Move { note: 2, column: Some("In Arbeit".into()), board: None, x: None, y: None }).await);
     ok(cli(&s, Command::Done { note: 2 }).await);

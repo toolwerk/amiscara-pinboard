@@ -82,7 +82,7 @@ fn collect(ctx: &Ctx, board: &str) -> Result<Value> {
         let comments: Vec<Value> = talk::of_note(ctx, id)?.iter().map(|c| json!({"account": c["account"], "at": c["at"], "body": c["body"]})).collect();
         let links: Vec<&Value> = n["links"].as_array().into_iter().flatten().map(|l| &l["url"]).filter(|u| u.is_string()).collect();
         all.push(json!({"id": id, "title": n["title"], "body": n["body"], "color": n["color"], "icon": n["icon"], "cover": n["cover"], "column_id": n["column_id"], "x": n["x"], "y": n["y"],
-            "done": n["done"], "due": n["due"], "assignee": n["assignee"]["name"], "created_at": created, "updated_at": n["updated_at"],
+            "done": n["done"], "due": n["due"], "assignee": n["assignee"]["name"], "created_at": created, "updated_at": n["updated_at"], "tags": n["tags"], "repeat": n["repeat"], "archived": n["archived"],
             "child_board": if n["child"]["accessible"] == true { n["child"]["title"].clone() } else { Value::Null }, "child_board_id": n["child"]["id"],
             "urls": links, "comments": comments}));
     }
@@ -105,6 +105,8 @@ fn markdown(data: &Value) -> String {
             for (key, name) in [("due", "Fällig"), ("assignee", "Zuständig"), ("child_board", "Eigenes Board")] {
                 if n[key].is_string() { facts.push(format!("{name}: {}", word(&n[key]))); }
             }
+            let tags: Vec<String> = n["tags"].as_array().into_iter().flatten().filter_map(Value::as_str).map(|t| format!("#{}", t.replace(' ', "-"))).collect();
+            if !tags.is_empty() { facts.push(tags.join(" ")); }
             facts.extend(n["urls"].as_array().into_iter().flatten().map(&word));
             if !facts.is_empty() { out += &format!("\n{}\n", facts.join(", ")); }
             if n["cover"].is_string() { out += &format!("\n![Titelbild](/bilder/{})\n", word(&n["cover"])); }
@@ -118,9 +120,10 @@ fn markdown(data: &Value) -> String {
     let columns = data["columns"].as_array().unwrap_or(&empty);
     let free = data["board"]["arrangement"] == "free";
     for c in columns.iter().filter(|_| !free) {
-        part(&word(&c["title"]), all.iter().filter(|n| n["column_id"] == c["id"]).collect());
+        part(&word(&c["title"]), all.iter().filter(|n| n["column_id"] == c["id"] && n["archived"] != true).collect());
     }
-    part("Freie Zettel", all.iter().filter(|n| free || !n["column_id"].is_string()).collect());
+    part("Freie Zettel", all.iter().filter(|n| n["archived"] != true && (free || !n["column_id"].is_string())).collect());
+    part("Archiv", all.iter().filter(|n| n["archived"] == true).collect());
     out
 }
 

@@ -61,7 +61,7 @@ docker compose exec pinboard pinboard backup /data/vor-dem-umbau.sqlite
 Board-Optionen, „Exportieren“ lädt eine ZIP-Datei herunter. Darin sind für das Board und jedes Unterboard, das du sehen darfst:
 
 - eine **Markdown-Datei** zum Lesen und Weiterverarbeiten, etwa in Obsidian: Spalten als Überschriften, Zettel mit Text, Fälligkeit, Zuständigen und Kommentaren
-- eine **JSON-Datei** mit allen Angaben, auch Farbe, Platz auf der Tafel und Icon
+- eine **JSON-Datei** mit allen Angaben, auch Farbe, Platz auf der Tafel, Icon und Wiederholung
 - der Ordner `bilder`
 
 Der Export braucht nur das Recht „Lesen“. Einen Import gibt es noch nicht, zum Zurückspielen sind die Sicherungen da.

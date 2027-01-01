@@ -64,6 +64,25 @@ pub enum Right {
 }
 
 #[derive(Subcommand)]
+pub enum Archive {
+    /// Listet, was im Archiv liegt
+    List {
+        board: String,
+        #[arg(long)]
+        query: Option<String>,
+    },
+    /// Legt alle erledigten Zettel ins Archiv
+    Done {
+        board: String,
+        /// Nur was seit mindestens so vielen Tagen erledigt ist
+        #[arg(long)]
+        days: Option<i64>,
+    },
+    /// Räumt Erledigtes künftig nach so vielen Tagen von selbst weg, 0: nicht mehr
+    Auto { board: String, days: i64 },
+}
+
+#[derive(Subcommand)]
 pub enum Comment {
     /// Schreibt einen Kommentar in Markdown. @Name benachrichtigt eine Person oder Gruppe
     Add { note: i64, text: String },
@@ -325,6 +344,12 @@ pub enum Command {
         /// Wer zuständig ist: Name, E-Mail-Adresse oder „ich“
         #[arg(long)]
         assignee: Option<String>,
+        /// Schlagworte, mit Komma getrennt
+        #[arg(long, value_delimiter = ',')]
+        tags: Option<Vec<String>>,
+        /// Kommt wieder: day, weekday, week, month oder year, auch „2 week“. Braucht --due
+        #[arg(long)]
+        repeat: Option<String>,
     },
     /// Zeigt einen Zettel
     Note { note: i64 },
@@ -343,6 +368,9 @@ pub enum Command {
         /// Name aus `pinboard call icon_list`, leer nimmt das Icon weg
         #[arg(long)]
         icon: Option<String>,
+        /// Kommt wieder: day, weekday, week, month oder year, auch „2 week“. Leer: nicht mehr
+        #[arg(long)]
+        repeat: Option<String>,
     },
     /// Verschiebt einen Zettel in eine Spalte, frei auf die Tafel oder auf ein anderes Board
     Move {
@@ -358,6 +386,62 @@ pub enum Command {
     },
     /// Gibt einen Zettel jemandem: Name, E-Mail-Adresse oder „ich“. Ohne Angabe ist niemand mehr zuständig
     Assign { note: i64, who: Option<String> },
+    /// Ändert mehrere Zettel eines Boards auf einmal
+    Change {
+        #[arg(required = true)]
+        notes: Vec<i64>,
+        /// true oder false
+        #[arg(long)]
+        done: Option<bool>,
+        #[arg(long)]
+        column: Option<String>,
+        /// Auf ein anderes Board legen
+        #[arg(long)]
+        board: Option<String>,
+        #[arg(long)]
+        color: Option<String>,
+        /// JJJJ-MM-TT, leer nimmt das Datum weg
+        #[arg(long)]
+        due: Option<String>,
+        /// Name, E-Mail-Adresse oder „ich“, leer: niemand
+        #[arg(long)]
+        assignee: Option<String>,
+        /// Schlagworte dazu, mit Komma getrennt
+        #[arg(long, value_delimiter = ',')]
+        add_tags: Option<Vec<String>>,
+        /// Schlagworte weg, mit Komma getrennt
+        #[arg(long, value_delimiter = ',')]
+        remove_tags: Option<Vec<String>>,
+        /// true: ins Archiv, false: zurück auf die Tafel
+        #[arg(long)]
+        archived: Option<bool>,
+    },
+    /// Listet Schlagworte, oder hängt sie an einen Zettel: tag 48 Garten Eilig. Mit --remove nimmt es sie weg
+    Tag {
+        note: Option<i64>,
+        tags: Vec<String>,
+        #[arg(long)]
+        remove: bool,
+    },
+    /// Kopiert einen Zettel
+    Copy { note: i64 },
+    /// Legt ein Board aus einem vorhandenen oder einer Vorlage an
+    CopyBoard {
+        board: String,
+        /// Titel des neuen Boards
+        title: Option<String>,
+        #[arg(long)]
+        parent: Option<String>,
+    },
+    /// Macht ein Board zur Vorlage, mit --off wieder zu einem gewöhnlichen
+    Template {
+        board: String,
+        #[arg(long)]
+        off: bool,
+    },
+    /// Archiv eines Boards für Erledigtes
+    #[command(subcommand)]
+    Archive(Archive),
     /// Listet die offenen Zettel, für die du zuständig bist
     Mine {
         /// Statt der eigenen die einer anderen Person
@@ -394,8 +478,11 @@ pub enum Command {
     Reopen { note: i64 },
     /// Macht aus einem Zettel ein Board
     ToBoard { note: i64 },
-    /// Löscht einen Zettel
-    Delete { note: i64 },
+    /// Löscht Zettel, auch mehrere desselben Boards
+    Delete {
+        #[arg(required = true)]
+        notes: Vec<i64>,
+    },
     /// Hängt ein Bild an einen Zettel
     Image {
         note: i64,
@@ -510,6 +597,12 @@ fn note_line(n: &Value) -> String {
     if let Some(who) = n["assignee"]["name"].as_str() {
         line += &format!("  zuständig {who}");
     }
+    if let Some(rule) = n["repeat"].as_str() {
+        line += &format!("  wiederholt {rule}");
+    }
+    for t in n["tags"].as_array().into_iter().flatten() {
+        line += &format!("  #{}", s(t));
+    }
     if n["checklist"].is_object() {
         line += &format!("  {} von {}", n["checklist"]["done"], n["checklist"]["total"]);
     }
@@ -621,8 +714,8 @@ pub fn run(client: &Client, command: Command) -> Result<String, String> {
             call("board_update", json!({"board": board, "arrangement": arrangement.as_str()}))?;
             "Anordnung geändert".into()
         }
-        Command::Add { title, board, column, body, due, color, assignee } => {
-            let made = call("note_create", json!({"title": title, "board": board, "column": column, "body": body, "due": due, "color": color, "assignee": assignee}))?;
+        Command::Add { title, board, column, body, due, color, assignee, tags, repeat } => {
+            let made = call("note_create", json!({"title": title, "board": board, "column": column, "body": body, "due": due, "color": color, "assignee": assignee, "tags": tags, "repeat": repeat}))?;
             format!("Zettel {} angelegt", made["id"])
         }
         Command::Note { note } => {
@@ -637,8 +730,8 @@ pub fn run(client: &Client, command: Command) -> Result<String, String> {
             let comments = if comments.is_empty() { comments } else { format!("Kommentare\n{comments}\n\n") };
             format!("{}\n\n{}\n\n{links}{comments}Verlauf\n{changes}", note_line(&n).trim_start(), s(&n["body"]))
         }
-        Command::Edit { note, title, body, due, color, icon } => {
-            call("note_update", json!({"note": note, "title": title, "body": body, "due": due, "color": color, "icon": icon}))?;
+        Command::Edit { note, title, body, due, color, icon, repeat } => {
+            call("note_update", json!({"note": note, "title": title, "body": body, "due": due, "color": color, "icon": icon, "repeat": repeat}))?;
             format!("Zettel {note} geändert")
         }
         Command::Move { note, column, board, x, y } => {
@@ -648,6 +741,34 @@ pub fn run(client: &Client, command: Command) -> Result<String, String> {
         Command::Assign { note, who } => {
             call("note_update", json!({"note": note, "assignee": who.as_deref().unwrap_or_default()}))?;
             who.map_or_else(|| format!("Für Zettel {note} ist niemand mehr zuständig"), |w| if w.eq_ignore_ascii_case("ich") { format!("Zettel {note} gehört jetzt dir") } else { format!("Für Zettel {note} ist jetzt {w} zuständig") })
+        }
+        Command::Change { notes, done, column, board, color, due, assignee, add_tags, remove_tags, archived } => {
+            let out = call("notes_change", json!({"notes": notes, "done": done, "column": column, "board": board, "color": color, "due": due, "assignee": assignee,
+                "add_tags": add_tags, "remove_tags": remove_tags, "archived": archived}))?;
+            format!("{} Zettel geändert", out["changed"])
+        }
+        Command::Tag { note: None, .. } => list(&call("tag_list", json!({}))?["tags"], |t| format!("#{:<30} {} offen von {}", s(&t["name"]), t["open"], t["total"]), "Noch keine Schlagworte"),
+        Command::Tag { note: Some(note), tags, remove } => {
+            call("notes_change", json!({"notes": [note], "add_tags": (!remove).then_some(&tags), "remove_tags": remove.then_some(&tags)}))?;
+            format!("Zettel {note} geändert")
+        }
+        Command::Copy { note } => format!("Zettel {} angelegt", call("note_copy", json!({"note": note}))?["id"]),
+        Command::CopyBoard { board, title, parent } => {
+            call("board_copy", json!({"board": board, "title": title, "parent": parent}))?;
+            format!("Board „{}“ angelegt", title.unwrap_or(board))
+        }
+        Command::Template { board, off } => {
+            call("board_update", json!({"board": board, "template": !off}))?;
+            if off { format!("„{board}“ ist keine Vorlage mehr") } else { format!("„{board}“ ist jetzt eine Vorlage") }
+        }
+        Command::Archive(Archive::List { board, query }) => {
+            let all = call("archive_list", json!({"board": board, "query": query}))?;
+            list(&all["notes"], |n| format!("{}  {:>4}  {}", s(&n["done_at"]), n["id"].to_string(), s(&n["title"])), "Das Archiv ist leer")
+        }
+        Command::Archive(Archive::Done { board, days }) => format!("{} Zettel ins Archiv gelegt", call("board_archive", json!({"board": board, "days": days}))?["archived"]),
+        Command::Archive(Archive::Auto { board, days }) => {
+            call("board_update", json!({"board": board, "archive_after": days}))?;
+            if days > 0 { format!("Erledigtes geht nach {days} Tagen ins Archiv") } else { "Erledigtes bleibt auf der Tafel".into() }
         }
         Command::Mine { account, done } => {
             let all = call("assigned_list", json!({"account": account, "done": done}))?;
@@ -719,10 +840,13 @@ pub fn run(client: &Client, command: Command) -> Result<String, String> {
             call("note_to_board", json!({"note": note}))?;
             format!("Zettel {note} ist jetzt ein Board")
         }
-        Command::Delete { note } => {
-            call("note_delete", json!({"note": note}))?;
-            format!("Zettel {note} gelöscht. Mit undo kommt er zurück.")
-        }
+        Command::Delete { notes } => match notes.as_slice() {
+            [note] => {
+                call("note_delete", json!({"note": note}))?;
+                format!("Zettel {note} gelöscht. Mit undo kommt er zurück.")
+            }
+            _ => format!("{} Zettel gelöscht. Mit undo kommen sie zurück.", call("notes_delete", json!({"notes": notes}))?["deleted"]),
+        },
         Command::Image { note, file, cover } => {
             let bytes = std::fs::read(&file).map_err(|e| format!("{}: {e}", file.display()))?;
             let name = file.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();

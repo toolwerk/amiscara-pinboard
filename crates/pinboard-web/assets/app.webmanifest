@@ -1,0 +1,22 @@
+{
+  "name": "Amiscara Pinboard",
+  "short_name": "Pinboard",
+  "description": "Kanban-Board und Notizzettel auf einer großen Tafel",
+  "lang": "de",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#1D1D20",
+  "theme_color": "#1D1D20",
+  "icons": [
+    { "src": "/assets/icon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "/assets/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/assets/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/assets/icon-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Meine Zettel", "url": "/meine" },
+    { "name": "Fällig", "url": "/faellig" }
+  ]
+}

@@ -108,7 +108,7 @@
 .pb-tools { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 20; display: flex; gap: 2px; padding: 4px; border-radius: 14px; background: var(--color-base-100); border: 1px solid var(--color-base-300); box-shadow: var(--n-shadow); }
 .pb-tools .btn { height: 40px; white-space: nowrap; } .pb-tools .btn-square { width: 40px; }
 .pb-tools-line { width: 1px; margin: 6px 4px; background: var(--color-base-300); } .pb-zoom { min-width: 68px; font-variant-numeric: tabular-nums; }
-.pb-menu { position: fixed; z-index: 200; width: 250px; padding: 6px; border-radius: 14px; background: var(--color-base-100); color: var(--color-base-content); border: 1px solid var(--color-base-300); box-shadow: 0 10px 30px rgb(0 0 0 / .25); max-height: 80vh; overflow: auto; }
+.pb-menu { position: fixed; z-index: 310; width: 250px; padding: 6px; border-radius: 14px; background: var(--color-base-100); color: var(--color-base-content); border: 1px solid var(--color-base-300); box-shadow: 0 10px 30px rgb(0 0 0 / .25); max-height: 80vh; overflow: auto; }
 .pb-menu button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 36px; padding: 6px 10px; border-radius: 8px; font-size: var(--text-sm); text-align: left; cursor: pointer; }
 .pb-menu button:hover, .pb-menu button:focus-visible { background: color-mix(in oklab, var(--color-base-content) 10%, transparent); }
 .pb-menu hr { margin: 4px 0; border-color: var(--color-base-300); }
@@ -234,5 +234,21 @@ button.pb-twist { cursor: pointer; } button.pb-twist:hover { background: color-m
 .pb-inbox button { align-items: flex-start; } .pb-inbox button > span:last-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .pb-inbox .is-unread > span:last-child { font-weight: 600; } .pb-inbox q { display: block; quotes: none; color: var(--muted); font-weight: 400; } .pb-inbox small { font-weight: 400; }
 .pb-face.is-due { background: #B45309; }
+/* ---- many notes */
+.pb-tags, .pb-tag-editor { display: flex; flex-wrap: wrap; gap: 4px; }
+.pb-tag { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 8px; background: var(--n-line); color: var(--n-ink); font-size: 12px; line-height: 18px; overflow-wrap: anywhere; }
+.pb-tag-editor { justify-content: flex-end; max-width: 210px; } .pb-tag-editor .pb-tag { padding: 2px 4px 2px 10px; background: color-mix(in oklab, var(--color-base-content) 12%, transparent); color: inherit; }
+.pb-tag button { width: 22px; height: 22px; display: grid; place-items: center; border-radius: 6px; cursor: pointer; } .pb-tag button:hover { background: color-mix(in oklab, var(--color-base-content) 15%, transparent); }
+.pb-row .pb-tag-input { width: 130px; }
+.pb-filter { max-height: 60vh; overflow: auto; } .pb-filter-row { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 4px 10px; border-radius: 8px; font-size: var(--text-sm); cursor: pointer; } .pb-filter-row > span:last-child { min-width: 0; overflow-wrap: anywhere; } .pb-filter-row:hover { background: color-mix(in oklab, var(--color-base-content) 10%, transparent); }
+.pb-dot { width: 16px; height: 16px; flex: none; border-radius: 4px; background: var(--paper); border: 1px solid var(--n-line); }
+.btn.pb-on { background: var(--color-base-content); color: var(--color-base-100); border-color: transparent; }
+.pb-note.is-picked { outline: 3px solid var(--color-primary); outline-offset: 2px; } .pb-note.is-along { opacity: .45; }
+.pb-along { position: absolute; top: -10px; right: -10px; min-width: 26px; height: 26px; padding: 0 7px; border-radius: 13px; background: var(--color-primary); color: var(--color-primary-content); font-size: 13px; line-height: 26px; font-weight: 600; text-align: center; }
+.pb-lasso { position: fixed; z-index: 150; border: 2px solid var(--color-primary); border-radius: 4px; background: color-mix(in oklab, var(--color-primary) 14%, transparent); pointer-events: none; }
+.pb-pick-bar { align-items: center; max-width: calc(100% - 24px); } .pb-pick-count { padding: 0 10px; font-size: var(--text-sm); white-space: nowrap; }
+.is-narrow .pb-pick-bar { flex-wrap: wrap; justify-content: center; width: calc(100% - 24px); bottom: 12px; } .is-narrow .pb-pick-count { flex-basis: 100%; text-align: center; padding-top: 4px; } .is-narrow .pb-pick-word { display: none; }
+.pb-link { text-align: left; cursor: pointer; overflow-wrap: anywhere; } .pb-link:hover { text-decoration: underline; }
+.pb-said { list-style: decimal; padding-left: 1.5rem; font-size: var(--text-sm); max-height: 30vh; overflow: auto; }
 /* Messages stand above the buttons at the bottom of a board. */
 .pb-toasts { bottom: 80px; }

@@ -234,7 +234,7 @@ fn origin(l: &Link) -> String {
 
 impl Core {
     /// One transaction in the name of the person whose connection it is.
-    fn as_owner<T>(&self, account: &str, channel: Channel, op: &'static str, f: impl FnOnce(&Ctx) -> Result<T>) -> Result<T> {
+    pub(crate) fn as_owner<T>(&self, account: &str, channel: Channel, op: &'static str, f: impl FnOnce(&Ctx) -> Result<T>) -> Result<T> {
         let mut conn = self.db();
         let tx = conn.transaction()?;
         let who: Principal = principal(&tx, account, channel)?;
@@ -439,7 +439,7 @@ impl Core {
                     title: (take.title != mine.title).then_some(title),
                     body: (take.body != mine.body).then(|| with_pictures(short(&take.body), &now.body)),
                     due: (take.due != mine.due).then(|| take.due.clone().unwrap_or_default()),
-                    expected_body: None, color: None, icon: None, cover: None, assignee: None,
+                    ..Default::default()
                 })?;
             }
             if take.done != mine.done {

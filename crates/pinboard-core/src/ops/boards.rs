@@ -104,6 +104,7 @@ pub fn list(ctx: &Ctx, _: Nothing) -> Result<Value> {
            (SELECT n.board_id FROM notes n JOIN access pm ON pm.board_id = n.board_id AND pm.account_id = ?1
               JOIN boards p ON p.id = n.board_id AND p.deleted_at IS NULL
               WHERE n.child_board_id = b.id AND n.deleted_at IS NULL ORDER BY n.id LIMIT 1),
+           b.template,
            (SELECT n.icon FROM notes n JOIN access im ON im.board_id = n.board_id AND im.account_id = ?1
               WHERE n.child_board_id = b.id AND n.deleted_at IS NULL AND n.icon IS NOT NULL ORDER BY n.id LIMIT 1)
          FROM boards b JOIN access m ON m.board_id = b.id AND m.account_id = ?1
@@ -113,7 +114,7 @@ pub fn list(ctx: &Ctx, _: Nothing) -> Result<Value> {
         .query_map([&ctx.who.id], |r| {
             Ok(json!({"id": r.get::<_, String>(0)?, "title": r.get::<_, String>(1)?, "arrangement": r.get::<_, String>(2)?,
                       "role": r.get::<_, String>(3)?, "own": r.get::<_, bool>(4)?, "done": r.get::<_, i64>(5)?,
-                      "total": r.get::<_, i64>(6)?, "parent_id": r.get::<_, Option<String>>(7)?, "icon": r.get::<_, Option<String>>(8)?}))
+                      "total": r.get::<_, i64>(6)?, "parent_id": r.get::<_, Option<String>>(7)?, "template": r.get::<_, bool>(8)?, "icon": r.get::<_, Option<String>>(9)?}))
         })?
         .collect::<rusqlite::Result<_>>()?;
     Ok(json!({"boards": rows}))
@@ -129,10 +130,10 @@ pub struct GetArgs {
 
 pub fn get(ctx: &Ctx, a: GetArgs) -> Result<Value> {
     let id = find(ctx, &a.board)?;
-    let (title, arrangement, version): (String, String, i64) = ctx.tx.query_row(
-        "SELECT title, arrangement, version FROM boards WHERE id = ?1",
+    let (title, arrangement, version, template, archive_after): (String, String, i64, bool, i64) = ctx.tx.query_row(
+        "SELECT title, arrangement, version, template, archive_after FROM boards WHERE id = ?1",
         [&id],
-        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
     )?;
     if a.known_version == Some(version) {
         return Ok(json!({"unchanged": true, "version": version}));
@@ -145,12 +146,15 @@ pub fn get(ctx: &Ctx, a: GetArgs) -> Result<Value> {
                       "y": r.get::<_, f64>(3)?, "marks_done": r.get::<_, bool>(4)?}))
         })?
         .collect::<rusqlite::Result<_>>()?;
-    let mut stmt = ctx.tx.prepare("SELECT id FROM notes WHERE board_id = ?1 AND deleted_at IS NULL ORDER BY pos, id")?;
+    let mut stmt = ctx.tx.prepare("SELECT id FROM notes WHERE board_id = ?1 AND deleted_at IS NULL AND archived_at IS NULL ORDER BY pos, id")?;
     let ids: Vec<i64> = stmt.query_map([&id], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
     let notes = ids.into_iter().map(|n| notes::view(ctx, n)).collect::<Result<Vec<_>>>()?;
-    let done = notes.iter().filter(|n| n["done"] == true).count();
+    let archived: i64 = ctx.tx.query_row("SELECT COUNT(*) FROM notes WHERE board_id = ?1 AND deleted_at IS NULL AND archived_at IS NOT NULL", [&id], |r| r.get(0))?;
+    let archived = usize::try_from(archived).unwrap_or_default();
+    // What lies in the archive is done and still counts.
+    let done = notes.iter().filter(|n| n["done"] == true).count() + archived;
     Ok(json!({"id": id, "title": title, "arrangement": arrangement, "version": version, "role": role,
-              "done": done, "total": notes.len(), "columns": columns, "notes": notes,
+              "done": done, "total": notes.len() + archived, "archived": archived, "template": template, "archive_after": archive_after, "columns": columns, "notes": notes,
               "members": member_rows(ctx, &id, "access")?, "repo": links::of_board(ctx, &id)?}))
 }
 
@@ -162,6 +166,9 @@ pub struct CreateArgs {
     pub columns: Option<Vec<String>>,
     /// Board, auf dem ein Zettel zum neuen Board entsteht
     pub parent: Option<String>,
+    /// Platz dieses Zettels auf der Tafel
+    pub x: Option<f64>,
+    pub y: Option<f64>,
 }
 
 pub fn create(ctx: &Ctx, a: CreateArgs) -> Result<Value> {
@@ -181,7 +188,7 @@ pub fn create(ctx: &Ctx, a: CreateArgs) -> Result<Value> {
         Some(p) => {
             copy_members(ctx, &p, &id)?;
             let note = notes::insert(ctx, &p, title, "", "blue")?;
-            ctx.tx.execute("UPDATE notes SET child_board_id = ?2 WHERE id = ?1", params![note, id])?;
+            notes::stand_for(ctx, note, &id, a.x, a.y)?;
             ctx.change(&p, Some(note), format!("Board „{title}“ angelegt"));
             Ok(json!({"id": id, "note": note}))
         }
@@ -208,6 +215,10 @@ pub struct UpdateArgs {
     pub board: String,
     pub title: Option<String>,
     pub arrangement: Option<Arrangement>,
+    /// true: eine Vorlage, aus der board_copy neue Boards macht
+    pub template: Option<bool>,
+    /// Erledigte Zettel nach so vielen Tagen ins Archiv legen, 0: nicht von selbst
+    pub archive_after: Option<i64>,
 }
 
 pub fn update(ctx: &Ctx, a: UpdateArgs) -> Result<Value> {
@@ -231,6 +242,17 @@ pub fn update(ctx: &Ctx, a: UpdateArgs) -> Result<Value> {
                 Arrangement::Free => "Anordnung: nur frei".into(),
             });
         }
+    }
+    if let Some(on) = a.template {
+        ctx.tx.execute("UPDATE boards SET template = ?2 WHERE id = ?1", params![id, on])?;
+        summary.push(if on { "Board ist jetzt eine Vorlage".into() } else { "Board ist keine Vorlage mehr".into() });
+    }
+    if let Some(days) = a.archive_after {
+        if !(0..=3650).contains(&days) {
+            return Err(CoreError::Invalid("Möglich sind 0 bis 3650 Tage.".into()));
+        }
+        ctx.tx.execute("UPDATE boards SET archive_after = ?2 WHERE id = ?1", params![id, days])?;
+        summary.push(if days > 0 { format!("Erledigtes geht nach {days} Tagen ins Archiv") } else { "Erledigtes bleibt auf der Tafel".into() });
     }
     if !summary.is_empty() {
         ctx.change(&id, None, summary.join(", "));

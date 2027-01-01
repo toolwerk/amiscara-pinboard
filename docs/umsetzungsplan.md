@@ -47,6 +47,19 @@
 - [x] Nächtliche Sicherung, Export pro Board
 - [x] Handbuch für jede Funktion, Bilder per Skript
 
+### M6 Viele Zettel (0.6)
+
+- [x] Schlagworte, Filter, Mehrfachauswahl
+- [x] Archiv, auch von selbst
+- [x] Wiederkehrende Zettel, Board-Vorlagen, Kopieren
+- [x] Mehrere Zettel nacheinander diktieren, als App installierbar
+
+### M7 Zeichnen und Anhängen
+
+- [ ] Pfeile zwischen Zetteln
+- [ ] Benannte Bereiche auf der Tafel
+- [ ] Dateianhänge
+
 ### Später in Stufe 1
 
 - [ ] Fertiges Image veröffentlichen

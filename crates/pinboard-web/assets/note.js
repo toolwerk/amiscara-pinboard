@@ -7,6 +7,7 @@ import { linkRows, refreshLists } from './links.js';
 import { canDictate, listen, weave, NOTHING } from './speech.js';
 import { single } from './quick.js';
 import { assigneeSelect, talk } from './talk.js';
+import { tagEditor, repeatSelect, ruleText } from './many.js';
 
 export async function openNote(id, { reload, fresh = false }) {
   // `base` is the text the writing began with, `draft` what stands in the
@@ -146,8 +147,9 @@ export async function openNote(id, { reload, fresh = false }) {
     const row = (label, control) => h('div', { class: 'pb-row' }, h('div', {}, label), control);
     const done = async () => { await api('note_done', { note: id, done: !note.done }); await load(); };
     box.replaceChildren(
-      h('div', { class: 'pb-note-main' }, h('div', { class: 'pb-note-top-close' }, closeButton()), h('div', { class: 'pb-hint' }, `Zettel ${note.id}, ${board?.title || ''}${column && board.arrangement !== 'free' ? ` / ${column.title}` : ''}${note.done ? ', erledigt' : ''}`), note.cover ? h('img', { class: 'pb-cover-large', src: `/bilder/${note.cover}`, alt: 'Titelbild' }) : null, title, h('p', { class: 'pb-hint pb-others', role: 'status', hidden: true }), text, file,
+      h('div', { class: 'pb-note-main' }, h('div', { class: 'pb-note-top-close' }, closeButton()), h('div', { class: 'pb-hint' }, `Zettel ${note.id}, ${board?.title || ''}${column && board.arrangement !== 'free' ? ` / ${column.title}` : ''}${note.archived ? ', im Archiv' : note.done ? ', erledigt' : ''}`), note.cover ? h('img', { class: 'pb-cover-large', src: `/bilder/${note.cover}`, alt: 'Titelbild' }) : null, title, h('p', { class: 'pb-hint pb-others', role: 'status', hidden: true }), text, file,
         may && !editing ? h('div', { class: 'pb-actions' },
+          note.archived ? h('button', { type: 'button', class: 'btn btn-sm', onclick: async () => { await api('notes_change', { notes: [id], archived: false }); await load(); } }, icon('archive'), 'Aus dem Archiv holen') : null,
           h('button', { type: 'button', class: `btn btn-sm${note.done ? '' : ' btn-primary'}`, onclick: done }, icon(note.done ? 'rotate-ccw' : 'check'), note.done ? 'Wieder öffnen' : 'Auf erledigt setzen'),
           h('button', { type: 'button', class: 'btn btn-sm', onclick: () => { edit(true); box.querySelector('.pb-area').focus(); } }, icon('pencil'), 'Text bearbeiten'),
           canDictate ? h('button', { type: 'button', class: 'btn btn-sm', title: 'Text diktieren (D)', onclick: dictateMore }, noteIcon('mic', 'size-4'), 'Text diktieren') : null,
@@ -157,11 +159,13 @@ export async function openNote(id, { reload, fresh = false }) {
         h('div', {},
           row('Zuständig', may ? assigneeSelect(note, (assignee) => change({ assignee })) : note.assignee?.name || 'niemand'),
           row('Fällig', may ? h('input', { type: 'date', class: 'input w-auto', 'aria-label': 'Fällig', value: note.due || '', onchange: (e) => change({ due: e.target.value }) }) : note.due ? dateText(note.due) : 'kein Datum'),
+          note.due ? row('Wiederholen', may ? repeatSelect(note, change) : note.repeat ? ruleText(note.repeat) : 'nicht') : null,
           may && board && board.arrangement !== 'free' && board.columns.length ? row('Spalte', h('select', { class: 'select w-auto', 'aria-label': 'Spalte', onchange: async (e) => {
             const c = board.columns.find((x) => x.id === note.column_id);
             await api('note_move', e.target.value ? { note: id, column: e.target.value } : { note: id, x: (c?.x || 0) + 290, y: (c?.y || 0) + 60 });
             await load();
           } }, h('option', { value: '', selected: !note.column_id }, board.arrangement === 'columns' ? 'Ohne Spalte' : 'Frei auf der Tafel'), board.columns.map((c) => h('option', { value: c.id, selected: c.id === note.column_id }, c.title)))) : null,
+          may || note.tags.length ? row('Schlagworte', may ? tagEditor(note, board, change) : note.tags.join(', ')) : null,
           may ? row('Farbe', swatches(note.color, (color) => change({ color }))) : null,
           may ? row('Icon oder Bild', h('button', { type: 'button', class: 'btn btn-sm', onclick: () => facePicker(note, load) }, note.icon ? noteIcon(note.icon) : icon('image'), note.icon || note.cover ? 'Ändern' : 'Wählen')) : null,
           note.child?.accessible ? row(h('span', {}, 'Board', h('small', {}, `${note.child.done} von ${note.child.total} erledigt`)), h('a', { class: 'btn btn-sm', href: `/board/${note.child.id}` }, 'Öffnen')) : null),

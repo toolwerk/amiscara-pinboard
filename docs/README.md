@@ -10,8 +10,11 @@ Jede Funktion des Pinboards, einzeln beschrieben.
 
 - [Boards](boards.md): Anordnungen, Spalten, Unterboards, Zoom, Suche, Verlauf, Papierkorb, Handy
 - [Zettel](zettel.md): Text, Checklisten, Bilder, Icons, Fälligkeit, erledigt, verschieben
+- [Viele Zettel im Griff](viele-zettel.md): Schlagworte, Filter, mehrere auf einmal ändern, Archiv
+- [Vorlagen und Wiederholung](vorlagen-und-wiederholung.md): Boards aus Vorlagen, Zettel, die wiederkommen
 - [Zettel diktieren](diktat.md): Titel und Text sprechen statt tippen
 - [Darstellung](darstellung.md): hell und dunkel, Farben, Untergrund, Tasten
+- [Als App installieren](als-app.md)
 
 **Zusammen arbeiten**
 

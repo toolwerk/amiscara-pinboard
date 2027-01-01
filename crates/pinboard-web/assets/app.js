@@ -1,12 +1,13 @@
 // Web surface of Amiscara Pinboard. Everything it does goes through the
 // operations of the API; there is no logic of its own about rights or done.
-import { h, icon, noteIcon, api, toast, menu, closeMenu, dialog, dateText, today, face } from './ui.js';
+import { h, icon, noteIcon, api, toast, menu, closeMenu, dateText, today, face } from './ui.js';
 import { boardPage, refreshBoard, leaveBoard } from './board.js';
 import { settingsPage } from './settings.js';
 import { setFull } from './view.js';
 import { connected, follow } from './live.js';
 import { minePage } from './talk.js';
 import { startBell } from './notices.js';
+import { newBoardDialog } from './many.js';
 import { forest, navTree, reveal } from './tree.js';
 
 const $ = (id) => document.getElementById(id);
@@ -54,7 +55,7 @@ function renderMenu() {
   const link = (b) => {
     const href = `/board/${b.id}`;
     const active = path === href || (path === '/' && b.id === home()?.id);
-    return h('a', { href, class: active ? 'menu-active' : '', 'aria-current': active ? 'page' : null }, b.icon ? noteIcon(b.icon, 'size-4') : icon(b.id === home()?.id ? 'layout-grid' : 'square-kanban', 'size-4'),
+    return h('a', { href, class: active ? 'menu-active' : '', 'aria-current': active ? 'page' : null }, b.icon ? noteIcon(b.icon, 'size-4') : icon(b.id === home()?.id ? 'layout-grid' : b.template ? 'layout-template' : 'square-kanban', 'size-4'),
       h('span', { class: 'sn-label' }, b.title), h('span', { class: 'badge badge-sm badge-ghost ml-auto tabular-nums' }, `${b.done}/${b.total}`));
   };
   const trees = forest(app.boards);
@@ -72,22 +73,7 @@ function renderMenu() {
 
 export const home = () => app.boards.find((b) => b.own && !b.parent_id) || app.boards.find((b) => b.own) || app.boards[0];
 
-export function newBoard() {
-  const title = h('input', { class: 'input w-full', id: 'nb-title', required: true, maxlength: 120 });
-  const kinds = [['mixed', 'Gemischt', 'Spalten und freie Zettel'], ['columns', 'Nur Spalten', 'Jeder Zettel liegt in einer Spalte'], ['free', 'Nur frei', 'Tafel ohne Spalten']];
-  const d = dialog('Board anlegen', h('form', { class: 'pb-cards', onsubmit: async (e) => {
-    e.preventDefault();
-    const made = await api('board_create', { title: title.value, arrangement: new FormData(e.target).get('kind') });
-    d.close();
-    await loadBoards();
-    go(`/board/${made.id}`);
-  } },
-  h('div', { class: 'fieldset' }, h('label', { class: 'fieldset-legend', for: 'nb-title' }, 'Titel'), title),
-  h('fieldset', { class: 'pb-cards' }, h('legend', { class: 'pb-side-title' }, 'Anordnung'), kinds.map(([v, t, s], i) =>
-    h('label', { class: 'flex gap-3' }, h('input', { type: 'radio', class: 'radio radio-sm', name: 'kind', value: v, checked: i === 0 }), h('span', {}, t, h('small', { class: 'pb-hint block' }, s))))),
-  h('div', { class: 'pb-actions' }, h('span', { class: 'flex-1' }), h('button', { type: 'submit', class: 'btn btn-primary' }, 'Board anlegen'))));
-  title.focus();
-}
+export const newBoard = () => newBoardDialog(app.boards, null, async (made) => { await loadBoards(); go(`/board/${made.id}`); });
 
 export function crumbs(steps) {
   return h('nav', { class: 'admin-crumbs min-w-0', 'aria-label': 'Brotkrumen' }, h('ol', {}, steps.map((s, i) => h('li', {},
@@ -149,7 +135,7 @@ function search() {
       const hits = await api('search', { query: q });
       if (mine !== turn) return;
       const row = (href, text, sub) => h('a', { href, role: 'option', 'aria-selected': 'false' }, text, sub ? h('small', {}, sub) : null);
-      const rows = [...hits.boards.map((b) => row(`/board/${b.id}`, b.title, 'Board')), ...hits.notes.map((n) => row(`/board/${n.board_id}?zettel=${n.id}`, n.title, n.done ? `${n.board}, erledigt` : n.board))];
+      const rows = [...hits.boards.map((b) => row(`/board/${b.id}`, b.title, 'Board')), ...hits.notes.map((n) => row(`/board/${n.board_id}?zettel=${n.id}`, n.title, n.archived ? `${n.board}, im Archiv` : n.done ? `${n.board}, erledigt` : n.board))];
       list.replaceChildren(...(rows.length ? rows : [h('p', {}, `Nichts gefunden für „${q}“.`)]));
       list.hidden = false;
       input.setAttribute('aria-expanded', 'true');

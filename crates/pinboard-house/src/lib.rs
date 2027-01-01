@@ -103,6 +103,10 @@ fn round(core: &Core, set: &Settings, post: &mut post::Post, now: &Zoned) -> pin
         core.notify_due(&from.to_string(), &today.to_string())?;
         core.set_house_value("due_told", &today.to_string())?;
     }
+    if now.hour() >= NIGHT && core.house_value("archived_on")?.as_deref() != Some(&today.to_string()) {
+        core.archive_old()?;
+        core.set_house_value("archived_on", &today.to_string())?;
+    }
     post.deliver(core)?;
     let wanted = core.backup_wanted()?;
     let tonight = set.keep > 0 && now.hour() >= NIGHT && core.house_value("backup_tried")?.as_deref() != Some(&today.to_string());

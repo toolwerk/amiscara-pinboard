@@ -553,3 +553,127 @@ fn a_board_can_be_taken_away() {
     assert_eq!((export.name.as_str(), names), ("P", vec!["P.md", "P.json", "Sub.md", "Sub.json"]));
     assert!(w.core.export(&anna, "P").is_err() && w.core.execute(&anna, "backup_now", json!({})).is_err());
 }
+
+fn titles(w: &World, board: &str) -> Vec<String> {
+    w.board(board)["notes"].as_array().unwrap().iter().map(|n| n["title"].as_str().unwrap().to_owned()).collect()
+}
+
+#[test]
+fn several_notes_change_in_one_step() {
+    let w = world();
+    w.run("board_create", json!({"title": "P"}));
+    w.run("board_create", json!({"title": "Q"}));
+    let ids: Vec<i64> = ["a", "b", "c"].iter().map(|t| w.note("P", t, Some("Offen"))).collect();
+    w.run("notes_change", json!({"notes": ids, "done": true, "color": "pink", "add_tags": ["#Garten", "garten", " Eilig "], "assignee": "ich"}));
+    for id in &ids {
+        let n = w.run("note_get", json!({"note": id}));
+        assert_eq!((&n["done"], &n["color"], &n["tags"]), (&json!(true), &json!("pink"), &json!(["Garten", "Eilig"])));
+        assert_eq!(w.at("P", *id), "Erledigt");
+    }
+    w.run("undo", json!({"board": "P"}));
+    assert!(ids.iter().all(|id| w.at("P", *id) == "Offen" && !w.is_done(*id) && w.run("note_get", json!({"note": id}))["tags"] == json!([])), "one step back for all");
+    w.run("notes_change", json!({"notes": ids[..2], "board": "Q"}));
+    assert_eq!((titles(&w, "P").len(), titles(&w, "Q").len()), (1, 2));
+    let err = |args: Value| w.core.execute(&w.frank, "notes_change", args).is_err();
+    assert!(err(json!({"notes": ids, "done": true})), "two boards");
+    assert!(err(json!({"notes": []})) && err(json!({"notes": [ids[2]]})));
+    let anna = w.person("Anna");
+    assert!(w.core.execute(&anna, "notes_change", json!({"notes": [ids[2]], "done": true})).is_err());
+    w.run("notes_delete", json!({"notes": ids[..2]}));
+    assert!(titles(&w, "Q").is_empty());
+    w.run("undo", json!({"board": "Q"}));
+    assert_eq!(titles(&w, "Q").len(), 2);
+}
+
+#[test]
+fn tags_are_found_and_keep_their_spelling() {
+    let w = world();
+    w.run("board_create", json!({"title": "P"}));
+    w.run("note_create", json!({"board": "P", "title": "a", "tags": ["Garten"]}));
+    w.run("note_create", json!({"board": "P", "title": "Garten fegen", "tags": ["GARTEN", "Haus"]}));
+    assert_eq!(w.run("tag_list", json!({"board": "P"}))["tags"], json!([{"name": "Garten", "total": 2, "open": 2}, {"name": "Haus", "total": 1, "open": 1}]));
+    let hits = |q: &str| w.run("search", json!({"query": q}))["notes"].as_array().unwrap().len();
+    assert_eq!((hits("#haus"), hits("#fegen"), hits("fegen")), (1, 0, 1));
+    assert!(w.core.execute(&w.frank, "note_create", json!({"board": "P", "title": "x", "tags": ["a,b"]})).is_err());
+    let anna = w.person("Anna");
+    assert_eq!(w.core.execute(&anna, "tag_list", json!({})).unwrap()["tags"], json!([]));
+}
+
+#[test]
+fn a_note_comes_again() {
+    let w = world();
+    w.run("board_create", json!({"title": "P"}));
+    assert!(w.core.execute(&w.frank, "note_create", json!({"board": "P", "title": "x", "repeat": "week"})).is_err(), "not without a date");
+    let n = w.run("note_create", json!({"board": "P", "title": "Müll", "column": "Offen", "body": "- [x] raus", "due": "2099-01-05", "repeat": "week", "assignee": "ich", "tags": ["Haus"]}))["id"].as_i64().unwrap();
+    w.run("note_done", json!({"note": n}));
+    let all = w.board("P")["notes"].as_array().unwrap().clone();
+    let next = all.iter().find(|x| x["id"] != n).unwrap();
+    assert_eq!((&next["due"], &next["repeat"], &next["body"], &next["tags"], &next["assignee"]["name"]), (&json!("2099-01-12"), &json!("week"), &json!("- [ ] raus"), &json!(["Haus"]), &json!("Frank")));
+    assert_eq!(w.at("P", next["id"].as_i64().unwrap()), "Offen");
+    assert!(w.run("note_get", json!({"note": n}))["repeat"].is_null(), "only one of them goes on");
+    w.run("undo", json!({"board": "P"}));
+    assert_eq!((titles(&w, "P").len(), &w.run("note_get", json!({"note": n}))["repeat"]), (1, &json!("week")));
+    // Into the column for finished notes is the same.
+    w.run("note_move", json!({"note": n, "column": "Erledigt"}));
+    assert_eq!(titles(&w, "P").len(), 2);
+    w.run("undo", json!({"board": "P"}));
+    w.run("note_update", json!({"note": n, "due": ""}));
+    assert!(w.run("note_get", json!({"note": n}))["repeat"].is_null());
+}
+
+#[test]
+fn a_template_makes_new_boards() {
+    let w = world();
+    let anna = w.person("Anna");
+    w.run("board_create", json!({"title": "Fest"}));
+    w.run("member_set", json!({"board": "Fest", "account": "Anna", "role": "read"}));
+    let n = w.run("note_create", json!({"board": "Fest", "title": "Musik", "column": "In Arbeit", "body": "- [x] Band", "due": "2099-01-01", "assignee": "ich", "tags": ["Saal"]}))["id"].clone();
+    let img = w.run("image_add", json!({"note": n, "name": "Plan", "content_base64": "iVBORw0KGgo="}))["id"].as_str().unwrap().to_owned();
+    w.run("note_done", json!({"note": n}));
+    let sub = w.note("Fest", "Einkauf", None);
+    w.run("note_to_board", json!({"note": sub}));
+    w.note("Einkauf", "Brot", Some("Offen"));
+    w.run("board_update", json!({"board": "Fest", "template": true}));
+    w.run("board_copy", json!({"board": "Fest", "title": "Sommerfest", "parent": "Übersicht"}));
+    let b = w.board("Sommerfest");
+    let music = b["notes"].as_array().unwrap().iter().find(|x| x["title"] == "Musik").unwrap().clone();
+    assert_eq!((&b["template"], b["columns"].as_array().unwrap().len()), (&json!(false), 3));
+    assert!(music["done"] == false && music["due"].is_null() && music["assignee"].is_null() && music["tags"] == json!(["Saal"]));
+    assert_eq!(w.at("Sommerfest", music["id"].as_i64().unwrap()), "In Arbeit");
+    let body = music["body"].as_str().unwrap();
+    assert!(body.starts_with("- [ ] Band") && body.contains("/bilder/") && !body.contains(&img), "{body}");
+    let child = b["notes"].as_array().unwrap().iter().find(|x| x["title"] == "Einkauf").unwrap()["child"].clone();
+    assert_eq!(w.run("board_get", json!({"board": child["id"]}))["notes"][0]["title"], "Brot");
+    assert_eq!(w.run("board_list", json!({}))["boards"].as_array().unwrap().len(), 5);
+    // Who may read a template makes an own board from what she sees.
+    let hers = w.core.execute(&anna, "board_copy", json!({"board": "Fest", "title": "Annas Fest"})).unwrap();
+    let hers = w.core.execute(&anna, "board_get", json!({"board": hers["id"]})).unwrap();
+    assert_eq!(hers["role"], "manage");
+    w.run("undo", json!({"board": "Übersicht"}));
+    assert!(w.core.execute(&w.frank, "board_get", json!({"board": "Sommerfest"})).is_err());
+}
+
+#[test]
+fn finished_notes_go_to_the_archive_and_still_count() {
+    let w = world();
+    w.run("board_create", json!({"title": "P"}));
+    let (a, b) = (w.note("P", "alt", Some("Offen")), w.note("P", "offen", Some("Offen")));
+    w.run("note_done", json!({"note": a}));
+    assert!(w.core.execute(&w.frank, "notes_change", json!({"notes": [b], "archived": true})).is_err(), "only finished ones");
+    assert_eq!(w.run("board_archive", json!({"board": "P", "days": 1}))["archived"], 0);
+    assert_eq!(w.run("board_archive", json!({"board": "P"}))["archived"], 1);
+    let p = w.board("P");
+    assert_eq!((titles(&w, "P"), &p["done"], &p["total"], &p["archived"]), (vec!["offen".to_owned()], &json!(1), &json!(2), &json!(1)));
+    assert_eq!(w.run("archive_list", json!({"board": "P", "query": "al"}))["notes"][0]["id"], a);
+    assert_eq!(w.run("search", json!({"query": "alt"}))["notes"][0]["archived"], true);
+    w.run("undo", json!({"board": "P"}));
+    assert_eq!(titles(&w, "P").len(), 2);
+    w.run("notes_change", json!({"notes": [a], "archived": true}));
+    w.run("note_done", json!({"note": a, "done": false}));
+    assert_eq!((titles(&w, "P").len(), w.at("P", a)), (2, "Offen".to_owned()), "opened again it is back");
+    // By itself, in the name of somebody who manages the board.
+    w.run("note_done", json!({"note": a}));
+    w.run("board_update", json!({"board": "P", "archive_after": 1}));
+    w.core.archive_old().unwrap();
+    assert_eq!(titles(&w, "P").len(), 2, "not yet");
+}

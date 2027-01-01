@@ -6,6 +6,8 @@
 
 Auf dem Board `D` drücken und den Titel sagen. Nach der Pause ist der Zettel angelegt, das Board bleibt offen. In der Meldung unten kannst du ihn gleich öffnen. Wer beim Diktieren tippt, beendet das Diktat und macht von Hand weiter.
 
+**Mehrere nacheinander:** Mit dem Haken „Mehrere nacheinander diktieren“ hört das Pinboard nach jedem Titel weiter zu und listet auf, was es angelegt hat. Sagst du nichts mehr, schließt es sich. Der Haken bleibt für das nächste Mal.
+
 Das Mikrofon in der Werkzeugleiste und am Handy unten rechts tut dasselbe.
 
 ## Den Text

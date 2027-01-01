@@ -1,0 +1,59 @@
+# Viele Zettel im Griff
+
+## Schlagworte
+
+Im geöffneten Zettel stehen rechts die Schlagworte. Tippen und Eingabe drücken, mehrere mit Komma trennen. Was es auf dem Board schon gibt, schlägt das Feld vor. Groß und klein zählt nicht doppelt: „garten“ wird zu „Garten“, wenn das Board es so kennt.
+
+- Höchstens 20 je Zettel, jedes bis 40 Zeichen.
+- Sie gehören zum Zettel, nicht zum Board. Ein Schlagwort verschwindet, sobald kein Zettel es mehr trägt.
+- `#Garten` im Suchfeld findet das Schlagwort auf allen Boards, ohne `#` sucht es auch in Titel und Text.
+
+## Filtern
+
+![Board, gefiltert nach einem Schlagwort](bilder/filter.png)
+
+„Filtern“ oben zeigt nur, was passt: nur offene, bestimmte Schlagworte, Personen oder Farben. Innerhalb einer Gruppe reicht ein Treffer, zwischen den Gruppen muss alles passen. „Außen“ und „Einkauf“ zeigt also beides, zusammen mit „Berta“ nur das, was davon Berta gehört.
+
+Der dunkle Knopf daneben sagt, wie viele Zettel gerade zu sehen sind, und hebt den Filter auf. Der Filter gilt nur für dich und nur, bis du das Board wechselst.
+
+## Mehrere auf einmal ändern
+
+![Drei ausgewählte Zettel, unten die Leiste mit den Aktionen](bilder/auswahl.png)
+
+| Auswählen | Wie |
+|---|---|
+| Einzeln | Strg, Cmd oder Umschalt halten und klicken |
+| Mit der Tastatur | Leertaste auf einem Zettel |
+| Mehrere am Stück | Umschalt halten und auf der freien Tafel einen Rahmen ziehen |
+| Am Handy | im Menü des Zettels „Auswählen“, danach weitere antippen |
+| Alle | in der Leiste unter den drei Punkten |
+
+Die Leiste unten setzt alle auf erledigt, legt sie in eine Spalte oder auf ein anderes Board, ändert Farbe, Schlagworte, Zuständige und Datum, räumt sie ins Archiv oder löscht sie. Ziehst du einen ausgewählten Zettel, kommen die anderen mit und behalten ihren Abstand zueinander.
+
+Alles steht als **eine** Änderung im Verlauf. Ein „Rückgängig“ nimmt sie für alle zurück. Esc hebt die Auswahl auf. Auf einmal gehen höchstens 200 Zettel.
+
+## Archiv
+
+![Archiv eines Boards mit Suche](bilder/archiv.png)
+
+Erledigtes muss nicht auf der Tafel bleiben. Ins Archiv kommt es über das Menü des Zettels, über das Menü der Spalte für Erledigtes („Alle ins Archiv“) oder von selbst: Im Archiv lässt sich einstellen, nach wie vielen Tagen Erledigtes nachts weggeräumt wird.
+
+- Archivierte Zettel zählen weiter: „7 von 9 erledigt“ bleibt richtig.
+- Das Archiv öffnest du über den Knopf „im Archiv“ oben oder über die Board-Optionen. Die Suche findet archivierte Zettel auch.
+- „Zurückholen“ legt einen Zettel wieder auf die Tafel. Öffnest du ihn wieder, kommt er ebenfalls zurück.
+- Offene Zettel lassen sich nicht archivieren.
+
+## Command Line
+
+```sh
+pinboard tag 48 Garten Eilig
+pinboard tag 48 Eilig --remove
+pinboard tag                                  # alle Schlagworte
+pinboard search "#Garten"
+pinboard change 48 49 50 --column "In Arbeit" --assignee ich
+pinboard change 48 49 --add-tags Garten --due 2027-01-15
+pinboard delete 51 52
+pinboard archive done Gartenhaus --days 7
+pinboard archive auto Gartenhaus 30
+pinboard archive list Gartenhaus --query Holz
+```

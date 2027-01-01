@@ -4,6 +4,24 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unreleased]
 
+## [0.6.0] - 2027-01-01
+
+### Hinzugefügt
+
+- Schlagworte mit Vorschlägen, Suche mit `#`, Filter nach Schlagwort, Person und Farbe
+- Mehrere Zettel auswählen (Strg oder Cmd, Umschalt, Rahmen ziehen) und gemeinsam ändern, verschieben oder löschen, mit einem Schritt zurück
+- Archiv für Erledigtes, auf Wunsch räumt es sich nachts von selbst auf
+- Wiederkehrende Zettel: täglich bis jährlich
+- Boards als Vorlage, Boards und Zettel kopieren
+- Mehrere Titel nacheinander diktieren
+- Als App installierbar
+- Neue Vorgänge: `notes_change`, `notes_delete`, `note_copy`, `tag_list`, `board_copy`, `board_archive`, `archive_list`
+
+### Geändert
+
+- Es steht immer nur die letzte Meldung unten, ältere verdecken nichts mehr
+- Neue Boards bekommen auf der Tafel einen freien Platz
+
 ## [0.5.0] - 2027-01-01
 
 ### Hinzugefügt

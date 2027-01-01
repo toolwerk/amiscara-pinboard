@@ -42,8 +42,13 @@ Boards, Spalten, Personen und Gruppen gibst du mit ihrem Namen an, Zettel mit ih
 | `boards` | Listet die Boards mit Fortschritt |
 | `show <BOARD>` | Zeigt ein Board |
 | `new-board <TITLE>` | Legt ein Board an |
+| `copy-board <BOARD> [TITLE]` | Legt ein Board aus einem vorhandenen oder einer Vorlage an |
+| `template <BOARD>` | Macht ein Board zur Vorlage, mit --off wieder zu einem gewöhnlichen |
 | `rename-board <BOARD> <TITLE>` | Benennt ein Board um |
 | `arrange <BOARD> <ARRANGEMENT>` | Stellt die Anordnung eines Boards um: gemischt, nur Spalten, nur frei |
+| `archive list <BOARD>` | Listet, was im Archiv liegt |
+| `archive done <BOARD>` | Legt alle erledigten Zettel ins Archiv |
+| `archive auto <BOARD> <DAYS>` | Räumt Erledigtes künftig nach so vielen Tagen von selbst weg, 0: nicht mehr |
 | `delete-board <BOARD>` | Legt ein Board in den Papierkorb |
 | `trash list` | Listet gelöschte Boards |
 | `trash restore <ID>` | Stellt ein Board wieder her, id aus `trash list` |
@@ -65,10 +70,13 @@ Boards, Spalten, Personen und Gruppen gibst du mit ihrem Namen an, Zettel mit ih
 | `add --board <BOARD> <TITLE>` | Legt einen Zettel an |
 | `note <NOTE>` | Zeigt einen Zettel |
 | `edit <NOTE>` | Ändert einen Zettel |
+| `change <NOTES>...` | Ändert mehrere Zettel eines Boards auf einmal |
+| `tag [NOTE] [TAGS]...` | Listet Schlagworte, oder hängt sie an einen Zettel: tag 48 Garten Eilig. Mit --remove nimmt es sie weg |
 | `move <NOTE>` | Verschiebt einen Zettel in eine Spalte, frei auf die Tafel oder auf ein anderes Board |
 | `done <NOTE>` | Setzt einen Zettel auf erledigt |
 | `reopen <NOTE>` | Öffnet einen erledigten Zettel wieder |
-| `delete <NOTE>` | Löscht einen Zettel |
+| `copy <NOTE>` | Kopiert einen Zettel |
+| `delete <NOTES>...` | Löscht Zettel, auch mehrere desselben Boards |
 | `assign <NOTE> [WHO]` | Gibt einen Zettel jemandem: Name, E-Mail-Adresse oder „ich“. Ohne Angabe ist niemand mehr zuständig |
 | `mine` | Listet die offenen Zettel, für die du zuständig bist |
 | `due` | Listet fällige Zettel |

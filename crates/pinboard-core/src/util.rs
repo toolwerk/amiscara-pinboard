@@ -93,6 +93,25 @@ pub fn markdown(text: &str) -> String {
 }
 
 /// Items of a task list (`- [ ]`, `- [x]`): done and total.
+/// For LIKE with ESCAPE '\\': the text anywhere, its signs taken literally.
+pub fn like(text: &str) -> String {
+    format!("%{}%", text.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_"))
+}
+
+/// Opens every item of a checklist again.
+pub fn uncheck(text: &str) -> String {
+    let line = |l: &str| -> String {
+        let rest = l.trim_start();
+        let digits = rest.len() - rest.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+        let mark = if digits == 0 { rest.strip_prefix(['-', '*', '+']) } else { rest[digits..].strip_prefix(['.', ')']) };
+        match mark.map(str::trim_start).filter(|m| m.starts_with("[x]") || m.starts_with("[X]")) {
+            Some(m) => format!("{}[ ]{}", &l[..l.len() - m.len()], &m[3..]),
+            None => l.to_owned(),
+        }
+    };
+    text.split('\n').map(line).collect::<Vec<_>>().join("\n")
+}
+
 pub fn checklist(text: &str) -> Option<(i64, i64)> {
     let (mut done, mut total) = (0, 0);
     for event in pulldown_cmark::Parser::new_ext(text, pulldown_cmark::Options::ENABLE_TASKLISTS) {
@@ -122,5 +141,6 @@ mod tests {
     fn a_checklist_is_counted() {
         assert_eq!(checklist("- [x] a\n- [ ] b\n- [X] c"), Some((2, 3)));
         assert_eq!(checklist("kein Haken"), None);
+        assert_eq!(uncheck("- [x] a\n  * [X] b\n1. [x] c\n- [ ] d\nText [x]"), "- [ ] a\n  * [ ] b\n1. [ ] c\n- [ ] d\nText [x]");
     }
 }
