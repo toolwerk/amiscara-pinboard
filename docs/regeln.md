@@ -48,6 +48,7 @@ Drei Auslöser hängen nicht an einer Änderung, sondern an der Zeit:
 
 ## Gut zu wissen
 
+- Ein Haken in Nextcloud oder ein neues Issue aus einem [verbundenen Repo](verbindungen.md#github) löst Regeln genauso aus wie ein Klick hier.
 - Regeln gelten für alle Wege: Browser, Command Line, KI, Nextcloud und GitHub.
 - **Rückgängig** nimmt die Änderung und das, was die Regel daraus gemacht hat, in einem Schritt zurück. Im Verlauf steht es dabei: „‚Holz‘ nach ‚In Arbeit‘ verschoben. Regel: Zuständig, Farbe“.
 - **Regeln lösen keine weiteren Regeln aus.** So kann nichts im Kreis laufen. Gelten für eine Änderung mehrere Regeln, laufen sie in der Reihenfolge, in der sie angelegt wurden.

@@ -405,3 +405,29 @@ async fn comments_go_both_ways_if_that_is_wanted() {
     })
     .await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_comes_from_a_repository_sets_off_rules() {
+    world(|w| {
+        w.hub.lock().unwrap().add("Schon da", Value::Null, json!({}));
+        w.run("rule_create", json!({"board": "P", "rule": {"when": "created", "then": {"add_tags": ["Neu"], "color": "pink", "due_in": 3, "assign": "actor"}}}));
+        w.run("rule_create", json!({"board": "P", "rule": {"when": "done", "then": {"remove_tags": ["Neu"], "color": "green"}}}));
+        w.run("board_repo_set", json!({"board": "P", "repo": "o/r"}));
+        w.round();
+        w.hub.lock().unwrap().add("Neu dort", json!("Text"), json!({}));
+        w.round();
+        for title in ["Schon da", "Neu dort"] {
+            let n = w.note(title);
+            assert!(n["tags"] == json!(["Neu"]) && n["color"] == "pink" && n["due"].is_string(), "{n}");
+            assert!(n["assignee"].is_null(), "nobody here has made it");
+        }
+        // The date is for this side only, GitHub knows none.
+        assert!(w.writes().is_empty());
+        w.there(2, json!({"state": "closed"}));
+        w.round();
+        let n = w.note("Neu dort");
+        assert!(n["done"] == true && n["tags"] == json!([]) && n["color"] == "green", "{n}");
+        assert!(w.writes().is_empty());
+    })
+    .await;
+}

@@ -1,0 +1,285 @@
+#!/usr/bin/env python3
+"""Spielt die Oberfläche in echten Browsern durch: Chromium, Firefox und WebKit.
+
+  cargo build
+  scripts/durchspielen.py                 # alle drei
+  scripts/durchspielen.py firefox         # nur einer
+  scripts/durchspielen.py --bilder ORDNER # legt je Schritt ein Bild ab
+
+Braucht: pip install playwright, playwright install chromium firefox webkit.
+WebKit ist der Unterbau von Safari, ersetzt aber keinen Test auf einem Mac.
+Jeder Schritt prüft, was danach wirklich auf dem Board steht. Auch ein Fehler
+in der Konsole des Browsers gilt als Fehler.
+"""
+import argparse, datetime, os, subprocess, sys, tempfile, time, traceback
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+ROOT = Path(__file__).resolve().parent.parent
+B, PW = "http://localhost:8095", "ein-langes-passwort"
+STEPS = []
+
+
+def step(f):
+    STEPS.append(f)
+    return f
+
+
+def day(plus): return (datetime.date.today() + datetime.timedelta(plus)).isoformat()
+
+
+class Play:
+    def __init__(self, browser, name, pictures):
+        self.b, self.name, self.pictures, self.problems = browser, name, pictures, []
+        self.c = self.context()
+        self.g = self.page(self.c)
+
+    def context(self, **k):
+        return self.b.new_context(**{"viewport": {"width": 1400, "height": 860}, "locale": "de-DE", "reduced_motion": "reduce", **k})
+
+    def page(self, c):
+        g = c.new_page()
+        g.set_default_timeout(8000)
+        # Was beim Verlassen der Seite abbricht, ist kein Fehler. WebKit nennt es
+        # „access control checks“.
+        say = lambda text: "/api/live" in text or ("access control checks" in text and "/api/" in text) or self.problems.append(text)
+        g.on("console", lambda m: m.type == "error" and say(m.text))
+        g.on("pageerror", lambda e: say(str(e)))
+        return g
+
+    def api(self, op, who=None, **a):
+        r = (who or self.c).request.post(f"{B}/api/v1/{op}", data=a, headers={"Origin": B})
+        assert r.ok, (op, r.text())
+        return r.json()
+
+    def board(self, title, **k): return self.api("board_create", title=title, **k)["id"]
+    def note(self, board, title, **k): return self.api("note_create", board=board, title=title, **k)["id"]
+    def see(self, note): return self.api("note_get", note=note)
+
+    def open(self, board, wait=".pb-note"):
+        self.g.goto(f"{B}/board/{board}")
+        self.g.wait_for_selector(wait, state="attached")
+        self.g.evaluate("document.fonts.ready.then(()=>1)")
+        self.g.wait_for_timeout(250)
+
+    def el(self, title): return self.g.locator(".pb-note", has=self.g.locator("h3", has_text=title)).first
+
+    def drag(self, start, end, steps=6, page=None):
+        m = (page or self.g).mouse
+        m.move(*start); m.down(); m.move((start[0] + end[0]) / 2, (start[1] + end[1]) / 2, steps=steps); m.move(*end, steps=steps); m.up()
+
+    def middle(self, locator, dx=.5, dy=.5):
+        r = locator.bounding_box()
+        return r["x"] + r["width"] * dx, r["y"] + r["height"] * dy
+
+    def until(self, check, what, seconds=5):
+        end = time.time() + seconds
+        while not check():
+            assert time.time() < end, what
+            self.g.wait_for_timeout(80)
+
+    def options(self, name):
+        self.g.get_by_label("Board-Optionen").click()
+        self.g.locator(".pb-menu").get_by_role("menuitem", name=name).first.click()
+
+
+@step
+def einrichten(p):
+    g = p.g
+    g.goto(B); g.wait_for_selector("#name")
+    g.fill("#name", "Alex Beispiel"); g.fill("#email", "alex@example.org"); g.fill("#password", PW); g.keyboard.press("Enter")
+    g.wait_for_selector(".pb-surface")
+    p.api("account_create", kind="person", name="Berta Beispiel", email="berta@example.org", password=PW)
+
+
+@step
+def zettel_anlegen_und_bearbeiten(p):
+    g, b = p.g, p.board("Zettel")
+    p.open(b, ".pb-surface")
+    g.locator(".pb-surface").dblclick(position={"x": 900, "y": 500})
+    g.wait_for_selector(".pb-title"); g.fill(".pb-title", "Dachpappe besorgen"); g.keyboard.press("Tab")
+    p.until(lambda: p.api("board_get", board=b)["notes"][0]["title"] == "Dachpappe besorgen", "Titel nicht gespeichert")
+    g.get_by_role("button", name="Text").first.click(); g.fill(".pb-area", "- [ ] eins\n- [x] zwei"); g.get_by_role("button", name="Speichern", exact=True).click()
+    g.locator(".pb-body input[type=checkbox]").first.click()
+    n = p.api("board_get", board=b)["notes"][0]["id"]
+    p.until(lambda: p.see(n)["checklist"] == {"done": 2, "total": 2}, "Häkchen im Text nicht gespeichert")
+    g.keyboard.press("Escape"); g.wait_for_selector("dialog[open]", state="detached")
+
+
+@step
+def zettel_ziehen(p):
+    b = p.board("Ziehen")
+    a, k = p.note(b, "Frei", x=900, y=80), p.note(b, "Spalte", column="Offen")
+    p.note(b, "Zweiter", column="Offen")
+    p.open(b)
+    s = p.middle(p.el("Frei"), .3, .2); p.drag(s, (s[0] - 60, s[1] + 260))
+    p.until(lambda: p.see(a)["x"] != 900, "nicht verschoben")
+    n = p.see(a); assert abs(n["x"] - 840) < 4 and abs(n["y"] - 340) < 4, ("falscher Platz", n["x"], n["y"])
+    p.g.wait_for_timeout(200)
+    p.drag(p.middle(p.el("Frei"), .3, .2), p.middle(p.el("Spalte"), .5, .2))
+    col = p.see(k)["column_id"]
+    p.until(lambda: p.see(a)["column_id"] == col, "nicht in der Spalte")
+    assert [n["title"] for n in p.api("board_get", board=b)["notes"] if n["column_id"] == col] == ["Frei", "Spalte", "Zweiter"]
+    # Schnell und weit, bevor das erste Ereignis beim Zettel ist.
+    p.g.wait_for_timeout(200); m = p.g.mouse
+    m.move(*p.middle(p.el("Frei"), .3, .2)); m.down(); m.move(1150, 620); m.up()
+    p.until(lambda: p.see(a)["column_id"] is None, "schnelles Ziehen verloren")
+    p.until(lambda: p.g.locator(".is-drag").count() == 0, "Zettel hängt an der Maus"); assert p.g.locator("dialog[open]").count() == 0, "Ziehen öffnet den Zettel"
+    p.g.get_by_role("button", name="Rückgängig").last.click()
+    p.until(lambda: p.see(a)["column_id"] == col, "nicht zurückgenommen")
+
+
+@step
+def tafel_schieben_und_zoomen(p):
+    g, b = p.g, p.board("Zoom")
+    p.note(b, "Anker", x=900, y=200); p.open(b)
+    at = lambda: p.middle(p.el("Anker"))
+    x = at(); p.drag((1000, 650), (900, 560)); y = at()
+    assert abs(y[0] - x[0] + 100) < 4 and abs(y[1] - x[1] + 90) < 4, ("Tafel folgt der Maus nicht", x, y)
+    x = at(); g.mouse.move(*x); g.keyboard.down("Control"); g.mouse.wheel(0, -60); g.keyboard.up("Control"); g.wait_for_timeout(300); y = at()
+    percent = int(g.locator(".pb-zoom").inner_text().split()[0])
+    assert percent > 105, ("kein Zoom", percent)
+    assert abs(x[0] - y[0]) < 6 and abs(x[1] - y[1]) < 6, ("Zettel unter der Maus wandert", x, y)
+    g.get_by_label("Zoom wählen").click(); g.get_by_role("menuitem", name="Alles zeigen").click(); g.wait_for_timeout(200)
+    g.get_by_label("Zoom wählen").click(); g.locator(".pb-menu button", has_text="100 %").first.click()
+
+
+@step
+def pfeile_und_bereiche(p):
+    g, b = p.g, p.board("Pfeile", arrangement="free")
+    a, z = p.note(b, "Von", x=60, y=120), p.note(b, "Nach", x=520, y=300)
+    p.open(b)
+    p.el("Von").hover(); g.wait_for_timeout(250)
+    p.drag(p.middle(p.el("Von").locator(".pb-port")), p.middle(p.el("Nach")))
+    p.until(lambda: len(p.api("board_get", board=b)["arrows"]) == 1, "kein Pfeil")
+    g.wait_for_selector(".pb-line", state="attached")
+    d = g.locator(".pb-line").get_attribute("d"); p.drag(p.middle(p.el("Nach"), .3, .3), (700, 600)); g.wait_for_timeout(500)
+    assert g.locator(".pb-line").get_attribute("d") != d, "Pfeil folgt nicht"
+    g.locator(".pb-arrow").click(force=True); g.get_by_role("menuitem", name="Beschriften").click(); g.fill("#ask", "danach"); g.keyboard.press("Enter"); g.wait_for_selector(".pb-arrow:has-text('danach')")
+    p.api("area_create", board=b, title="Feld", x=20, y=60, w=340, h=260); g.wait_for_selector(".pb-zone")
+    g.wait_for_timeout(300); s = p.middle(g.locator(".pb-zone-head"), .5, .5); p.drag(s, (s[0] + 60, s[1] + 40))
+    p.until(lambda: abs(p.see(a)["x"] - 120) < 4, "Inhalt des Bereichs bleibt zurück")
+    w = p.api("board_get", board=b)["areas"][0]["w"]; g.wait_for_timeout(300); s = p.middle(g.locator(".pb-zone-grip")); p.drag(s, (s[0] + 50, s[1] + 50))
+    p.until(lambda: p.api("board_get", board=b)["areas"][0]["w"] > w + 40, "Bereich wird nicht größer")
+
+
+@step
+def auswaehlen_und_filtern(p):
+    g, b = p.g, p.board("Viele")
+    for i in range(6): p.note(b, f"Zettel {i}", column="Offen", tags=["Außen"] if i % 2 else [])
+    p.open(b)
+    for i in (0, 1, 2): p.el(f"Zettel {i}").click(modifiers=["Control"])
+    g.wait_for_selector(".pb-pick-bar"); assert g.locator(".pb-note.is-picked").count() == 3
+    g.keyboard.press("Escape"); g.wait_for_selector(".pb-pick-bar", state="detached")
+    g.get_by_role("button", name="Filtern").click(); g.locator(".pb-filter-row", has_text="Außen").locator("input").check(); g.keyboard.press("Escape"); g.wait_for_timeout(150)
+    assert g.locator(".pb-note").count() == 3
+    g.get_by_title("Filter aufheben").click(); assert g.locator(".pb-note").count() == 6
+    r = g.locator(".pb-col").first.bounding_box(); g.keyboard.down("Shift"); p.drag((r["x"] + 1000, r["y"] + 500), (r["x"] - 5, r["y"] + 60)); g.keyboard.up("Shift"); g.wait_for_timeout(200)
+    assert g.locator(".pb-note.is-picked").count() >= 3, "Rahmen wählt nichts aus"
+    g.keyboard.press("Escape")
+
+
+@step
+def tasten_und_suchfeld(p):
+    g, b = p.g, p.board("Tasten")
+    p.note(b, "Lampe tauschen", column="Offen"); p.open(b)
+    g.keyboard.press("Control+k"); g.keyboard.type("neu Popcorn kaufen morgen #Technik"); g.wait_for_selector("#results [aria-selected=true]"); g.keyboard.press("Enter")
+    def made(): return next((n for n in p.api("board_get", board=b)["notes"] if n["title"] == "Popcorn kaufen"), None)
+    p.until(made, "Suchfeld legt nichts an"); assert made()["due"] == day(1) and made()["tags"] == ["Technik"]
+    g.keyboard.press("Escape"); g.keyboard.press("Escape"); g.evaluate("document.activeElement?.blur()")
+    g.keyboard.press("n"); g.wait_for_timeout(200); g.keyboard.type("Mit der Taste"); g.keyboard.press("Enter")
+    p.until(lambda: any(n["title"] == "Mit der Taste" for n in p.api("board_get", board=b)["notes"]), "Taste N legt nichts an")
+
+
+@step
+def dialoge(p):
+    g, b = p.g, p.board("Dialoge")
+    p.note(b, "Holz", column="Offen"); p.open(b)
+    p.options("Regeln"); g.get_by_role("button", name="Regel anlegen").click(); g.select_option("#rule-when", "created"); g.fill("#rule-add", "Neu"); g.locator("dialog button[type=submit]").click(); g.wait_for_selector(".pb-rule"); g.keyboard.press("Escape")
+    assert p.see(p.note(b, "Nagel", column="Offen"))["tags"] == ["Neu"]
+    g.wait_for_timeout(200); g.get_by_role("button", name="Teilen").click(); g.select_option("[aria-label='Person oder Gruppe hinzufügen']", label="Berta Beispiel"); g.wait_for_selector("dialog .pb-row:has-text('Berta')"); g.keyboard.press("Escape")
+    g.wait_for_timeout(200); g.get_by_role("button", name="Verlauf").last.click(); g.wait_for_selector(".pb-changes li"); g.keyboard.press("Escape")
+    g.wait_for_timeout(200); p.options("Webhooks"); g.wait_for_selector("text=Noch keine Webhooks"); g.keyboard.press("Escape")
+    g.wait_for_timeout(200); p.options("Abstimmen"); g.locator("dialog button[type=submit]").click(); g.wait_for_selector(".pb-votes"); g.locator("[data-more]").first.click(); g.wait_for_selector(".pb-votes-all")
+    p.api("poll_end", board=b); p.api("poll_clear", board=b)
+
+
+@step
+def praesentieren_und_drucken(p):
+    g, b = p.g, p.board("Vorführen")
+    for t, c in (("Eins", "Offen"), ("Zwei", "In Arbeit")): p.note(b, t, column=c)
+    p.open(b)
+    g.get_by_label("Präsentieren").click(); g.wait_for_selector(".pb-present"); g.keyboard.press("ArrowRight"); g.wait_for_timeout(300)
+    assert "2 von 4" in g.locator(".pb-present").inner_text()
+    r = g.locator(".pb-col").first.bounding_box(); assert r["height"] > 500, ("Spalte füllt das Bild nicht", r)
+    g.keyboard.press("Escape"); g.wait_for_selector(".pb-present", state="detached"); g.wait_for_timeout(500)
+    p.options("Drucken"); g.wait_for_selector(".pb-sheet .pb-note"); w, h = (g.locator(".pb-sheet").first.bounding_box()[k] for k in ("width", "height"))
+    assert abs(w / h - 297 / 210) < .02, ("Blatt verzerrt", w, h)
+    for kind, inside in (("cards", ".pb-cut article"), ("list", ".pb-item")): g.select_option("[data-key=kind]", kind); g.wait_for_selector(inside); assert g.locator(inside).count() == 2
+    g.keyboard.press("Escape"); g.wait_for_selector(".pb-print", state="detached")
+
+
+@step
+def kalender(p):
+    g, b = p.g, p.board("Termine")
+    n = p.note(b, "Abgabe", due=day(0)); g.goto(B + "/kalender"); g.wait_for_selector(".pb-chip:has-text('Abgabe')"); g.wait_for_timeout(200)
+    to = day(1) if g.locator(f"[data-day='{day(1)}']").count() else day(-1)
+    p.drag(p.middle(g.locator(".pb-chip", has_text="Abgabe")), p.middle(g.locator(f"[data-day='{to}']"), .5, .6))
+    p.until(lambda: p.see(n)["due"] == to, "Ziehen im Kalender ändert das Datum nicht")
+
+
+@step
+def zu_zweit(p):
+    g, b = p.g, p.board("Gemeinsam")
+    n = p.note(b, "Plan", x=900, y=100); p.api("member_set", board=b, account="Berta Beispiel", role="edit")
+    c = p.context(); assert c.request.post(f"{B}/api/login", data={"email": "berta@example.org", "password": PW}, headers={"Origin": B}).ok
+    q = p.page(c); q.goto(f"{B}/board/{b}"); q.wait_for_selector(".pb-note"); p.open(b); g.wait_for_timeout(600)
+    q.mouse.move(700, 500); q.mouse.move(760, 540, steps=4); g.wait_for_selector(".pb-cursor:has-text('Berta')")
+    p.api("note_update", who=c, note=n, title="Plan von Berta"); g.wait_for_selector("h3:has-text('Plan von Berta')")
+    c.close(); g.wait_for_selector(".pb-cursor", state="detached")
+
+
+@step
+def dunkel_und_handy(p):
+    g, b = p.g, p.board("Handy")
+    n = p.note(b, "Unterwegs", column="Offen"); p.open(b)
+    color = lambda: p.el("Unterwegs").evaluate("e => getComputedStyle(e).backgroundColor")
+    light = color(); g.evaluate("window.pinboardLook.set({theme:'dark'})"); g.wait_for_timeout(150); assert color() != light, "Dunkel sieht aus wie hell"; g.evaluate("window.pinboardLook.set({theme:'light'})")
+    c = p.context(viewport={"width": 390, "height": 800}, has_touch=True, storage_state=p.c.storage_state()); m = p.page(c)
+    m.goto(f"{B}/board/{b}"); m.wait_for_selector(".is-narrow .pb-note"); m.locator(".pb-check").first.tap(); p.until(lambda: p.see(n)["done"], "Haken am Handy")
+    wide = m.evaluate("document.documentElement.scrollWidth"); assert wide <= 390, ("Seite breiter als das Handy", wide)
+    c.close()
+
+
+def main():
+    a = argparse.ArgumentParser(); a.add_argument("browser", nargs="*", default=["chromium", "firefox", "webkit"]); a.add_argument("--bilder"); a = a.parse_args()
+    bad = 0
+    with sync_playwright() as pw:
+        for name in a.browser:
+            with tempfile.TemporaryDirectory() as data:
+                server = subprocess.Popen([ROOT / "target/debug/pinboard", "serve"], env={**os.environ, "PINBOARD_DATA": data, "PINBOARD_LISTEN": "127.0.0.1:8095", "PINBOARD_LOG": "error", "PINBOARD_PUBLIC_URL": ""})
+                try:
+                    time.sleep(1.5)
+                    b = getattr(pw, name).launch(); print(f"{name} {b.version}")
+                    p = Play(b, name, a.bilder)
+                    for f in STEPS:
+                        p.problems.clear(); error = None
+                        try: f(p)
+                        except Exception as e: error = e if isinstance(e, AssertionError) else str(e).split("\n")[0] + " | " + traceback.extract_tb(e.__traceback__)[1].line[:160]
+                        if error is None and p.problems: error = p.problems[:3]
+                        # Erst danach: Für ein Bild fügt Playwright in WebKit eigene Stile ein.
+                        if a.bilder: Path(a.bilder).mkdir(parents=True, exist_ok=True); p.g.screenshot(path=f"{a.bilder}/{name}-{f.__name__}.png")
+                        bad += error is not None
+                        print("  " + ("gut    " if error is None else "FEHLER ") + f.__name__ + ("" if error is None else f": {error}"), flush=True)
+                        if error is not None:
+                            # Der nächste Schritt soll nicht an offenen Dialogen scheitern.
+                            p.g.close(); p.g = p.page(p.c)
+                    b.close()
+                finally:
+                    server.terminate(); server.wait()
+    sys.exit(bad > 0)
+
+
+if __name__ == "__main__":
+    main()

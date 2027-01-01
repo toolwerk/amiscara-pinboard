@@ -4,6 +4,15 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unreleased]
 
+### Hinzugefügt
+
+- `scripts/durchspielen.py` spielt die Oberfläche in Chromium, Firefox und WebKit durch (#8)
+- Tests: Ein Haken in Nextcloud und ein neues GitHub-Issue lösen Regeln aus (#8)
+
+### Behoben
+
+- Firefox zeigte beim Verlassen einer Seite manchmal kurz „Der Server antwortet nicht“
+
 ## [0.13.1] - 2027-01-01
 
 ### Geändert

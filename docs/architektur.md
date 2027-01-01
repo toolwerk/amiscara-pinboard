@@ -110,4 +110,6 @@ Nach jeder Änderung holt sich die Oberfläche das ganze Board, mit gzip sind da
 
 ## Oberfläche
 
+`scripts/durchspielen.py` bedient sie in Chromium, Firefox und WebKit und prüft nach jedem Schritt, was auf dem Server steht.
+
 JavaScript-Module ohne Framework und ohne Build-Schritt, eingebettet ins Programm. Bausteine und Schriften kommen aus Toolwerk UI in der Fassung aus `toolwerk-ui.lock.json`. Sie liegen nicht im Repo, der Build prüft ihre Prüfsummen. Eigene Gestaltung gibt es nur für das, was Toolwerk UI nicht hat: Tafel, Zettel und Werkzeugleiste (`assets/board.css`).

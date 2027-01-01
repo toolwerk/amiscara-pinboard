@@ -48,6 +48,12 @@ async function guestApi(op, args) {
   return body;
 }
 
+// Whoever leaves the page breaks off what is still under way. Firefox reports
+// that as an error, which nobody needs to read. A download only looks like
+// leaving, so it counts for a moment.
+let leaving = 0;
+addEventListener('beforeunload', () => { leaving = Date.now(); });
+
 export async function api(op, args = {}) {
   if (guest) return guestApi(op, args);
   let r, body;
@@ -55,6 +61,7 @@ export async function api(op, args = {}) {
     r = await fetch(`/api/v1/${op}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(args) });
     body = await r.json();
   } catch {
+    if (Date.now() - leaving < 3000) return new Promise(() => {});
     throw new Error('Der Server antwortet nicht. Bitte versuch es noch einmal.');
   }
   if (r.status === 401) { location.href = '/anmelden'; }

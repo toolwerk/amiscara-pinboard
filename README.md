@@ -116,7 +116,9 @@ cargo test
 cargo run -p pinboard-app -- serve
 ```
 
-Ohne Zugriff auf Toolwerk UI laufen die Tests mit `PINBOARD_WITHOUT_TOOLWERK=1`. Die Oberfläche hat dann kein Aussehen.
+`scripts/durchspielen.py` bedient die Oberfläche in Chromium, Firefox und WebKit und prüft das Ergebnis. `scripts/messen.py` misst volle Boards.
+
+Ohne Zugriff auf Toolwerk UI laufen die Tests mit `PINBOARD_WITHOUT_TOOLWERK=1`. Die Oberfläche hat dann kein Aussehen und lässt sich nicht durchspielen.
 
 [Architektur](docs/architektur.md), [Konzept](docs/konzept.md) und alles andere listet das [Handbuch](docs/README.md). Die Bilder macht `scripts/bilder.py` neu.
 
