@@ -21,6 +21,7 @@ Unter Einstellungen, Darstellung. Die Auswahl gilt für den jeweiligen Browser, 
 | Taste | Wirkung |
 |---|---|
 | `N` | Neuer Zettel, nur mit Titel |
+| `Z` | [Zeichnen](zeichnen.md) |
 | `D` | Titel diktieren, im offenen Zettel den Text |
 | Strg oder Cmd und `K` | Suchen |
 | Strg oder Cmd und Eingabe | Text oder Kommentar speichern |

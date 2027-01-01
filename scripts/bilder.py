@@ -9,7 +9,7 @@ Ohne sie bleiben diese Bilder, wie sie sind.
 
 Einzelne Bilder: scripts/bilder.py kommentare glocke
 """
-import atexit, base64, datetime, hashlib, hmac, io, json, os, re, sqlite3, struct, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request
+import atexit, base64, datetime, hashlib, hmac, io, json, math, os, re, sqlite3, struct, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -220,6 +220,27 @@ def main():
         at(r.headers["location"], ".pb-shared", phone); phone.select_option("#in-board", ideen); shot("teilen-vom-handy", phone); phone.close()
 
         at(f"/board/{markt}", ".pb-zone"); g.get_by_label("Präsentieren").click(); g.keyboard.press("ArrowRight"); g.wait_for_timeout(900); shot("praesentieren"); g.keyboard.press("Escape"); g.wait_for_timeout(300)
+
+        # ---- Zeichnen und Mitmachen
+        dorf = board("Dorffest", arrangement="free")
+        for i, (t, col) in enumerate((("Bühne aufbauen", "yellow"), ("Strom legen", "blue"), ("Bänke holen", "green"))): note(dorf, t, color=col, body="Wer kann helfen?", x=80 + i * 300, y=90)
+        api(c, "area_create", board=dorf, title="Wünsche", x=60, y=300, w=800, h=320, color="blue")
+        ring = [v for k in range(41) for v in (196 + 150 * math.cos(k / 40 * 6.5), 135 + 80 * math.sin(k / 40 * 6.5))]
+        for points, k in ((ring, {"color": "red", "width": 5}), ([385, 116, 440, 112, 510, 114], {"color": "orange", "width": 18, "marker": True}), ([700, 190, 722, 250, 700, 290, 690, 268, 700, 291, 728, 284], {"width": 2.5})): api(c, "stroke_create", board=dorf, points=points, **k)
+        at(f"/board/{dorf}", ".pb-stroke"); g.keyboard.press("z"); g.wait_for_selector(".pb-ink-bar"); shot("zeichnen"); g.keyboard.press("Escape")
+        offen = api(c, "entry_link_create", board=dorf, title="Was fehlt euch beim Dorffest?", intro="Essen, Musik, Spiele: Schreibt auf, was euch einfällt.", area="Wünsche", show_board=True)["path"]
+        for t, who in (("Mehr Sitzplätze im Schatten", "Maxi"), ("Eine Hüpfburg für die Kleinen", ""), ("Kann die Band dieses Jahr früher anfangen? Mit Kindern ist es um neun schon spät.", "Familie Beispiel")): assert c.request.post(f"{B}{offen}/beitrag", data={"text": t, "name": who}).ok
+        g.wait_for_selector(".pb-waiting"); g.click(".pb-waiting"); g.wait_for_selector(".pb-entry"); shot("eingang"); close()
+        g.get_by_role("button", name="Teilen").click(); g.get_by_role("button", name="Mitmach-Link anlegen").click(); g.fill("#el-title", "Was fehlt euch beim Dorffest?"); g.fill("#el-intro", "Essen, Musik, Spiele: Schreibt auf, was euch einfällt."); g.select_option("#el-where", label="Wünsche"); shot("mitmach-link"); close(); close()
+        if not ONLY or "mitmachen" in ONLY:
+            views = []
+            for path, wait, (w, h_) in ((offen, "#text", (390, 800)), (offen + "/aushang", ".pb-qr", (1040, 800))):
+                m_ = b.new_context(viewport={"width": w, "height": h_}, locale="de-DE"); s = m_.new_page(); watch(s); at(path, wait, s)
+                if path == offen: s.fill("#text", "Ein Flohmarkt für Kinder, gleich neben der Bühne"); s.fill("#name", "Kim")
+                else: s.evaluate("document.querySelector('.pb-poster-address').textContent = 'https://pinboard.example.org/mitmachen/3f9c1e7ab2d84c60'")
+                s.wait_for_timeout(400); views.append(Image.open(io.BytesIO(s.screenshot())).convert("RGB")); m_.close()
+            strip = Image.new("RGB", (390 + 40 + 1040, 800), "#D9D9DE"); strip.paste(views[0], (0, 0)); strip.paste(views[1], (430, 0)); save("mitmachen", strip)
+        api(c, "board_delete", board=dorf)
 
         # ---- Regeln
         ablauf = board("Reparaturen")

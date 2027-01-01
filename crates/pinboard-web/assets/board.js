@@ -10,6 +10,8 @@ import { canDictate } from './speech.js';
 import { useBoard, passes, filterButton, filterChip, picked, isPicked, keepPicked, pick, pickBar, lasso, placesAround, tagChips, ruleText, newBoardDialog, copyBoard, archiveDialog, deleteNotes } from './many.js';
 import { useDrawing, drawLines, isDrawing, stopDrawing, startArrow, finish, port, zoneEl, isPulling, around } from './draw.js';
 import { readLinks } from './share.js';
+import { joinLinks, inboxDialog } from './entries.js';
+import { strokeEls, useInk, inkMode, isInking, startInk, stopInk, inkBar } from './ink.js';
 import { follow, unfollow, others, isHere, writers, drawMice } from './live.js';
 import { rulesDialog } from './rules.js';
 import { hooksDialog } from './hooks.js';
@@ -35,8 +37,9 @@ export async function boardPage(id, note) {
   render();
   if (!guest) follow(board.id, { change: changed, people: showPeople, again: () => refreshBoard().catch(() => {}) });
   if (note) openNote(note, { reload });
+  if (new URLSearchParams(location.search).has('eingang') && canEdit()) inbox();
 }
-export function leaveBoard() { stopPresenting(); closePrint(); stopDrawing(); board = null; drag = null; unfollow(); closeView(); drawn = null; made.clear(); cols.clear(); }
+export function leaveBoard() { stopPresenting(); closePrint(); stopInk(false); stopDrawing(); board = null; drag = null; unfollow(); closeView(); drawn = null; made.clear(); cols.clear(); }
 
 /** Somebody has changed something, here or on a board that shows this one. */
 async function changed(e) {
@@ -94,16 +97,17 @@ export async function refreshBoard() {
 async function catchUp() {
   if (!board) return;
   // While something is held, the board stays; it catches up afterwards.
-  if (drag || isPanning() || isPulling() || isDrawing()) {
+  if (drag || isPanning() || isPulling() || isDrawing() || isInking()) {
     if (!late) { late = true; addEventListener('pointerup', () => setTimeout(() => { late = false; refreshBoard().catch(() => {}); }, 300), { once: true }); }
     return;
   }
   const id = board.id;
   const fresh = await api('board_get', { board: id, known_version: board.version });
-  if (fresh.unchanged || board?.id !== id || drag || isPanning() || isPulling() || isDrawing()) return;
+  if (fresh.unchanged || board?.id !== id || drag || isPanning() || isPulling() || isDrawing() || isInking()) return;
   board = fresh;
   render();
   loadBoards();
+  if (waits?.open) waits.fill();
 }
 narrow.addEventListener('change', () => { if (board) render(); });
 
@@ -176,7 +180,9 @@ function render() {
   const place = narrow.matches && old?.dataset.board === board.id ? old.scrollTop : 0;
   const focus = document.activeElement?.closest?.('.pb-note')?.dataset.id;
   document.title = `${board.title} · Pinboard`;
-  stage.className = 'admin-stage is-board';
+  if (narrow.matches || !canEdit() || board.arrangement === 'columns') stopInk(false);
+  useInk(board, { redraw: () => board && render(), reload, undo });
+  stage.className = `admin-stage is-board${inkMode() ? ' is-inking' : ''}`;
   const edit = canEdit();
   keepPicked(board);
   const view = [board.id, board.arrangement, edit, board.role, narrow.matches, board.notes.length > MANY, today()].join(' ');
@@ -191,6 +197,7 @@ function render() {
   const head = h('div', { class: `pb-head${above.length ? ' is-nested' : ''}` }, crumbs([...above, { text: board.title }]), h('h1', { class: 'sr-only' }, board.title),
     h('div', { class: 'pb-head-info' }, h('span', {}, `${board.done} von ${board.total} erledigt${edit ? '' : board.role === 'comment' ? ', nur kommentieren' : ', nur lesen'}`), board.repo ? h('span', { class: board.repo.error ? 'text-error' : '', title: board.repo.error }, board.repo.error ? `GitHub: ${board.repo.repo}, Abgleich gestört` : `GitHub: ${board.repo.repo}`) : null,
       board.template ? h('span', {}, 'Vorlage') : null, filterChip(board, render),
+      board.entries ? h('button', { type: 'button', class: 'btn btn-sm pb-waiting', onclick: inbox }, icon('inbox'), board.entries === 1 ? 'Ein Beitrag wartet' : `${board.entries} Beiträge warten`) : null,
       board.archived ? h('button', { type: 'button', class: 'btn btn-sm', onclick: archive }, icon('archive'), `${board.archived} im Archiv`) : null),
     h('div', { class: 'pb-head-actions' },
       guest || (narrow.matches && !others().length) ? null : facesEl(),
@@ -210,7 +217,7 @@ function render() {
   if (!same) page.append(surface);
   drawn = { view, surface };
   lates = lateOnes();
-  if (!board.total && (free() || !board.columns.length)) {
+  if (!board.total && !board.strokes.length && !inkMode() && (free() || !board.columns.length)) {
     page.append(h('div', { class: 'pb-empty' }, h('div', {}, h('h2', {}, 'Noch keine Zettel'), h('p', {}, edit ? 'Doppelklick auf die Tafel legt einen Zettel genau dort an.' : 'Hier hängt noch nichts.'))));
   }
   const tools = h('div', { class: 'pb-tools', role: 'toolbar', 'aria-label': 'Werkzeuge' });
@@ -218,7 +225,7 @@ function render() {
     if (narrow.matches) page.append(h('button', { type: 'button', class: 'btn btn-primary pb-mobile-add', onclick: () => addNote(typeof tab === 'string' ? tab : null) }, icon('plus'), 'Zettel anlegen'),
       canDictate ? h('button', { type: 'button', class: 'btn btn-square pb-mobile-mic', 'aria-label': 'Zettel diktieren', onclick: () => quick(true) }, noteIcon('mic', 'size-5')) : '');
     else {
-      tools.append(tool('sticky-note', 'Zettel', () => addNote()), ...(canDictate ? [h('button', { type: 'button', class: 'btn btn-ghost btn-square btn-sm', 'aria-label': 'Zettel diktieren', title: 'Zettel diktieren (D)', onclick: () => quick(true) }, noteIcon('mic', 'size-4'))] : []), ...(free() ? [] : [tool('table-2', 'Spalte', addColumn)]), tool('square-kanban', 'Board', addBoard), ...(board.arrangement === 'columns' ? [] : [tool('sticky-note', 'Bereich', addZone, 'layout-grid')]), tool('undo-2', 'Rückgängig', () => undo()), tool('history', 'Verlauf', showHistory), h('span', { class: 'pb-tools-line', 'aria-hidden': 'true' }));
+      tools.append(tool('sticky-note', 'Zettel', () => addNote()), ...(canDictate ? [h('button', { type: 'button', class: 'btn btn-ghost btn-square btn-sm', 'aria-label': 'Zettel diktieren', title: 'Zettel diktieren (D)', onclick: () => quick(true) }, noteIcon('mic', 'size-4'))] : []), ...(free() ? [] : [tool('table-2', 'Spalte', addColumn)]), tool('square-kanban', 'Board', addBoard), ...(board.arrangement === 'columns' ? [] : [tool('sticky-note', 'Bereich', addZone, 'layout-grid'), tool('pencil', 'Zeichnen', () => { picked.clear(); startInk(); })]), tool('undo-2', 'Rückgängig', () => undo()), tool('history', 'Verlauf', showHistory), h('span', { class: 'pb-tools-line', 'aria-hidden': 'true' }));
       if (!same) surface.addEventListener('dblclick', (e) => {
         if (e.target.closest('.pb-note, .pb-col') || board.arrangement === 'columns') return;
         addNote(null, boardPoint(e.clientX, e.clientY));
@@ -226,8 +233,8 @@ function render() {
     }
   }
   if (!narrow.matches) {
-    tools.append(...viewTools(), board.notes.length || board.areas.length ? h('button', { type: 'button', class: 'btn btn-ghost btn-square btn-sm', 'aria-label': 'Präsentieren', title: 'Präsentieren', onclick: show }, icon('play')) : '');
-    page.append(picked.size && edit ? pickBar(board, { act, redraw: render, swatches, pickBoard: pickFor, frame: addZone }) : tools);
+    tools.append(...viewTools(), board.notes.length || board.areas.length || board.strokes.length ? h('button', { type: 'button', class: 'btn btn-ghost btn-square btn-sm', 'aria-label': 'Präsentieren', title: 'Präsentieren', onclick: show }, icon('play')) : '');
+    page.append(inkMode() ? inkBar(viewTools().slice(0, 3)) : picked.size && edit ? pickBar(board, { act, redraw: render, swatches, pickBoard: pickFor, frame: addZone }) : tools);
     if (edit && !same) lasso(surface, render);
   } else if (picked.size && edit) {
     page.querySelectorAll('.pb-mobile-add, .pb-mobile-mic').forEach((el) => el.remove());
@@ -289,6 +296,7 @@ function surfaceNotes(canvas) {
     el.style.left = `${n.x}px`; el.style.top = `${n.y}px`;
     all.push(el);
   }
+  all.push(...strokeEls(board));
   arrange(canvas, all);
 }
 
@@ -341,7 +349,7 @@ export function ageOf(n) {
 }
 /** A time of day passes while nobody changes anything. */
 const lateOnes = () => board.notes.filter(isLate).length;
-setInterval(() => { if (board && lates !== null && !document.hidden && !drag && !isPanning() && !isPulling() && !isDrawing() && lates !== lateOnes()) render(); }, 20000);
+setInterval(() => { if (board && lates !== null && !document.hidden && !drag && !isPanning() && !isPulling() && !isDrawing() && !isInking() && lates !== lateOnes()) render(); }, 20000);
 
 function buildNote(n) {
   const edit = canEdit(), age = ageOf(n), child = n.child?.accessible ? n.child : null;
@@ -489,7 +497,7 @@ function quick(speak) {
   quickNote({ speak, make: (title) => makeNote(title, column), open: (id) => openNote(id, { reload }) });
   return true;
 }
-keys({ n: () => quick(false), ...(canDictate ? { d: () => quick(true) } : {}) });
+keys({ z: () => { if (!board || !canEdit() || narrow.matches || board.arrangement === 'columns' || inkMode()) return false; picked.clear(); startInk(); return true; }, n: () => quick(false), ...(canDictate ? { d: () => quick(true) } : {}) });
 const addColumn = () => ask('Spalte anlegen', 'Titel', '', 'Spalte anlegen', (title) => act('column_create', { board: board.id, title }));
 const addBoard = () => newBoardDialog(app.boards, board.id, reload, narrow.matches || board.arrangement === 'columns' ? {} : placeInView());
 /** An empty area in view, or one around notes. */
@@ -566,6 +574,8 @@ function fading() {
     h('div', { class: 'pb-row' }, h('div', {}, 'Verblassen', h('small', {}, 'In drei Stufen, zum Beispiel nach 14, 28 und 42 Tagen')), h('select', { class: 'select w-auto', 'aria-label': 'Verblassen', onchange: async (e) => { await act('board_update', { board: board.id, fade_after: Number(e.target.value) }); } }, kinds.map(([v, t]) => h('option', { value: v, selected: v === board.fade_after }, t)))),
     h('p', { class: 'pb-hint' }, 'Zettel mit einer Fälligkeit, die noch kommt, erledigte und Zettel, hinter denen ein Board liegt, verblassen nicht.')));
 }
+let waits = null;
+const inbox = () => { waits = inboxDialog(board, { after: reload, undo: () => undo() }); };
 const rules = () => rulesDialog(board, canEdit(), reload);
 const paper = () => openPrint(board, narrow.matches);
 const vote = () => pollDialog(board, act);
@@ -607,9 +617,9 @@ async function showHistory() {
 }
 
 async function share() {
-  const manage = board.role === 'manage', body = h('div', {}), id = board.id, open = manage ? readLinks(id) : null;
+  const manage = board.role === 'manage', body = h('div', {}), id = board.id, open = manage ? readLinks(id) : null, join = manage ? joinLinks(board) : null;
   const [accounts, groups] = manage ? await Promise.all([api('account_list').then((r) => r.accounts.filter((a) => !a.disabled)), api('group_list').then((r) => r.groups)]) : [[], []];
-  dialog(`„${board.title}“ teilen`, body, h('p', { class: 'pb-hint mt-4' }, 'Rechte gelten für das ganze Board, bei Person und Gruppe zählt das höhere. Neue Unterboards übernehmen sie, danach haben sie eigene.'), open?.el ?? '');
+  dialog(`„${board.title}“ teilen`, body, h('p', { class: 'pb-hint mt-4' }, 'Rechte gelten für das ganze Board, bei Person und Gruppe zählt das höhere. Neue Unterboards übernehmen sie, danach haben sie eigene.'), open?.el ?? '', join?.el ?? '');
   const fill = async () => {
     const shared = await api('member_list', { board: id });
     const after = () => { fill(); reload(); };
@@ -626,7 +636,7 @@ async function share() {
         h('option', { value: '' }, 'Person oder Gruppe hinzufügen'), add('Gruppen', 'group', (g) => g.name), add('Personen und Dienste', 'account', (a) => (a.kind === 'service' ? `${a.name} (Dienst)` : a.name))))) : '');
     if (manage && accounts.length < 2 && !groups.length) body.append(h('p', { class: 'pb-hint' }, 'Personen und Gruppen legt die Verwaltung unter Einstellungen an.'));
   };
-  await Promise.all([fill(), open?.fill()]);
+  await Promise.all([fill(), open?.fill(), join?.fill()]);
 }
 
 /** What the search field offers for the board that is open. */
@@ -636,11 +646,13 @@ export function boardCommands() {
   return [
     edit ? { icon: 'undo-2', text: 'Rückgängig', words: 'zurück undo', run: () => undo() } : null,
     { icon: 'history', text: 'Verlauf', words: 'änderungen', run: showHistory },
-    { icon: 'users', text: 'Teilen', words: 'rechte freigeben lese-link', run: share },
+    { icon: 'users', text: 'Teilen', words: 'rechte freigeben lese-link mitmach-link qr-code', run: share },
     { icon: 'archive', text: 'Archiv', words: 'erledigte', run: archive },
     edit || board.rules ? { icon: 'sliders-horizontal', text: 'Regeln', words: 'automatik automatisch wenn dann', run: rules } : null,
     edit ? { icon: 'palette', text: 'Zettel verblassen lassen', words: 'alt liegen alterung grau', run: fading } : null,
     edit && !free() ? { icon: 'table-2', text: 'Spalte anlegen', words: 'neue spalte', run: addColumn } : null,
+    board.entries ? { icon: 'inbox', text: 'Eingang', words: 'beiträge freigeben mitmachen', run: inbox } : null,
+    edit && wide && board.arrangement !== 'columns' ? { icon: 'pencil', text: 'Zeichnen', words: 'stift malen freihand marker radierer', run: () => { picked.clear(); startInk(); } } : null,
     edit && wide && board.arrangement !== 'columns' ? { icon: 'layout-grid', text: 'Bereich anlegen', words: 'neuer bereich', run: () => addZone() } : null,
     wide ? { icon: 'play', text: 'Präsentieren', words: 'präsentation vorführen beamer zeigen', run: show } : null,
     edit && !board.poll?.running ? { icon: 'circle-check', text: 'Abstimmung beginnen', words: 'abstimmen punkte voting priorisieren', run: vote } : null,

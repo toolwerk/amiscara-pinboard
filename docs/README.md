@@ -13,6 +13,7 @@ Jede Funktion des Pinboards, einzeln beschrieben.
 - [Dateien anhängen](anhaenge.md): Angebote, Pläne, Protokolle am Zettel
 - [Pfeile und Bereiche](pfeile-und-bereiche.md): Zusammenhänge zeigen, die Tafel gliedern
 - [Uhrzeit und Erinnerung](erinnerungen.md): „Morgen, 15:30“, und rechtzeitig eine Nachricht
+- [Zeichnen](zeichnen.md): mit Maus, Finger oder Stift auf die Tafel
 - [Viele Zettel im Griff](viele-zettel.md): Schlagworte, Filter, Verblassen, mehrere auf einmal ändern, Archiv
 - [Vorlagen und Wiederholung](vorlagen-und-wiederholung.md): Boards aus Vorlagen, Zettel, die wiederkommen
 - [Suchen und ausführen](befehlsleiste.md): Zettel anlegen und ändern, ohne die Maus
@@ -33,6 +34,7 @@ Jede Funktion des Pinboards, einzeln beschrieben.
 
 - [Teilen und gleichzeitig arbeiten](zusammenarbeit.md): Rechte, Gruppen, Mauszeiger, zwei am selben Text
 - [Lese-Link](lese-link.md): ein Board Leuten ohne Konto zeigen
+- [Mitmach-Link](mitmach-link.md): Beiträge von Leuten ohne Konto, mit QR-Code und Freigabe
 - [Zuständige und Kommentare](zustaendige-und-kommentare.md): wer sich kümmert und mithilft, „Meine Zettel“, @Name
 - [Benachrichtigungen](benachrichtigungen.md): Glocke, Browser, Mail, ntfy
 

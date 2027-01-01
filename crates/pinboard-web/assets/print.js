@@ -59,7 +59,7 @@ function boardSheets(all, board) {
   const from = document.querySelector('#stage .pb-world > .pb-canvas'), large = from.classList.contains('is-large');
   // On paper nothing is out of view, so everything gets its real size.
   from.classList.remove('is-large');
-  const solid = [...from.children].filter((e) => e.matches('.pb-note, .pb-col, .pb-zone') || e.matches('.pb-arrow.has-label'));
+  const solid = [...from.children].filter((e) => e.matches('.pb-note, .pb-col, .pb-zone, .pb-stroke') || e.matches('.pb-arrow.has-label'));
   const part = board.areas.find((a) => String(a.id) === chosen.part);
   const boxes = part ? [{ x: part.x, y: part.y, w: part.w, h: part.h }] : solid.map(box);
   const copyOf = from.cloneNode(true);

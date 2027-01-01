@@ -227,7 +227,8 @@ export function zoneEl(a, { edit: may, act: run, swatches }) {
 /** What the server takes along, so that it moves here as well. */
 function inside(a, own) {
   const within = (x, y) => x >= a.x && x < a.x + a.w && y >= a.y && y < a.y + a.h;
-  return [...canvas().children].filter((e) => e !== own && (e.matches('.pb-note, .pb-col') || (e.matches('.pb-zone') && e.offsetWidth * e.offsetHeight < a.w * a.h)) && within(parseFloat(e.style.left), parseFloat(e.style.top)));
+  const middle = (e) => within(parseFloat(e.style.left) + parseFloat(e.style.width) / 2, parseFloat(e.style.top) + parseFloat(e.style.height) / 2);
+  return [...canvas().children].filter((e) => e.matches('.pb-stroke') ? middle(e) : e !== own && (e.matches('.pb-note, .pb-col') || (e.matches('.pb-zone') && e.offsetWidth * e.offsetHeight < a.w * a.h)) && within(parseFloat(e.style.left), parseFloat(e.style.top)));
 }
 let pulling = false;
 export const isPulling = () => pulling;

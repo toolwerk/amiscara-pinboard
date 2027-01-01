@@ -385,6 +385,12 @@ fn copy_board(ctx: &Ctx, from: &str, title: &str, people: Option<&str>, made: &m
         ctx.tx.execute("INSERT INTO areas (id, board_id, title, color, x, y, w, h, created_at) SELECT ?1, ?2, title, color, x, y, w, h, ?4 FROM areas WHERE id = ?3", params![area, id, old, util::now()])?;
         ctx.created("areas", area);
     }
+    let mut stmt = ctx.tx.prepare("SELECT id FROM strokes WHERE board_id = ?1 AND deleted_at IS NULL ORDER BY created_at, id")?;
+    for old in stmt.query_map([from], |r| r.get::<_, String>(0))?.collect::<rusqlite::Result<Vec<_>>>()? {
+        let stroke = util::new_id();
+        ctx.tx.execute("INSERT INTO strokes (id, board_id, color, width, marker, x, y, w, h, points, created_at) SELECT ?1, ?2, color, width, marker, x, y, w, h, points, created_at FROM strokes WHERE id = ?3", params![stroke, id, old])?;
+        ctx.created("strokes", stroke);
+    }
     Ok(id)
 }
 

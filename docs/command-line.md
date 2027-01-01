@@ -126,18 +126,26 @@ Boards, Spalten, Personen und Gruppen gibst du mit ihrem Namen an, Zettel mit ih
 | `area add --x <X> --y <Y> <BOARD> <TITLE>` | Legt einen Bereich auf die freie Tafel |
 | `area edit <ID>` | Ändert einen Bereich, id aus `area list` |
 | `area delete <ID>` | Löscht einen Bereich, sein Inhalt bleibt |
+| `ink add <BOARD> <POINTS> <POINTS>...` | Zeichnet einen Strich: x y x y …, ein Zettel ist 232 breit |
+| `ink delete <BOARD> [STROKES]...` | Wischt alles Gezeichnete weg, oder nur diese Striche |
 | `file add <NOTE> <FILE>` | Hängt eine Datei an einen Zettel |
 | `file get <ID> <TO>` | Lädt eine Datei herunter, id aus `note` |
 | `file read <ID>` | Gibt eine Textdatei aus, id aus `note` |
 | `file delete <ID>` | Löscht eine Datei, id aus `note` |
 
-### Lese-Links
+### Lese-Links und Mitmach-Links
 
 | Befehl | Wirkung |
 |---|---|
 | `read-link list <BOARD>` | Listet die Lese-Links eines Boards mit ihren Adressen |
 | `read-link add <BOARD> <NAME>` | Legt einen an und zeigt die Adresse: Wer sie kennt, sieht das Board ohne Konto |
 | `read-link delete <ID>` | Löscht einen Lese-Link, id aus `read-link list` |
+| `join list <BOARD>` | Listet die Mitmach-Links eines Boards mit ihren Adressen |
+| `join add <BOARD> <TITLE>` | Legt einen an und zeigt die Adresse: Dort reichen Leute ohne Konto Beiträge ein |
+| `join delete <ID>` | Löscht einen Mitmach-Link, id aus `join list` |
+| `join inbox <BOARD>` | Listet, was auf eine Freigabe wartet |
+| `join accept <ENTRIES>...` | Gibt Beiträge frei, Nummern aus `join inbox` |
+| `join refuse <ENTRIES>...` | Lehnt Beiträge ab |
 
 ### Nextcloud und GitHub
 

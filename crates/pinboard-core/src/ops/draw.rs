@@ -216,7 +216,16 @@ fn carry(ctx: &Ctx, board: &str, own: &str, (x, y, w, h): (f64, f64, f64, f64), 
         ctx.touch("notes", id)?;
         ctx.tx.execute("UPDATE notes SET x = x + ?2, y = y + ?3 WHERE id = ?1", params![id, dx, dy])?;
     }
-    for table in if free { &["areas"][..] } else { &["areas", "columns"][..] } {
+    for table in if free { &["areas", "strokes"][..] } else { &["areas", "strokes", "columns"][..] } {
+        if *table == "strokes" {
+            // What was drawn has no corner anybody sees: its middle counts.
+            let mut stmt = ctx.tx.prepare("SELECT id FROM strokes WHERE board_id = ?1 AND deleted_at IS NULL AND x + w / 2 >= ?2 AND x + w / 2 < ?2 + ?4 AND y + h / 2 >= ?3 AND y + h / 2 < ?3 + ?5")?;
+            for id in stmt.query_map(params![board, x, y, w, h], |r| r.get::<_, String>(0))?.collect::<rusqlite::Result<Vec<_>>>()? {
+                ctx.touch("strokes", id.clone())?;
+                ctx.tx.execute("UPDATE strokes SET x = x + ?2, y = y + ?3 WHERE id = ?1", params![id, dx, dy])?;
+            }
+            continue;
+        }
         // A larger area around this one stays where it is.
         let smaller = if *table == "areas" { "AND w * h < ?4 * ?5" } else { "" };
         let mut stmt = ctx.tx.prepare(&format!("SELECT id FROM {table} WHERE board_id = ?1 AND deleted_at IS NULL AND id <> ?6 {smaller} AND {inside}"))?;

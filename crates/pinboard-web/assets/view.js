@@ -44,7 +44,7 @@ export function placeInView(size = ROOM) {
   const r = surface.getBoundingClientRect(), some = () => 60 + Math.random() * 60;
   // The buttons at the bottom cover the board.
   const from = boardPoint(r.left + 24, r.top + 24), to = boardPoint(r.right - 24, r.bottom - 90);
-  const taken = [...canvas.children].filter((e) => solid(e) && (size !== ROOM || !e.matches('.pb-zone'))).map((e) => ({ left: e.offsetLeft - ROOM.air, top: e.offsetTop - ROOM.air, right: e.offsetLeft + e.offsetWidth + ROOM.air, bottom: e.offsetTop + e.offsetHeight + ROOM.air }));
+  const taken = [...canvas.children].filter((e) => solid(e) && !e.matches('.pb-stroke') && (size !== ROOM || !e.matches('.pb-zone'))).map((e) => ({ left: e.offsetLeft - ROOM.air, top: e.offsetTop - ROOM.air, right: e.offsetLeft + e.offsetWidth + ROOM.air, bottom: e.offsetTop + e.offsetHeight + ROOM.air }));
   for (let y = from.y; y + size.height <= to.y; y += 24) {
     for (let x = from.x; x + size.width <= to.x; x += 24) {
       if (!taken.some((t) => x < t.right && x + size.width > t.left && y < t.bottom && y + size.height > t.top)) return { x: Math.round(x), y: Math.round(y) };

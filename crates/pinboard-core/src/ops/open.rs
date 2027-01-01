@@ -149,6 +149,12 @@ impl Core {
                 |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
             )
             .optional()?;
+        // A link to take part shows the board too, if it was made that way.
+        let row = match row {
+            None => tx.query_row("SELECT id, board_id, account_id, 0, 0 FROM entry_links WHERE token_hash = ?1 AND show_board AND (expires_at IS NULL OR expires_at > ?2)",
+                params![util::sha256_hex(token), util::unix_now()], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))).optional()?,
+            found => found,
+        };
         let (link, board, account, files, people) = row.ok_or_else(closed)?;
         let host = auth::principal(&tx, &account, Channel::Web).map_err(|_| closed())?;
         let g = Guest { link, board, files, people, host };
@@ -178,7 +184,7 @@ impl Core {
             if full["unchanged"] == true {
                 return Ok(full);
             }
-            let mut out = only(&full, &["title", "arrangement", "version", "done", "total", "columns", "arrows", "areas"]);
+            let mut out = only(&full, &["title", "arrangement", "version", "done", "total", "columns", "arrows", "areas", "strokes"]);
             let notes: Vec<Value> = full["notes"].as_array().into_iter().flatten().map(|n| note_for(n, g)).collect();
             out.extend([("id".to_owned(), json!("lesen")), ("role".into(), json!("read")), ("archived".into(), json!(0)), ("template".into(), json!(false)),
                 ("members".into(), json!([])), ("repo".into(), Value::Null), ("notes".into(), json!(notes))]);

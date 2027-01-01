@@ -43,6 +43,12 @@ Auch was in einem Bereich liegt, ist nirgends eingetragen. Der Platz der Zettel 
 
 Der Inhalt von Dateien liegt unter seiner Prüfsumme in einer eigenen Tabelle, gleiche Dateien also nur einmal. Im Verlauf stehen nur Name und Größe. Ausgeliefert werden sie immer als Download und nie mit ihrem eigenen Typ, damit im Namen des Pinboards kein fremdes HTML läuft.
 
+Ein Strich speichert seine Ecke und seine Punkte von dort aus. Wandert er mit einem Bereich, ändert sich nur die Ecke. Vereinfacht wird die Linie schon im Browser, ein Strich hat so meist unter 50 Punkten.
+
+## Beiträge ohne Konto
+
+Was über einen Mitmach-Link kommt, liegt in einer eigenen Tabelle und nie bei den Zetteln. Kein anderer Vorgang muss also unterscheiden, was schon freigegeben ist. Erst `entry_accept` legt Zettel an, im Namen der Person, die freigibt. Das Einreichen selbst hat kein Konto und steht deshalb nicht im Verlauf, die Entscheidung schon.
+
 ## Regeln
 
 Regeln hängen an keinem einzelnen Vorgang. Bevor eine Änderung in den Verlauf geschrieben wird, vergleicht `ops/rules.rs` jeden berührten Zettel mit seinem Stand davor und leitet daraus ab, was geschehen ist. So gelten sie auch für Wege, die es noch nicht gibt. Alles läuft in derselben Transaktion und ist damit ein Eintrag und ein Schritt zurück. Verglichen wird nur mit dem Stand vor dem Vorgang, deshalb löst keine Regel eine andere aus.
@@ -92,6 +98,7 @@ Die Kopie entsteht mit `VACUUM INTO` über eine eigene Verbindung, der Server ar
 - Zweiter Faktor nach RFC 6238: Der Schlüssel ist verschlüsselt, Notfallcodes sind nur als Prüfsumme gespeichert. Jeder Code gilt einmal, nach fünf falschen ist eine Viertelstunde Pause. Gefragt wird erst nach dem richtigen Passwort
 - Webhooks signiert mit HMAC-SHA256. Nur HTTPS und keine Adressen im eigenen Netz, außer der Server gibt sie frei. Umleitungen werden nicht verfolgt
 - Lese-Links mit 256 Bit Zufall, gespeichert als Prüfsumme und verschlüsselt zum Wiederanzeigen. Ihre Seiten geben die Adresse nicht an andere Seiten weiter
+- Mitmach-Links wie Lese-Links. Begrenzt wird je Link und nicht je Internetadresse: Im Saal kommen alle Handys von derselben, und gespeichert wird sie nirgends
 - Kalender-Abos wie Lese-Links: eine zufällige Adresse, die bei jedem Abruf prüft, was das Konto gerade sehen darf
 - Geteiltes vom Handy liegt höchstens 15 Minuten im Arbeitsspeicher, nur für das eigene Konto, und wird erst mit einem Klick zum Zettel
 - Keycloak über OpenID Connect mit Code, PKCE, `state` und `nonce`. Das ID-Token kommt direkt vom Dienst über HTTPS, unverschlüsselte Adressen werden abgelehnt

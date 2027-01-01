@@ -4,6 +4,13 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unreleased]
 
+## [0.15.0] - 2027-01-01
+
+### Hinzugefügt
+
+- Mitmach-Link: Leute ohne Konto schreiben Beiträge für ein Board, auch über einen Aushang mit QR-Code. Sie warten im Eingang, bis jemand sie freigibt, und landen auf Wunsch in einem Bereich oder einer Spalte (#27)
+- Zeichnen auf der freien Tafel mit Stift, Textmarker und Radierer, mit Maus, Finger oder Stift. Striche gehen mit Bereichen mit und sind beim Präsentieren, Drucken, Exportieren und mit Lese-Link dabei (#33)
+
 ## [0.14.0] - 2027-01-01
 
 ### Geändert

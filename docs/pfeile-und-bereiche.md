@@ -2,7 +2,7 @@
 
 ![Tafel mit zwei benannten Bereichen und Zetteln, die Pfeile verbinden](bilder/pfeile.png)
 
-Pfeile zeigen, was wovon abhängt oder was zusammengehört. Bereiche geben einem Stück der Tafel einen Namen. Beides gibt es in den Anordnungen „Gemischt“ und „Nur frei“.
+Pfeile zeigen, was wovon abhängt oder was zusammengehört. Bereiche geben einem Stück der Tafel einen Namen. Freihand geht es auch: [Zeichnen](zeichnen.md). Beides gibt es in den Anordnungen „Gemischt“ und „Nur frei“.
 
 ## Pfeile
 
@@ -30,7 +30,7 @@ Klick auf die Linie oder ihre Beschriftung öffnet das Menü: beschriften (bis 6
 
 - **Anlegen:** „Bereich“ in der Werkzeugleiste unten. Er kommt an eine freie Stelle im Bild.
 - **Um vorhandene Zettel:** mehrere Zettel [auswählen](viele-zettel.md#mehrere-auf-einmal-ändern), in der Leiste unter den drei Punkten „Bereich darum legen“.
-- **Verschieben:** an der Kopfzeile ziehen. Alles, was darin liegt, kommt mit, auch Spalten und kleinere Bereiche.
+- **Verschieben:** an der Kopfzeile ziehen. Alles, was darin liegt, kommt mit, auch Spalten, kleinere Bereiche und [Gezeichnetes](zeichnen.md).
 - **Größe:** an der Ecke unten rechts ziehen. Der Inhalt bleibt, wo er ist.
 - **Umbenennen, Farbe, löschen:** im Menü unter den drei Punkten. Beim Löschen bleibt der Inhalt.
 

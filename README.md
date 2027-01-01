@@ -4,7 +4,7 @@ Kanban-Board und Notizzettel auf einer großen Tafel. Zettel hängen frei oder s
 
 ![Board mit drei Spalten, freien Zetteln und einem Unterboard](docs/bilder/board-hell.png)
 
-**Stand:** Version 0.14.0. Alles im Einzelnen erklärt das [Handbuch](docs/README.md), was noch kommt, steht im [Umsetzungsplan](docs/umsetzungsplan.md).
+**Stand:** Version 0.15.0. Alles im Einzelnen erklärt das [Handbuch](docs/README.md), was noch kommt, steht im [Umsetzungsplan](docs/umsetzungsplan.md).
 
 ## Was es kann
 
@@ -14,6 +14,7 @@ Kanban-Board und Notizzettel auf einer großen Tafel. Zettel hängen frei oder s
 - [Zettel](docs/zettel.md) mit Markdown, Checklisten, Bildern, Farbe, Icon und Erledigt-Haken
 - [Fälligkeit mit Uhrzeit und Erinnerung](docs/erinnerungen.md)
 - [Pfeile zwischen Zetteln und benannte Bereiche](docs/pfeile-und-bereiche.md) auf der freien Tafel
+- [Zeichnen](docs/zeichnen.md) mit Maus, Finger oder Stift, auch über Zettel hinweg
 - [Dateien](docs/anhaenge.md) an jedem Zettel
 - Jeder Zettel kann [selbst ein Board sein](docs/boards.md#boards-in-boards) und zeigt dann „n von y erledigt“
 - [Schlagworte, Filter, Mehrfachauswahl und Archiv](docs/viele-zettel.md) für volle Tafeln, und [was liegen bleibt, verblasst](docs/viele-zettel.md#verblassen)
@@ -34,6 +35,7 @@ Kanban-Board und Notizzettel auf einer großen Tafel. Zettel hängen frei oder s
 - [Mehrere Personen gleichzeitig](docs/zusammenarbeit.md) auf einer Tafel, mit Mauszeigern und Schutz vor gegenseitigem Überschreiben
 - Boards mit Personen und Gruppen teilen: Lesen, Kommentieren, Bearbeiten, Verwalten
 - [Lese-Link](docs/lese-link.md): ein Board Leuten ohne Konto zeigen
+- [Mitmach-Link](docs/mitmach-link.md): Leute ohne Konto tragen etwas bei, über Adresse oder QR-Code, mit Freigabe
 - [Zuständige Person, Helfer, „Meine Zettel“ und Kommentare](docs/zustaendige-und-kommentare.md) mit `@Name`
 - [Benachrichtigungen](docs/benachrichtigungen.md) mit Glocke, im Browser, per Mail oder mit ntfy aufs Handy
 
@@ -65,6 +67,8 @@ Kanban-Board und Notizzettel auf einer großen Tafel. Zettel hängen frei oder s
 | ![Board mit laufender Abstimmung, auf einigen Zetteln kleben Punkte](docs/bilder/abstimmen.png) | ![Ein Bereich füllt den Bildschirm](docs/bilder/praesentieren.png) |
 | **Regeln pro Board** | **Import** |
 | ![Vier Regeln eines Boards](docs/bilder/regeln.png) | ![Dialog zum Importieren aus Pinboard, Trello und Nextcloud Deck](docs/bilder/import.png) |
+| **Mitmachen ohne Konto** | **Zeichnen** |
+| ![Die Seite am Handy und der Aushang mit QR-Code](docs/bilder/mitmachen.png) | ![Tafel mit eingekreistem Zettel und gezeichnetem Pfeil](docs/bilder/zeichnen.png) |
 | **Was liegen bleibt, verblasst** | **Kalender abonnieren** |
 | ![Tafel, auf der länger unberührte Zettel ihre Farbe verlieren](docs/bilder/verblassen.png) | ![Dialog mit der Adresse für den eigenen Kalender](docs/bilder/kalender-abo.png) |
 | **Drucken** | **Webhooks** |

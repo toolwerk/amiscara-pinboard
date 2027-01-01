@@ -101,6 +101,11 @@
 - [x] Verblassen, was liegen bleibt (#15)
 - [x] Teilen vom Handy (#17)
 
+### M15 Alle machen mit (0.15)
+
+- [x] Mitmach-Link mit Eingang und QR-Code (#27)
+- [x] Freihand zeichnen (#33)
+
 ### Später in Stufe 1
 
 - [ ] Fertiges Image veröffentlichen

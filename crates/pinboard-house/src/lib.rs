@@ -117,6 +117,7 @@ fn round(core: &Core, set: &Settings, post: &mut post::Post, now: &Zoned) -> pin
     core.notify_reminders(&clock(&now.checked_sub(12.hours()).unwrap_or_else(|_| now.clone())), &clock(now))?;
     if now.hour() >= NIGHT && core.house_value("archived_on")?.as_deref() != Some(&today.to_string()) {
         core.archive_old()?;
+        core.entries_tidy()?;
         core.set_house_value("archived_on", &today.to_string())?;
     }
     // Cheap while nothing is due, and a new rule shows its work soon.

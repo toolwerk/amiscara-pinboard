@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
-use super::{boards, draw, many, notes, rules, talk, when};
+use super::{boards, draw, ink, many, notes, rules, talk, when};
 use crate::auth::Principal;
 use crate::ctx::{Ctx, Role};
 use crate::error::{CoreError, Result};
@@ -32,6 +32,7 @@ struct Board {
     arrows: Vec<(String, String, String)>,
     /// Title, colour, x, y, width and height
     areas: Vec<(String, String, [f64; 4])>,
+    strokes: Vec<ink::Stroke>,
     /// As the own export has them
     rules: Vec<Value>,
 }
@@ -165,6 +166,10 @@ fn own(v: &Value) -> Result<Board> {
             })
             .collect(),
         arrows: list(&v["arrows"]).iter().map(|a| (id(&a["from"]), id(&a["to"]), word(&a["label"]).to_owned())).collect(),
+        strokes: list(&v["strokes"]).iter().map(|s| {
+            let at = [num(&s["x"]), num(&s["y"])];
+            ink::Stroke { color: word(&s["color"]).to_owned(), width: num(&s["width"]), marker: s["marker"] == true, points: list(&s["points"]).iter().enumerate().map(|(i, p)| num(p) + at[i % 2]).collect() }
+        }).collect(),
         areas: list(&v["areas"]).iter().map(|a| (word(&a["title"]).to_owned(), word(&a["color"]).to_owned(), [num(&a["x"]), num(&a["y"]), num(&a["w"]), num(&a["h"])])).collect(),
         rules: list(&v["rules"]).into_iter().cloned().collect(),
     })
@@ -394,6 +399,13 @@ impl Writer<'_> {
                 "INSERT INTO areas (id, board_id, title, color, x, y, w, h, created_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)",
                 params![area, id, short(if title.is_empty() { "Ohne Titel" } else { title }, 80), color, util::check_coord(*x)?, util::check_coord(*y)?, w.clamp(80.0, 20_000.0), h.clamp(80.0, 20_000.0), util::now()])?;
             ctx.created("areas", area);
+        }
+        for s in &b.strokes {
+            // One that makes no sense is no reason to refuse the whole board.
+            match ink::insert(ctx, &id, s) {
+                Ok(_) | Err(CoreError::Invalid(_)) => {}
+                Err(e) => return Err(e),
+            }
         }
         for r in &b.rules {
             rules::bring(ctx, &id, r, &columns)?;

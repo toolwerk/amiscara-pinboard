@@ -28,7 +28,7 @@ function look() {
       row('Muster', null, choice('pattern', 'punkte', [['punkte', 'Punkte'], ['raster', 'Raster'], ['leer', 'Leer']])),
       row('Freie Zettel leicht schräg', 'In Spalten liegen Zettel immer gerade', h('input', { type: 'checkbox', class: 'checkbox', 'aria-label': 'Freie Zettel leicht schräg', checked: now().tilt !== false, onchange: (e) => set({ tilt: e.target.checked }) }))),
     card('Tasten', null,
-      row('Tastenkürzel auf dem Board', 'N: neuer Zettel. D: Titel diktieren, im offenen Zettel den Text. Strg oder Cmd und K: suchen', h('input', { type: 'checkbox', class: 'checkbox', 'aria-label': 'Tastenkürzel auf dem Board', checked: now().keys !== false, onchange: (e) => set({ keys: e.target.checked }) }))),
+      row('Tastenkürzel auf dem Board', 'N: neuer Zettel. Z: zeichnen. D: Titel diktieren, im offenen Zettel den Text. Strg oder Cmd und K: suchen', h('input', { type: 'checkbox', class: 'checkbox', 'aria-label': 'Tastenkürzel auf dem Board', checked: now().keys !== false, onchange: (e) => set({ keys: e.target.checked }) }))),
     h('p', { class: 'pb-hint' }, 'Diese Auswahl gilt für diesen Browser.')));
 }
 

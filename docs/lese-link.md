@@ -2,7 +2,7 @@
 
 ![Das Board, wie ein Gast es sieht](bilder/gast.png)
 
-Mit einem Lese-Link zeigst du ein Board Leuten, die kein Konto haben: den Nachbarn den Stand beim Gartenhaus, dem Verein das Programm. Sie öffnen eine Adresse im Browser und können alles ansehen, aber nichts ändern.
+Mit einem Lese-Link zeigst du ein Board Leuten, die kein Konto haben: den Nachbarn den Stand beim Gartenhaus, dem Verein das Programm. Sie öffnen eine Adresse im Browser und können alles ansehen, aber nichts ändern. Sollen sie etwas beitragen, nimm einen [Mitmach-Link](mitmach-link.md).
 
 ## Anlegen
 
@@ -20,7 +20,7 @@ Danach erscheint die Adresse zum Kopieren. Später findest du sie in derselben L
 
 | Immer | Nur auf Wunsch | Nie |
 |---|---|---|
-| Spalten, Zettel, Pfeile und Bereiche | Zuständige und Kommentare | Archiv und Verlauf |
+| Spalten, Zettel, Pfeile, Bereiche und Gezeichnetes | Zuständige und Kommentare | Archiv und Verlauf |
 | Text, Bilder, Checklisten | Dateien zum Herunterladen | Unterboards, nur dass es eines gibt |
 | Farbe, Icon, Fälligkeit, Schlagworte | | Mitglieder, Mail-Adressen, Verknüpfungen, Abstimmungen |
 

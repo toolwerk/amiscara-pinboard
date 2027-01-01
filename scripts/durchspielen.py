@@ -295,6 +295,42 @@ def von_aussen_teilen(p):
 
 
 @step
+def mitmachen(p):
+    g, b = p.g, p.board("Wunschbaum")
+    p.api("area_create", board=b, title="Wünsche", x=900, y=40, w=560, h=420); p.open(b, ".pb-zone")
+    g.click("button:has-text('Teilen')"); g.click("button:has-text('Mitmach-Link anlegen')"); g.fill("#el-title", "Was fehlt im Dorf?"); g.select_option("#el-where", label="Wünsche"); g.click("dialog button[type=submit]"); g.wait_for_selector(".pb-secret")
+    address = g.locator(".pb-secret").inner_text(); g.keyboard.press("Escape"); g.wait_for_timeout(200); g.keyboard.press("Escape")
+    c = p.context(viewport={"width": 390, "height": 760}, has_touch=True); m = p.page(c); m.goto(address)
+    for text, name in (("Eine Bank\nam Weiher", "Maxi"), ("Quatsch", "")):
+        m.fill("#text", text); m.fill("#name", name); m.click("button:has-text('Absenden')"); m.wait_for_selector("text=Danke, ist angekommen"); m.click("button:has-text('Noch einen')")
+    assert m.evaluate("document.documentElement.scrollWidth") <= 390, "Seite breiter als das Handy"
+    g.click("button:has-text('2 Beiträge warten')"); g.locator(".pb-entry", has_text="Eine Bank").locator("button:has-text('Freigeben')").click()
+    p.until(lambda: len(p.api("board_get", board=b)["notes"]) == 1, "Freigeben legt keinen Zettel an"); n = p.api("board_get", board=b)["notes"][0]; assert n["title"] == "Eine Bank" and "Von Maxi" in n["body"] and 900 <= n["x"] < 1460, n
+    g.locator(".pb-entry", has_text="Quatsch").locator("button:has-text('Ablehnen')").click(); g.wait_for_selector("text=Gerade wartet nichts"); g.keyboard.press("Escape"); g.wait_for_selector(".pb-waiting", state="detached")
+    m.goto(address + "/aushang"); m.wait_for_selector(".pb-qr path"); c.close()
+
+
+@step
+def zeichnen(p):
+    g, b = p.g, p.board("Skizze", arrangement="free")
+    n = p.note(b, "Wichtig", x=300, y=150); p.api("area_create", board=b, title="Feld", x=40, y=300, w=260, h=240); p.open(b)
+    strokes = lambda: p.api("board_get", board=b)["strokes"]
+    g.keyboard.press("z"); g.wait_for_selector(".pb-ink-bar"); g.click(".pb-ink-color[data-ink=red]")
+    r = p.el("Wichtig").bounding_box(); x, y, w, h = r["x"] - 15, r["y"] - 15, r["width"] + 30, r["height"] + 30
+    g.mouse.move(x, y); g.mouse.down()
+    for q in ((x + w, y), (x + w, y + h), (x, y + h), (x, y)): g.mouse.move(*q, steps=8)
+    g.mouse.up(); p.until(lambda: len(strokes()) == 1, "Strich kommt nicht an"); s = strokes()[0]; assert s["color"] == "red" and len(s["points"]) < 40 and p.see(n)["x"] == 300, s
+    g.wait_for_timeout(400); f = g.locator(".pb-zone").bounding_box(); p.drag((f["x"] + 60, f["y"] + 120), (f["x"] + 160, f["y"] + 150)); p.until(lambda: len(strokes()) == 2, "Zweiter Strich")
+    g.click(".pb-ink-bar [aria-label=Rückgängig]"); p.until(lambda: len(strokes()) == 1, "Rückgängig beim Zeichnen")
+    p.drag((f["x"] + 60, f["y"] + 120), (f["x"] + 160, f["y"] + 150)); p.until(lambda: len(strokes()) == 2, "Dritter Strich")
+    g.click("button:has-text('Fertig')"); g.wait_for_selector(".pb-ink-bar", state="detached")
+    was = next(s["x"] for s in strokes() if s["y"] > 320)
+    g.wait_for_timeout(300); head = g.locator(".pb-zone-head").bounding_box(); p.drag((head["x"] + 60, head["y"] + 12), (head["x"] + 160, head["y"] + 12)); p.until(lambda: any(abs(s["x"] - was - 100) < 3 for s in strokes()), "Der Strich geht nicht mit dem Bereich")
+    g.keyboard.press("z"); g.click("button:has-text('Radierer')"); p.drag((x + w / 2, y - 30), (x + w / 2, y + 30)); p.until(lambda: len(strokes()) == 1, "Radierer"); g.keyboard.press("Escape"); g.wait_for_selector(".pb-ink-bar", state="detached")
+    p.el("Wichtig").click(); g.wait_for_selector(".pb-note-box"); g.keyboard.press("Escape")
+
+
+@step
 def zu_zweit(p):
     g, b = p.g, p.board("Gemeinsam")
     n = p.note(b, "Plan", x=900, y=100); p.api("member_set", board=b, account="Berta Beispiel", role="edit")

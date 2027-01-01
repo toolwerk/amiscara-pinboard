@@ -61,7 +61,7 @@ fn step_of(secret: &[u8], code: &str, last: i64) -> Option<i64> {
 }
 
 /// A picture for the app to scan, as the path of an SVG with square dots.
-fn picture(text: &str) -> Result<Value> {
+pub fn picture(text: &str) -> Result<Value> {
     let code = qrcodegen::QrCode::encode_text(text, qrcodegen::QrCodeEcc::Medium).map_err(|e| CoreError::Internal(format!("{e:?}")))?;
     let path: String = (0..code.size()).flat_map(|y| (0..code.size()).map(move |x| (x, y))).filter(|(x, y)| code.get_module(*x, *y)).map(|(x, y)| format!("M{x} {y}h1v1h-1z")).collect();
     Ok(json!({"size": code.size(), "path": path}))

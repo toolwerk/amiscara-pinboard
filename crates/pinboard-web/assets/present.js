@@ -29,7 +29,7 @@ function inOrder(steps) {
 /** What is shown one after the other: the whole board, then its areas; on a
     board without areas its columns, and without these its notes. */
 function steps(title) {
-  const all = [...canvas().children].filter((e) => e.matches('.pb-note, .pb-col, .pb-zone'));
+  const all = [...canvas().children].filter((e) => e.matches('.pb-note, .pb-col, .pb-zone, .pb-stroke'));
   if (!all.length) return [];
   const kind = (c) => all.filter((e) => e.matches(c)).map((el) => ({ el, at: box(el), title: el.querySelector('h2, h3')?.textContent || '' }));
   const zones = kind('.pb-zone'), cols = kind('.pb-col'), notes = kind('.pb-note');
@@ -57,7 +57,7 @@ export function presentAgain(title) {
   now.step = Math.min(now.step, all.length - 1);
   const step = all[now.step];
   stage.classList.add('is-presenting');
-  for (const e of canvas().children) if (e.matches('.pb-note, .pb-col, .pb-zone')) e.classList.toggle('is-aside', Boolean(step.shows) && !step.shows(e));
+  for (const e of canvas().children) if (e.matches('.pb-note, .pb-col, .pb-zone, .pb-stroke')) e.classList.toggle('is-aside', Boolean(step.shows) && !step.shows(e));
   frame(step.at);
   const page = stage.querySelector('.pb-page');
   let bar = page.querySelector('.pb-present');

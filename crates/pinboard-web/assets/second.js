@@ -1,27 +1,14 @@
 // The second factor: what to scan, and the codes for an emergency. Used by
 // the settings and, without anything else of the page, by the sign-in.
 import { h } from './ui.js';
-
-const SVG = 'http://www.w3.org/2000/svg';
-/** Dark on white in every theme, or a camera does not know it. */
-function picture({ size, path }) {
-  const svg = document.createElementNS(SVG, 'svg'), dots = document.createElementNS(SVG, 'path');
-  // Four empty dots around it belong to the code.
-  svg.setAttribute('viewBox', `-4 -4 ${size + 8} ${size + 8}`);
-  svg.setAttribute('class', 'pb-qr');
-  svg.setAttribute('role', 'img');
-  svg.setAttribute('aria-label', 'QR-Code für die Authenticator-App');
-  dots.setAttribute('d', path);
-  svg.append(dots);
-  return svg;
-}
+import { qr } from './qr.js';
 
 export const codeField = (hint) => h('div', { class: 'fieldset' }, h('label', { class: 'fieldset-legend', for: 'code' }, 'Code'),
   h('input', { class: 'input w-full', id: 'code', name: 'code', type: 'text', autocomplete: 'one-time-code', autocapitalize: 'characters', spellcheck: 'false', maxlength: 20, required: true }), h('p', { class: 'label' }, hint));
 
 /** What to do with the app, up to its first code. */
 export const offerView = (offer) => h('div', { class: 'pb-cards' },
-  h('p', {}, 'Scanne das Bild mit einer Authenticator-App. Das kann auch dein Passwortmanager sein.'), picture(offer.qr),
+  h('p', {}, 'Scanne das Bild mit einer Authenticator-App. Das kann auch dein Passwortmanager sein.'), qr(offer.qr, 'QR-Code für die Authenticator-App'),
   h('details', { class: 'pb-offer' }, h('summary', {}, 'Ohne Kamera'), h('p', { class: 'pb-hint' }, 'Gib diesen Schlüssel in der App ein, zeitbasiert, sechs Ziffern:'), h('div', { class: 'pb-secret' }, offer.secret.match(/.{1,4}/g).join(' ')),
     h('a', { class: 'btn btn-sm', href: offer.uri }, 'In der App auf diesem Gerät öffnen')),
   codeField('Die sechs Ziffern, die die App jetzt zeigt'));

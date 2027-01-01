@@ -35,7 +35,7 @@
 .pb-page { position: relative; display: flex; flex-direction: column; height: 100%; }
 .pb-head { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; padding: 1.5rem 1.5rem 0; }
 .pb-head-info { flex: 1; min-width: 0; font-size: var(--text-xs); }
-.pb-head-info { display: flex; flex-wrap: wrap; gap: .5rem; }
+.pb-head-info { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .pb-head-info > span { background: var(--color-base-100); border: 1px solid var(--color-base-300); border-radius: 8px; padding: 3px 10px; white-space: nowrap; }
 .pb-head-actions { display: flex; align-items: center; gap: .5rem; margin-left: auto; position: relative; }
 .pb-faces { display: flex; padding-left: 8px; }
@@ -394,3 +394,21 @@ button.pb-twist { cursor: pointer; } button.pb-twist:hover { background: color-m
 /* Calendar subscriptions, and what was shared from elsewhere */
 .pb-feed .pb-secret { margin: 8px 0 0; } .pb-chip b { font-weight: 600; font-variant-numeric: tabular-nums; }
 .pb-shared-list { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } .pb-shared { max-height: 140px; max-width: 100%; border-radius: 8px; border: 1px solid var(--color-base-300); }
+
+/* Drawn by hand: above the notes, and never in the way of the mouse */
+[data-ink=ink] { --ink: light-dark(#1D1D1F, #F5F5F7); } [data-ink=red] { --ink: light-dark(#D3212C, #FF6B6B); } [data-ink=blue] { --ink: light-dark(#1F5FD6, #6BA3FF); } [data-ink=green] { --ink: light-dark(#1E8E4E, #4CCB83); } [data-ink=orange] { --ink: light-dark(#E07B00, #FFAE42); }
+.pb-stroke { position: absolute; z-index: 5; pointer-events: none; } .pb-stroke svg { display: block; overflow: visible; }
+.pb-stroke path { fill: none; stroke: var(--ink); stroke-linecap: round; stroke-linejoin: round; } .pb-stroke.is-marker { opacity: .4; } .pb-stroke.is-gone { opacity: .12; }
+.is-inking .pb-surface { cursor: crosshair; touch-action: none; } .is-inking .pb-surface * { cursor: inherit !important; }
+.pb-ink-bar { align-items: center; flex-wrap: wrap; justify-content: center; width: max-content; max-width: calc(100% - 16px); } .pb-tools .is-on { background: var(--color-base-300); }
+.pb-ink-color { width: 28px; height: 28px; margin: 0 2px; border-radius: 50%; background: var(--ink); border: 3px solid var(--color-base-100); outline: 1px solid var(--color-base-300); cursor: pointer; } .pb-ink-color[aria-pressed=true] { outline: 2.5px solid var(--color-primary); } .pb-ink-color:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 2px; }
+.pb-ink-width i { display: block; border-radius: 50%; background: currentColor; width: 5px; height: 5px; } .pb-ink-width[data-size="1"] i { width: 9px; height: 9px; } .pb-ink-width[data-size="2"] i { width: 14px; height: 14px; }
+
+/* Links to take part, their inbox, the page and the sheet for the wall */
+.pb-entry { padding: 14px 0; border-top: 1px solid var(--color-base-300); display: flex; flex-direction: column; gap: 6px; } .pb-entry > p { white-space: pre-line; overflow-wrap: anywhere; } .pb-entry small { color: var(--muted); }
+.pb-two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .pb-open-links + .pb-open-links { margin-top: 20px; }
+.pb-join-intro { white-space: pre-line; overflow-wrap: anywhere; } .pb-trap { position: absolute; left: -9999px; }
+.pb-poster { color-scheme: light; background: #fff; color: #1D1D1F; min-height: 100vh; display: grid; place-items: center; padding: 32px; text-align: center; }
+.pb-poster main { display: flex; flex-direction: column; align-items: center; gap: 24px; max-width: 900px; font-size: 20px; line-height: 30px; } .pb-poster h1 { font-size: clamp(32px, 6vw, 60px); line-height: 1.15; font-weight: 700; overflow-wrap: anywhere; text-wrap: balance; }
+.pb-poster .pb-qr { width: min(46vh, 80vw, 480px); } .pb-poster-address { font-size: 14px; line-height: 20px; overflow-wrap: anywhere; color: #55555B; }
+@media print { .pb-poster button { display: none; } .pb-poster .pb-qr { width: 110mm; } }

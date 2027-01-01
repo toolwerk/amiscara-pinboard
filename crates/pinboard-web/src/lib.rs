@@ -10,6 +10,7 @@ pub mod import;
 pub mod live;
 pub mod oidc;
 mod calendar;
+mod join;
 mod pack;
 pub mod share;
 pub mod passkey;
@@ -375,7 +376,7 @@ async fn oidc_callback(State(web): State<Web>, Query(q): Query<HashMap<String, S
 async fn security_headers(request: Request, next: Next) -> Response {
     // The address of a read link is its key: it stays out of search
     // engines and of the address other pages get to see.
-    let guest = request.uri().path().starts_with("/lesen/");
+    let guest = ["/lesen/", "/mitmachen/", "/kalender/"].iter().any(|p| request.uri().path().starts_with(p));
     let mut response = next.run(request).await;
     let headers = response.headers_mut();
     for (name, value) in [
@@ -401,6 +402,10 @@ pub fn router(web: Web) -> Router {
         .route("/meine", get(app))
         .route("/kalender", get(app))
         .route("/rueckblick", get(app))
+        .route("/mitmachen/{token}", get(join::page))
+        .route("/mitmachen/{token}/daten", get(join::show))
+        .route("/mitmachen/{token}/beitrag", post(join::give).layer(DefaultBodyLimit::max(16 * 1024)))
+        .route("/mitmachen/{token}/aushang", get(join::sheet))
         .route("/teilen", get(app).post(share::take).layer(DefaultBodyLimit::max(share::MAX_SHARED)))
         .route("/api/share/{id}", get(share::show))
         .route("/api/share/{id}/{n}", get(share::file))

@@ -346,6 +346,74 @@ pub enum ReadLink {
 }
 
 #[derive(Subcommand)]
+pub enum Join {
+    /// Listet die Mitmach-Links eines Boards mit ihren Adressen
+    List { board: String },
+    /// Legt einen an und zeigt die Adresse: Dort reichen Leute ohne Konto Beiträge ein
+    Add {
+        board: String,
+        /// Überschrift der Seite
+        title: String,
+        /// Ein paar Sätze darunter
+        #[arg(long)]
+        intro: Option<String>,
+        /// Gilt so viele Tage, 0: ohne Ende
+        #[arg(long, default_value_t = 30)]
+        days: i64,
+        /// Nicht nach dem Namen fragen
+        #[arg(long)]
+        no_name: bool,
+        /// Das Board darf auch angesehen werden
+        #[arg(long)]
+        show_board: bool,
+        /// Spalte, in die Freigegebenes kommt
+        #[arg(long)]
+        column: Option<String>,
+        /// Statt einer Spalte ein Bereich
+        #[arg(long, conflicts_with = "column")]
+        area: Option<String>,
+        /// yellow, blue, green, pink oder white
+        #[arg(long)]
+        color: Option<String>,
+    },
+    /// Löscht einen Mitmach-Link, id aus `join list`
+    Delete { id: String },
+    /// Listet, was auf eine Freigabe wartet
+    Inbox { board: String },
+    /// Gibt Beiträge frei, Nummern aus `join inbox`
+    Accept {
+        #[arg(required = true)]
+        entries: Vec<i64>,
+    },
+    /// Lehnt Beiträge ab
+    Refuse {
+        #[arg(required = true)]
+        entries: Vec<i64>,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum Ink {
+    /// Zeichnet einen Strich: x y x y …, ein Zettel ist 232 breit
+    Add {
+        board: String,
+        #[arg(required = true, num_args = 2.., allow_negative_numbers = true)]
+        points: Vec<f64>,
+        /// ink, red, blue, green oder orange
+        #[arg(long)]
+        color: Option<String>,
+        /// 1 bis 60
+        #[arg(long)]
+        width: Option<f64>,
+        /// Durchscheinend wie ein Textmarker
+        #[arg(long)]
+        marker: bool,
+    },
+    /// Wischt alles Gezeichnete weg, oder nur diese Striche
+    Delete { board: String, strokes: Vec<String> },
+}
+
+#[derive(Subcommand)]
 pub enum Feed {
     /// Listet deine Kalender-Abos mit ihren Adressen
     List,
@@ -806,6 +874,12 @@ pub enum Command {
     /// Wohin eigene Benachrichtigungen außerhalb des Browsers gehen
     #[command(subcommand)]
     Notify(Notify),
+    /// Mitmach-Links: Beiträge von Leuten ohne Konto
+    #[command(subcommand)]
+    Join(Join),
+    /// Freihand auf die Tafel zeichnen
+    #[command(subcommand)]
+    Ink(Ink),
     /// Kalender-Abos: Zettel mit Datum im eigenen Kalender
     #[command(subcommand)]
     Feed(Feed),
@@ -1305,6 +1379,38 @@ pub fn run(client: &Client, command: Command) -> Result<String, String> {
         Command::Fade { board, days } => {
             call("board_update", json!({"board": board, "fade_after": days}))?;
             if days > 0 { format!("Zettel verblassen, wenn {days} Tage nichts geschieht") } else { "Zettel verblassen nicht mehr".into() }
+        }
+        Command::Join(Join::List { board }) => list(&call("entry_link_list", json!({"board": board}))?["entry_links"], |l| {
+            let state = match s(&l["state"]) {
+                "expired" => "abgelaufen".into(),
+                "no_right" => format!("gilt nicht, {} verwaltet das Board nicht mehr", s(&l["account"])),
+                _ => l["expires_at"].as_str().map_or("ohne Ende".into(), |e| format!("bis {}", e.get(..10).unwrap_or(e))),
+            };
+            format!("{}  {}  {state}, {} Beiträge  {}{}", s(&l["id"]), s(&l["title"]), l["entries"], client.url, s(&l["path"]))
+        }, "Keine Mitmach-Links"),
+        Command::Join(Join::Add { board, title, intro, days, no_name, show_board, column, area, color }) => {
+            let made = call("entry_link_create", json!({"board": board, "title": title, "intro": intro, "days": days, "ask_name": !no_name, "show_board": show_board, "column": column, "area": area, "color": color}))?;
+            format!("{}{}", client.url, s(&made["path"]))
+        }
+        Command::Join(Join::Delete { id }) => {
+            call("entry_link_delete", json!({"entry_link": id}))?;
+            "Mitmach-Link gelöscht. Die Adresse gilt nicht mehr.".into()
+        }
+        Command::Join(Join::Inbox { board }) => list(&call("entry_list", json!({"board": board}))?["entries"], |e| {
+            format!("{:>4}  {}{}", e["id"].to_string(), s(&e["text"]).replace('\n', "\n      "), if s(&e["name"]).is_empty() { String::new() } else { format!("  ({})", s(&e["name"])) })
+        }, "Nichts wartet"),
+        Command::Join(Join::Accept { entries }) => {
+            let made = call("entry_accept", json!({"entries": entries}))?;
+            format!("Freigegeben, Zettel {}", made["notes"].as_array().into_iter().flatten().map(Value::to_string).collect::<Vec<_>>().join(", "))
+        }
+        Command::Join(Join::Refuse { entries }) => {
+            call("entry_refuse", json!({"entries": entries}))?;
+            "Abgelehnt. Mit undo kommt es zurück.".into()
+        }
+        Command::Ink(Ink::Add { board, points, color, width, marker }) => s(&call("stroke_create", json!({"board": board, "points": points, "color": color, "width": width, "marker": marker}))?["id"]).to_owned(),
+        Command::Ink(Ink::Delete { board, strokes }) => {
+            let gone = call("stroke_delete", json!({"board": board, "strokes": if strokes.is_empty() { None } else { Some(strokes) }}))?;
+            format!("{} Striche wegradiert. Mit undo kommen sie zurück.", gone["deleted"])
         }
         Command::Feed(Feed::List) => list(&call("feed_list", json!({}))?["feeds"], |f| {
             let gone = if s(&f["state"]) == "no_right" { "  gilt nicht, du siehst das Board nicht mehr" } else { "" };

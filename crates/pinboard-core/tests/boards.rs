@@ -1071,3 +1071,128 @@ fn a_board_says_when_its_notes_fade() {
     w.run("undo", json!({"board": "P"}));
     assert!(w.core.execute(&w.frank, "board_update", json!({"board": "P", "fade_after": -1})).is_err());
 }
+
+#[test]
+fn contributions_wait_until_somebody_takes_them() {
+    let w = world();
+    let (anna, ben) = (w.person("Anna"), w.person("Ben"));
+    w.run("board_create", json!({"title": "Fest", "columns": ["Wünsche", "Erledigt"]}));
+    for (who, role) in [("Anna", "edit"), ("Ben", "read")] {
+        w.run("member_set", json!({"board": "Fest", "account": who, "role": role}));
+    }
+    let make = |who: &Principal, args: Value| w.core.execute(who, "entry_link_create", args);
+    assert_eq!(make(&anna, json!({"board": "Fest", "title": "x"})).unwrap_err(), CoreError::Forbidden, "only who may share it");
+    let token = |made: &Value| made["path"].as_str().unwrap().trim_start_matches("/mitmachen/").to_owned();
+    let made = make(&w.frank, json!({"board": "Fest", "title": "Was fehlt euch?", "column": "Wünsche", "color": "pink"})).unwrap();
+    let t = token(&made);
+    assert!(w.core.entry_call(&t).unwrap().title == "Was fehlt euch?" && w.core.entry_call("falsch").is_err());
+    assert!(w.core.guest_board(&t, None).is_err(), "the board stays closed");
+
+    let give = |text: &str, name: &str| w.core.entry_add(&t, text, name);
+    give("Mehr Bänke\nam Weiher", "Maxi").unwrap();
+    give("Mehr Bänke\nam Weiher", "Maxi").unwrap();
+    give("@Anna bitte", "").unwrap();
+    give("Blödsinn", "").unwrap();
+    assert!(give("  ", "x").is_err() && give(&"a".repeat(1001), "").is_err());
+    let b = w.board("Fest");
+    assert!(b["entries"] == 3 && b["notes"].as_array().unwrap().is_empty(), "twice the same is one, and nothing hangs there yet");
+    assert_eq!(inbox(&w, &w.frank), ["entry"], "one message, however many come");
+    assert_eq!(w.core.execute(&ben, "board_get", json!({"board": "Fest"})).unwrap()["entries"], 0);
+    assert!(w.core.execute(&ben, "entry_list", json!({"board": "Fest"})).is_err());
+
+    let all = w.core.execute(&anna, "entry_list", json!({"board": "Fest"})).unwrap()["entries"].clone();
+    let id = |i: usize| all[i]["id"].as_i64().unwrap();
+    assert!(w.core.execute(&ben, "entry_accept", json!({"entries": [id(0)]})).is_err());
+    w.core.execute(&anna, "entry_accept", json!({"entries": [id(0), id(1)]})).unwrap();
+    let b = w.board("Fest");
+    let n = &b["notes"][0];
+    assert!(n["title"] == "Mehr Bänke" && n["body"] == "am Weiher\n\nVon Maxi" && n["color"] == "pink", "{n}");
+    assert!(w.at("Fest", n["id"].as_i64().unwrap()) == "Wünsche" && b["entries"] == 1);
+    assert!(!inbox(&w, &anna).contains(&"mention".to_owned()), "a stranger calls nobody");
+    assert!(w.core.execute(&anna, "entry_accept", json!({"entries": [id(0)]})).is_err(), "only once");
+    // One step back: the notes go, the contributions wait again.
+    w.core.execute(&anna, "undo", json!({"board": "Fest"})).unwrap();
+    let b = w.board("Fest");
+    assert!(b["entries"] == 3 && b["notes"].as_array().unwrap().is_empty());
+    w.run("entry_refuse", json!({"entries": [id(2)]}));
+    assert!(inbox(&w, &w.frank).is_empty() || w.board("Fest")["entries"] == 2);
+    w.run("undo", json!({"board": "Fest"}));
+    assert_eq!(w.board("Fest")["entries"], 3);
+
+    // The flood stays outside.
+    let mut came = 0;
+    while give(&format!("Nummer {came}"), "").is_ok() {
+        came += 1;
+        assert!(came < 100, "no limit");
+    }
+    assert_eq!(give("noch einer", "").unwrap_err(), CoreError::RateLimited);
+
+    // An open one shows the board, but no names; who loses the right closes it.
+    let open = token(&make(&w.frank, json!({"board": "Fest", "title": "Offen", "show_board": true})).unwrap());
+    let seen = w.core.guest_board(&open, None).unwrap();
+    assert!(seen["title"] == "Fest" && seen["entries"].is_null() && seen["members"] == json!([]));
+    w.run("member_set", json!({"board": "Fest", "account": "Anna", "role": "manage"}));
+    let hers = token(&make(&anna, json!({"board": "Fest", "title": "Von Anna", "ask_name": false})).unwrap());
+    w.core.entry_add(&hers, "geht", "Name bleibt weg").unwrap();
+    w.run("member_set", json!({"board": "Fest", "account": "Anna", "role": "edit"}));
+    assert!(w.core.entry_add(&hers, "geht nicht", "").is_err());
+    w.run("entry_link_delete", json!({"entry_link": made["id"]}));
+    assert!(give("zu spät", "").is_err() && w.board("Fest")["entries"].as_i64().unwrap() > 3, "what came stays");
+}
+
+#[test]
+fn contributions_find_a_free_place_in_their_area() {
+    let w = world();
+    w.run("board_create", json!({"title": "P", "arrangement": "free"}));
+    w.run("area_create", json!({"board": "P", "title": "Ideen", "x": 100, "y": 100, "w": 540, "h": 400}));
+    let made = w.run("entry_link_create", json!({"board": "P", "title": "x", "area": "ideen"}));
+    let t = made["path"].as_str().unwrap().rsplit('/').next().unwrap().to_owned();
+    for i in 0..6 {
+        w.core.entry_add(&t, &format!("Idee {i}"), "").unwrap();
+    }
+    let ids: Vec<i64> = w.run("entry_list", json!({"board": "P"}))["entries"].as_array().unwrap().iter().map(|e| e["id"].as_i64().unwrap()).collect();
+    w.run("entry_accept", json!({"entries": ids}));
+    let at: std::collections::BTreeSet<(i64, i64)> = w.board("P")["notes"].as_array().unwrap().iter().map(|n| (n["x"].as_f64().unwrap() as i64, n["y"].as_f64().unwrap() as i64)).collect();
+    assert_eq!(at.len(), 6, "none on top of another: {at:?}");
+    assert!(at.iter().all(|(x, y)| (100..640).contains(x) && (100..500).contains(y)));
+}
+
+#[test]
+fn strokes_come_move_and_go() {
+    let w = world();
+    w.run("board_create", json!({"title": "P", "arrangement": "free"}));
+    let draw = |args: Value| w.core.execute(&w.frank, "stroke_create", args);
+    let id = draw(json!({"board": "P", "points": [120, 130, 180.04, 150, 160, 210], "color": "red", "width": 5})).unwrap()["id"].clone();
+    draw(json!({"board": "P", "points": [900, 900], "marker": true})).unwrap();
+    for bad in [json!([1]), json!([1, 2, 3]), json!([])] {
+        assert!(draw(json!({"board": "P", "points": bad})).is_err());
+    }
+    assert!(draw(json!({"board": "P", "points": [1, 2], "color": "lila"})).is_err() && draw(json!({"board": "P", "points": [1, 2], "width": 99})).is_err());
+    let one = |id: &Value| w.board("P")["strokes"].as_array().unwrap().iter().find(|s| s["id"] == *id).cloned();
+    let s = one(&id).unwrap();
+    assert_eq!((&s["x"], &s["y"], &s["w"], &s["h"], &s["points"]), (&json!(120.0), &json!(130.0), &json!(61.0), &json!(80.0), &json!([0.0, 0.0, 60.0, 20.0, 40.0, 80.0])));
+    // It goes along with the area around it, the other one stays.
+    let area = w.run("area_create", json!({"board": "P", "title": "A", "x": 100, "y": 100, "w": 300, "h": 300}))["id"].clone();
+    w.run("area_update", json!({"area": area, "x": 150, "y": 90, "with_content": true}));
+    let s = one(&id).unwrap();
+    assert_eq!((&s["x"], &s["y"]), (&json!(170.0), &json!(120.0)));
+    w.run("undo", json!({"board": "P"}));
+    assert_eq!(one(&id).unwrap()["x"], json!(120.0));
+    // A copy and an export have it, and a guest sees it.
+    let copy = w.run("board_copy", json!({"board": "P", "title": "Q"}))["id"].clone();
+    assert_eq!(w.run("board_get", json!({"board": copy}))["strokes"].as_array().unwrap().len(), 2);
+    let out = w.run("board_export", json!({"board": "P", "format": "json"}))["content"].as_str().unwrap().to_owned();
+    assert_eq!(serde_json::from_str::<Value>(&out).unwrap()["strokes"][1]["color"], "red");
+    let t = w.run("read_link_create", json!({"board": "P", "name": "x"}))["path"].as_str().unwrap().rsplit('/').next().unwrap().to_owned();
+    assert_eq!(w.core.guest_board(&t, None).unwrap()["strokes"].as_array().unwrap().len(), 2);
+    w.run("stroke_delete", json!({"board": "P", "strokes": [id]}));
+    w.run("stroke_delete", json!({"board": "P", "strokes": [id]}));
+    assert_eq!(w.board("P")["strokes"].as_array().unwrap().len(), 1);
+    w.run("stroke_delete", json!({"board": "P"}));
+    assert!(w.board("P")["strokes"].as_array().unwrap().is_empty());
+    w.run("undo", json!({"board": "P"}));
+    w.run("undo", json!({"board": "P"}));
+    assert_eq!(w.board("P")["strokes"].as_array().unwrap().len(), 2);
+    w.run("board_update", json!({"board": "P", "arrangement": "columns"}));
+    assert!(draw(json!({"board": "P", "points": [1, 2]})).is_err());
+}
