@@ -8,6 +8,7 @@ use serde::Serialize;
 
 use crate::Core;
 use crate::error::{CoreError, Result};
+use crate::second::Entry;
 use crate::util;
 
 /// How a call came in; it is part of the history.
@@ -47,6 +48,16 @@ pub struct Principal {
     pub is_admin: bool,
     #[serde(skip)]
     pub channel: Channel,
+}
+
+/// How far a sign-in with a password has come.
+pub enum SignIn {
+    /// Done. codes: for an emergency, only right after the set-up
+    Open { session: String, codes: Vec<String> },
+    /// A code of the second factor is missing
+    Code,
+    /// The second factor has to be set up first: what to scan
+    SetUp(serde_json::Value),
 }
 
 /// A person as an outside sign-in service describes them.
@@ -156,8 +167,36 @@ impl Core {
     }
 
     /// Checks e-mail and password and opens a session. Returns its secret.
+    /// Only for accounts without a second factor.
     pub fn login(&self, email: &str, password: &str) -> Result<String> {
-        self.open_session(&self.check_password(email, password, "E-Mail-Adresse oder Passwort stimmt nicht.")?)
+        match self.sign_in(email, password, None)? {
+            SignIn::Open { session, .. } => Ok(session),
+            _ => Err(CoreError::Invalid("Es fehlt der zweite Faktor.".into())),
+        }
+    }
+
+    /// The same with a second factor, if the account or the server wants
+    /// one. Without a code the answer says what is missing.
+    pub fn sign_in(&self, email: &str, password: &str, code: Option<&str>) -> Result<SignIn> {
+        let account = self.check_password(email, password, "E-Mail-Adresse oder Passwort stimmt nicht.")?;
+        let codes = match self.second_entry(&account, code)? {
+            Entry::Open => Vec::new(),
+            Entry::Ready(codes) => codes,
+            Entry::Code => return Ok(SignIn::Code),
+            Entry::SetUp(offer) => return Ok(SignIn::SetUp(offer)),
+        };
+        Ok(SignIn::Open { session: self.open_session(&account)?, codes })
+    }
+
+    /// Whoever is in with a password alone signs in anew, once the server
+    /// wants a second factor.
+    pub fn second_enforce(&self) -> Result<()> {
+        if self.policy().second_required {
+            self.db().execute(
+                "DELETE FROM sessions WHERE account_id IN (SELECT id FROM accounts WHERE password_hash IS NOT NULL AND second IS NULL
+                   AND NOT EXISTS (SELECT 1 FROM identities i WHERE i.account_id = accounts.id) AND NOT EXISTS (SELECT 1 FROM passkeys p WHERE p.account_id = accounts.id))", [])?;
+        }
+        Ok(())
     }
 
     /// The account of an address with its password, with a pause after many
@@ -315,6 +354,8 @@ impl Core {
         for table in ["sessions", "passkeys"] {
             conn.execute(&format!("DELETE FROM {table} WHERE account_id = (SELECT id FROM accounts WHERE email = ?1)"), [check_email(email)?])?;
         }
+        let id: String = conn.query_row("SELECT id FROM accounts WHERE email = ?1", [check_email(email)?], |r| r.get(0))?;
+        crate::second::clear(&conn, &id)?;
         Ok(())
     }
 }

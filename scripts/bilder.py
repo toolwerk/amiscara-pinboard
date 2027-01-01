@@ -9,7 +9,7 @@ Ohne sie bleiben diese Bilder, wie sie sind.
 
 Einzelne Bilder: scripts/bilder.py kommentare glocke
 """
-import atexit, base64, datetime, io, json, os, re, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request
+import atexit, base64, datetime, hashlib, hmac, io, json, os, re, struct, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -65,6 +65,7 @@ class Hub(BaseHTTPRequestHandler):
 
     def do_POST(self):
         b = self.body()
+        if self.path == "/meldung": return self.out({})
         m = re.search(r"/issues/(\d+)/comments", self.path)
         self.out(self.say(m[1], "verein", b["body"]) if m else self.add(b["title"], b["body"]), 201)
 
@@ -91,7 +92,7 @@ def day(plus): return (datetime.date.today() + datetime.timedelta(plus)).isoform
 
 def main():
     data = tempfile.mkdtemp()
-    env = {**os.environ, "PINBOARD_DATA": data, "PINBOARD_LISTEN": "127.0.0.1:8097", "PINBOARD_LOG": "warn", "PINBOARD_PUBLIC_URL": "",
+    env = {**os.environ, "PINBOARD_DATA": data, "PINBOARD_LISTEN": "127.0.0.1:8097", "PINBOARD_LOG": "error", "PINBOARD_PUBLIC_URL": "", "PINBOARD_WEBHOOK_HOSTS": "127.0.0.1",
            "PINBOARD_SMTP_HOST": "127.0.0.1", "PINBOARD_SMTP_FROM": "pinboard@example.org", "PINBOARD_BACKUP_DIR": f"{data}/sicherungen"}
     server = subprocess.Popen([ROOT / "target/debug/pinboard", "serve"], env=env)
     atexit.register(server.terminate)
@@ -212,6 +213,23 @@ def main():
         g.get_by_label("Regel ändern").first.click(); g.wait_for_selector("#rule-when"); shot("regel-anlegen"); close()
         api(c, "board_delete", board=ablauf)
 
+        # ---- Drucken
+        at(f"/board/{bau}", ".pb-note"); g.get_by_label("Board-Optionen").click(); g.get_by_role("menuitem", name="Drucken").click(); g.wait_for_selector(".pb-sheet"); shot("drucken-tafel")
+        g.select_option("[data-key=kind]", "cards"); shot("drucken-zettel"); g.select_option("[data-key=kind]", "list"); shot("drucken-liste"); close()
+
+        # ---- Webhooks
+        hooks = {n: api(c, "hook_create", board=bau, name=n, url="http://127.0.0.1:8381/meldung", events=e)["id"] for n, e in (("n8n", []), ("Lampe im Flur", ["note.done"]))}
+        for i in hooks.values(): api(c, "hook_test", hook=i)
+        until(lambda: all(h["deliveries"] and h["deliveries"][0]["state"] == "ok" for h in api(c, "hook_list", board=bau)["hooks"]))
+        def hosts(r):
+            v = r.fetch().json()
+            for h in v["hooks"]: h["host"] = "n8n.example.org" if h["name"] == "n8n" else "nodered.lan"
+            r.fulfill(json=v)
+        c.route("**/api/v1/hook_list", hosts)
+        g.get_by_label("Board-Optionen").click(); g.get_by_role("menuitem", name="Webhooks").click(); g.wait_for_selector(".pb-hook summary"); g.locator(".pb-hook summary").first.click(); shot("webhooks")
+        g.get_by_role("button", name="Webhook anlegen").click(); g.fill("#hook-name", "n8n"); g.fill("#hook-url", "https://n8n.example.org/webhook/pinboard"); shot("webhook-anlegen"); close()
+        for i in hooks.values(): api(c, "hook_delete", hook=i)
+
         # ---- Helfer und Höchstzahl
         team = board("Aufbau")
         for who in ("Berta Beispiel", "Carl Muster"): api(c, "member_set", board=team, account=who, role="edit")
@@ -310,6 +328,9 @@ def main():
         at("/einstellungen/zugaenge", ".admin-card"); g.get_by_role("button", name="Passkey anlegen").click(); g.fill("#name", "MacBook"); g.fill("#password", PW); g.get_by_role("button", name="Weiter").click(); g.wait_for_selector("text=MacBook"); g.wait_for_timeout(4000)
         door = b.new_context(**size).new_page(); watch(door)
         at("/anmelden", "#passkey:visible", door); shot("anmelden", door); door.close()
+        # Ein zweiter Faktor für Berta, damit Alex ohne bleibt.
+        at("/einstellungen/zugaenge", ".admin-card", q); q.locator(".admin-card", has_text="Zweiter Faktor").get_by_role("button", name="Einrichten").click(); q.fill("#password", PW); q.keyboard.press("Enter"); q.wait_for_selector(".pb-qr"); shot("zweiter-faktor", q)
+        q.fill("#code", totp(q.locator("dialog .pb-secret").text_content())); q.keyboard.press("Enter"); q.wait_for_selector(".pb-codes"); shot("notfallcodes", q); q.close()
         for path, (name, wait) in pages.items():
             at(f"/einstellungen/{path}", wait); shot(name)
         api(c, "backup_now"); until(lambda: not api(c, "backup_list")["running"])
@@ -345,6 +366,13 @@ def task_list():
     ask("PROPFIND", "")
     try: ask("MKCALENDAR", "aufgaben/", body.encode())
     except urllib.error.HTTPError as e: assert e.code == 405, e  # gibt es schon
+
+
+def totp(secret):
+    """Der Code, den eine App jetzt zeigen würde."""
+    tag = hmac.new(base64.b32decode(secret.replace(" ", "")), struct.pack(">q", int(time.time()) // 30), hashlib.sha1).digest()
+    at = tag[19] & 15
+    return f"{(struct.unpack('>I', tag[at:at + 4])[0] & 0x7fffffff) % 10**6:06}"
 
 
 def until(check, seconds=90):

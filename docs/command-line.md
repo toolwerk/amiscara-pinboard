@@ -67,6 +67,13 @@ Boards, Spalten, Personen und Gruppen gibst du mit ihrem Namen an, Zettel mit ih
 | `rule off <ID>` | Hält eine Regel an |
 | `rule on <ID>` | Schaltet sie wieder ein |
 | `rule delete <ID>` | Löscht eine Regel |
+| `hook list <BOARD>` | Listet die Webhooks eines Boards mit ihren letzten Zustellungen |
+| `hook add <BOARD> <NAME> <URL>` | Legt einen an und zeigt das Geheimnis für die Signatur, nur dieses eine Mal |
+| `hook edit <ID>` | Ändert Adresse oder Ereignisse |
+| `hook off <ID>` | Hält einen Webhook an |
+| `hook on <ID>` | Schaltet ihn wieder ein |
+| `hook test <ID>` | Schickt eine Probe |
+| `hook delete <ID>` | Löscht einen Webhook |
 | `poll start <BOARD>` | Beginnt eine Abstimmung |
 | `poll vote <NOTE> <DOTS>` | Klebt so viele eigene Punkte auf einen Zettel, 0 nimmt sie weg |
 | `poll end <BOARD>` | Beendet die Abstimmung und zeigt das Ergebnis |
@@ -185,6 +192,8 @@ Boards, Spalten, Personen und Gruppen gibst du mit ihrem Namen an, Zettel mit ih
 | `password` | Ändert das eigene Passwort. Liest zwei Zeilen von der Standardeingabe: bisheriges und neues |
 | `passkey list` | Listet die eigenen Passkeys. Anlegen geht nur im Browser |
 | `passkey delete <ID>` | Löscht einen Passkey, id aus `passkey list` |
+| `second-factor status` | Zeigt, ob das eigene Konto einen hat. Eingerichtet wird er im Browser |
+| `second-factor reset <ACCOUNT>` | Nimmt ihn einem Konto, das Handy und Notfallcodes verloren hat. Nur für die Verwaltung |
 
 ### Alles andere
 

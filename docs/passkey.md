@@ -20,6 +20,7 @@ Ob der Passkey auch auf deinen anderen Geräten da ist, entscheidet dein Passwor
 
 - Das **Passwort bleibt gültig**. Es ist der Weg hinein, wenn ein Gerät fehlt.
 - **Gerät verloren:** den Passkey unter „Mein Zugang“ löschen. Er gilt sofort nicht mehr. Auf dem Gerät selbst entfernst du ihn in dessen Passwörtern.
+- Das Passwort lässt sich mit einem [zweiten Faktor](zweiter-faktor.md) schützen. Mit dem Passkey wird danach nicht gefragt, er ist schon beides.
 - Setzt die Verwaltung dein **Passwort neu**, verschwinden alle deine Passkeys und du legst sie neu an. Änderst du dein Passwort selbst, bleiben sie.
 - Wer sich über [Keycloak](keycloak.md) anmeldet und hier kein eigenes Passwort hat, richtet Passkeys dort ein.
 

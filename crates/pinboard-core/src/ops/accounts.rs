@@ -11,12 +11,12 @@ use crate::ctx::Ctx;
 use crate::error::{CoreError, Result};
 use crate::util;
 
-pub(super) fn admin(ctx: &Ctx) -> Result<()> {
+pub(crate) fn admin(ctx: &Ctx) -> Result<()> {
     if ctx.who.is_admin { Ok(()) } else { Err(CoreError::Forbidden) }
 }
 
 /// An account by id, e-mail address or name.
-pub(super) fn find(ctx: &Ctx, account: &str) -> Result<String> {
+pub(crate) fn find(ctx: &Ctx, account: &str) -> Result<String> {
     let mut stmt = ctx.tx.prepare(
         "SELECT id FROM accounts WHERE disabled_at IS NULL AND (id = ?1 OR email = ?1 OR name = ?1 COLLATE NOCASE) LIMIT 2",
     )?;
@@ -38,7 +38,7 @@ pub fn whoami(ctx: &Ctx, _: Nothing) -> Result<Value> {
 /// Everybody sees the names, to share boards; the rest only administrators.
 pub fn list(ctx: &Ctx, _: Nothing) -> Result<Value> {
     let mut stmt = ctx.tx.prepare(
-        "SELECT a.id, a.name, a.kind, a.email, a.is_admin, a.disabled_at IS NOT NULL, a.password_hash IS NOT NULL,
+        "SELECT a.id, a.name, a.kind, a.email, a.is_admin, a.disabled_at IS NOT NULL, a.password_hash IS NOT NULL, a.second IS NOT NULL,
            EXISTS (SELECT 1 FROM identities i WHERE i.account_id = a.id),
            (SELECT json_group_array(name) FROM (SELECT DISTINCT g.name FROM group_members m JOIN groups g ON g.id = m.group_id WHERE m.account_id = a.id ORDER BY g.name))
          FROM accounts a WHERE a.disabled_at IS NULL OR ?1 ORDER BY a.kind, a.name",
@@ -50,8 +50,9 @@ pub fn list(ctx: &Ctx, _: Nothing) -> Result<Value> {
             if ctx.who.is_admin {
                 row["email"] = json!(r.get::<_, Option<String>>(3)?);
                 row["has_password"] = json!(r.get::<_, bool>(6)?);
-                row["external"] = json!(r.get::<_, bool>(7)?);
-                row["groups"] = serde_json::from_str(&r.get::<_, String>(8)?).unwrap_or_default();
+                row["external"] = json!(r.get::<_, bool>(8)?);
+                row["second_factor"] = json!(r.get::<_, bool>(7)?);
+                row["groups"] = serde_json::from_str(&r.get::<_, String>(9)?).unwrap_or_default();
             }
             Ok(row)
         })?
@@ -117,7 +118,7 @@ pub struct ResetArgs {
 }
 
 /// A new password for somebody who has lost theirs. Ends all sessions and takes
-/// the passkeys away.
+/// the passkeys and the second factor away.
 pub fn password_reset(ctx: &Ctx, a: ResetArgs) -> Result<Value> {
     admin(ctx)?;
     let id = find(ctx, &a.account)?;
@@ -128,6 +129,7 @@ pub fn password_reset(ctx: &Ctx, a: ResetArgs) -> Result<Value> {
     ctx.tx.execute("UPDATE accounts SET password_hash = ?2 WHERE id = ?1", params![id, auth::hash_password(&a.password)?])?;
     ctx.tx.execute("DELETE FROM sessions WHERE account_id = ?1", [&id])?;
     ctx.tx.execute("DELETE FROM passkeys WHERE account_id = ?1", [&id])?;
+    crate::second::clear(ctx.tx, &id)?;
     Ok(json!({"ok": true}))
 }
 

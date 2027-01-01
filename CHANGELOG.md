@@ -4,6 +4,19 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unreleased]
 
+## [0.13.0] - 2027-01-01
+
+### Hinzugefügt
+
+- Drucken und PDF: die Tafel auf 1 bis 9 Blättern, Zettel zum Ausschneiden oder eine Liste, auch für Gäste (#26)
+- Webhooks pro Board, signiert nach Standard Webhooks, mit Wiederholung und Liste der letzten Zustellungen (#36)
+- Zweiter Faktor für die Anmeldung mit Passwort, mit Notfallcodes und auf Wunsch Pflicht für alle (#37)
+- Neue Variablen: `PINBOARD_WEBHOOK_HOSTS`, `PINBOARD_REQUIRE_SECOND_FACTOR`
+
+### Geändert
+
+- Ein von der Verwaltung oder auf dem Server neu gesetztes Passwort schaltet auch den zweiten Faktor aus
+
 ## [0.12.0] - 2027-01-01
 
 ### Hinzugefügt

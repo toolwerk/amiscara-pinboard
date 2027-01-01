@@ -4,6 +4,7 @@ import { app, page, loadBoards } from './app.js';
 import { connectionsPage } from './links.js';
 import { knowsPasskeys, newPasskey } from './passkey.js';
 import { noticesPage } from './notices.js';
+import { codeField, offerView, codesView } from './second.js';
 
 const card = (title, action, ...rows) => h('section', { class: 'admin-card' }, h('div', { class: 'admin-card-head flex items-center gap-3' }, h('h2', { class: 'pb-card-title flex-1' }, title), action), rows);
 const row = (label, sub, control) => h('div', { class: 'settings-row border-t border-base-300' }, h('div', {}, h('span', { class: 'settings-row-label' }, label), sub ? h('span', { class: 'settings-row-desc' }, sub) : null), h('div', { class: 'settings-row-control' }, control));
@@ -35,6 +36,7 @@ const field = (id, label, type, auto, hint) => h('div', { class: 'fieldset' }, h
 function formDialog(title, fields, button, run) {
   const d = dialog(title, h('form', { class: 'pb-cards', onsubmit: async (e) => { e.preventDefault(); await run(Object.fromEntries(new FormData(e.target))); d.close(); } }, fields,
     h('div', { class: 'pb-actions' }, h('span', { class: 'flex-1' }), h('button', { type: 'submit', class: 'btn btn-primary' }, button))));
+  d.querySelector('input')?.focus();
 }
 
 function showToken(token) {
@@ -74,14 +76,37 @@ function passkeyCard(all) {
     all.length && can ? null : h('p', { class: 'pb-hint p-5' }, why));
 }
 
+const secondCall = async (what, args) => {
+  const r = await fetch(`/api/second/${what}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(args) }), body = await r.json();
+  if (!r.ok) throw new Error(body.error.message);
+  return body;
+};
+const password = () => field('password', 'Dein Passwort', 'password', 'current-password', 'Zur Sicherheit noch einmal');
+const showCodes = (codes) => { const d = dialog('Notfallcodes', codesView(codes, 'Fertig', () => d.close())); };
+function addSecond() {
+  formDialog('Zweiten Faktor einrichten', password(), 'Weiter', async (v) => {
+    const offer = await secondCall('start', v);
+    formDialog('Zweiten Faktor einrichten', offerView(offer), 'Einrichten', async (c) => { const { codes } = await secondCall('finish', c); await access(); showCodes(codes); });
+  });
+}
+function secondCard(now) {
+  const own = app.me.has_password;
+  return card('Zweiter Faktor', own && !now.on ? button('Einrichten', addSecond) : null, now.on ? [
+    h('div', { class: 'pb-row px-5' }, icon('smartphone'), h('div', {}, 'Authenticator-App', h('small', {}, 'Die Anmeldung mit Passwort fragt nach einem Code.')), now.required ? h('span', { class: 'pb-hint' }, 'auf diesem Server Pflicht')
+      : button('Ausschalten', () => formDialog('Zweiten Faktor ausschalten', [password(), codeField('Aus der App oder ein Notfallcode')], 'Ausschalten', async (v) => { await secondCall('off', v); toast('Zweiter Faktor ausgeschaltet'); await access(); }))),
+    h('div', { class: 'pb-row px-5' }, icon('key-round'), h('div', {}, 'Notfallcodes', h('small', { class: now.codes_left < 3 ? 'text-error' : '' }, `${now.codes_left} von 10 übrig`)),
+      button('Neue Codes', () => formDialog('Neue Notfallcodes', [h('p', {}, 'Die bisherigen gelten danach nicht mehr.'), password()], 'Neue Codes', async (v) => { const { codes } = await secondCall('codes', v); await access(); showCodes(codes); }))),
+  ] : h('p', { class: 'pb-hint p-5' }, own ? 'Zum Passwort kommt ein Code aus einer App auf deinem Handy. Ein erratenes oder gestohlenes Passwort reicht dann nicht mehr. Passkeys und Token brauchen keinen Code.' : 'Dein Konto meldet sich über den Anmeldedienst an. Einen zweiten Faktor richtest du dort ein.'));
+}
+
 /** The own account. */
 async function access() {
-  const [me, { tokens }, { passkeys }] = await Promise.all([api('whoami'), api('token_list'), api('passkey_list')]);
+  const [me, { tokens }, { passkeys }, second] = await Promise.all([api('whoami'), api('token_list'), api('passkey_list'), api('second_factor_get')]);
   const own = tokens.filter((t) => t.account_id === me.id);
   page(crumb('Mein Zugang'), h('div', { class: 'pb-cards' },
     card('Angemeldet als', app.me.has_password ? button('Passwort ändern', () => formDialog('Passwort ändern', [field('current', 'Bisheriges Passwort', 'password', 'current-password'), newPassword('new')], 'Passwort ändern', async (v) => { await api('password_change', v); toast('Passwort geändert'); })) : null,
       h('div', { class: 'pb-row px-5' }, face(me, true), h('div', {}, me.name, h('small', {}, [me.email, me.is_admin ? 'Verwaltung' : null, me.groups.length ? `Gruppen: ${me.groups.join(', ')}` : 'in keiner Gruppe'].filter(Boolean).join(', '))))),
-    passkeyCard(passkeys),
+    secondCard(second), passkeyCard(passkeys),
     card('Meine Token', button('Token anlegen', () => newToken(null, access)), own.length ? own.map((t) => tokenRow(t, access)) : h('p', { class: 'pb-hint p-5' }, 'Ein Token brauchst du für Command Line, MCP und Skripte. Es arbeitet mit deinem Konto und deinen Rechten.'))));
 }
 
@@ -93,10 +118,11 @@ function lock(a, again) {
 async function people() {
   const all = (await api('account_list')).accounts.filter((a) => a.kind === 'person');
   const change = (a) => { formDialog('Person ändern', [field('name', 'Name', 'text', 'off'), field('email', 'E-Mail-Adresse', 'email', 'off')], 'Speichern', async (v) => { await api('account_update', { account: a.id, ...v }); await people(); }); document.getElementById('name').value = a.name; document.getElementById('email').value = a.email || ''; };
-  const row = (a) => h('div', { class: 'pb-row px-5' }, face(a, true), h('div', {}, a.name, h('small', {}, [a.disabled ? 'gesperrt' : null, a.email, a.is_admin ? 'Verwaltung' : null, a.external ? 'über den Anmeldedienst' : null, a.groups.length ? `Gruppen: ${a.groups.join(', ')}` : null].filter(Boolean).join(', '))),
+  const row = (a) => h('div', { class: 'pb-row px-5' }, face(a, true), h('div', {}, a.name, h('small', {}, [a.disabled ? 'gesperrt' : null, a.email, a.is_admin ? 'Verwaltung' : null, a.external ? 'über den Anmeldedienst' : null, a.second_factor ? 'zweiter Faktor' : null, a.groups.length ? `Gruppen: ${a.groups.join(', ')}` : null].filter(Boolean).join(', '))),
     more(`Aktionen für ${a.name}`, [
       a.disabled ? null : { icon: 'pencil', text: 'Name und Adresse', run: () => change(a) },
       a.disabled || !a.email ? null : { icon: 'key-round', text: 'Passwort neu setzen', run: () => formDialog(`Passwort für ${a.name}`, newPassword('password'), 'Passwort setzen', async (v) => { await api('account_password', { account: a.id, ...v }); toast(`Das Passwort von ${a.name} ist neu gesetzt`); }) },
+      a.second_factor ? { icon: 'shield-off', text: 'Zweiten Faktor zurücksetzen', sub: 'Wenn Handy und Notfallcodes weg sind', run: () => confirmDialog('Zweiten Faktor zurücksetzen', `${a.name} meldet sich danach nur mit dem Passwort an und kann den zweiten Faktor neu einrichten. Vergewissere dich, dass die Bitte wirklich von ${a.name} kommt.`, 'Zurücksetzen', async () => { await api('second_factor_reset', { account: a.id }); await people(); }) } : null,
       a.disabled || a.id === app.me.id ? null : { icon: 'users', text: a.is_admin ? 'Verwaltung beenden' : 'Zur Verwaltung machen', sub: a.is_admin ? null : 'Darf Konten und Gruppen verwalten', run: async () => { await api('account_update', { account: a.id, is_admin: !a.is_admin }); await people(); } },
       a.id === app.me.id ? null : lock(a, people),
     ]));

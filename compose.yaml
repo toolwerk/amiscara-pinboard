@@ -1,6 +1,6 @@
 services:
   pinboard:
-    image: amiscara-pinboard:0.12.0
+    image: amiscara-pinboard:0.13.0
     build: .
     restart: unless-stopped
     ports:
@@ -16,6 +16,8 @@ services:
       PINBOARD_OIDC_ROLE: ${PINBOARD_OIDC_ROLE:-}
       PINBOARD_OIDC_ADMIN_ROLE: ${PINBOARD_OIDC_ADMIN_ROLE:-}
       PINBOARD_OIDC_GROUPS: ${PINBOARD_OIDC_GROUPS:-groups}
+      PINBOARD_REQUIRE_SECOND_FACTOR: ${PINBOARD_REQUIRE_SECOND_FACTOR:-false}
+      PINBOARD_WEBHOOK_HOSTS: ${PINBOARD_WEBHOOK_HOSTS:-}
       PINBOARD_TIMEZONE: ${PINBOARD_TIMEZONE:-Europe/Berlin}
       PINBOARD_BACKUP_DIR: ${PINBOARD_BACKUP_DIR:-}
       PINBOARD_BACKUP_KEEP: ${PINBOARD_BACKUP_KEEP:-14}

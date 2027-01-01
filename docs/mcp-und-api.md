@@ -21,7 +21,7 @@ Danach geht zum Beispiel „Was ist diese Woche fällig?“, „Leg die Punkte a
 
 Eine KI kann zuständig sein und mit `@KI` gerufen werden. Was sie zu tun hat, zeigen `assigned_list` und `notification_list`.
 
-Konten, Token, Passwörter, Passkeys, [Lese-Links](lese-link.md), Verbindungen und die Ziele von Benachrichtigungen lassen sich über MCP bewusst nicht einrichten. Eine KI soll sich keine weiteren Zugänge verschaffen können.
+Konten, Token, Passwörter, Passkeys, der [zweite Faktor](zweiter-faktor.md), [Lese-Links](lese-link.md), [Webhooks](webhooks.md), Verbindungen und die Ziele von Benachrichtigungen lassen sich über MCP bewusst nicht einrichten. Eine KI soll sich keine weiteren Zugänge verschaffen können.
 
 ## API
 
@@ -34,6 +34,8 @@ curl https://pinboard.example.org/api/v1/note_create \
 ```
 
 Dateien gehen auch ohne Base64: `POST /anhaenge/48?name=Angebot.pdf` mit dem Inhalt als `application/octet-stream` hängt eine an, `GET /anhaenge/<id>` lädt sie, beides mit demselben Token.
+
+Soll ein Skript auf Änderungen reagieren, muss es nicht ständig nachfragen: Dafür gibt es [Webhooks](webhooks.md).
 
 Fehler kommen mit passendem Statuscode und `{"error": {"code": "…", "message": "…"}}`. Boards und Konten lassen sich mit Id oder genauem Namen angeben.
 

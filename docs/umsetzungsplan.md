@@ -90,9 +90,9 @@
 
 ### M13 Nach draußen (0.13)
 
-- [ ] Drucken und PDF (#26)
-- [ ] Webhooks (#36)
-- [ ] Zweiter Faktor für die Anmeldung mit Passwort (#37)
+- [x] Drucken und PDF (#26)
+- [x] Webhooks (#36)
+- [x] Zweiter Faktor für die Anmeldung mit Passwort (#37)
 
 ### Später in Stufe 1
 

@@ -3,7 +3,7 @@ members = ["crates/*"]
 resolver = "3"
 
 [workspace.package]
-version = "0.12.0"
+version = "0.13.0"
 edition = "2024"
 license = "AGPL-3.0-only"
 publish = false
@@ -38,6 +38,8 @@ jiff = { version = "0.2", features = ["tzdb-bundle-always"] }
 # Mail over SMTP, rustls like everything else here.
 lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "rustls", "ring", "webpki-roots"] }
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
+# The picture an authenticator app scans; no dependencies.
+qrcodegen = "1.8"
 # Same MCP crate and features as the other Toolwerk services.
 rmcp = { version = "3.12", default-features = false, features = ["server", "transport-streamable-http-server"] }
 # Signatures of passkeys; rustls brings it along anyway.

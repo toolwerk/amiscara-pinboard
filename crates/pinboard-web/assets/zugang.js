@@ -1,5 +1,6 @@
 // Set-up and sign-in: one form each, sent as JSON.
 import { knowsPasskeys, signIn } from './passkey.js';
+import { codeField, offerView, codesView } from './second.js';
 
 const form = document.getElementById('access');
 const error = document.getElementById('error');
@@ -26,6 +27,16 @@ if (passkey && knowsPasskeys()) {
   });
 }
 
+/** After the right password: the code, or first the set-up of the app. */
+function second({ second: what, offer }) {
+  const fields = form.querySelector('.pb-form');
+  for (const f of fields.querySelectorAll('.fieldset')) f.hidden = true;
+  form.querySelectorAll('.form-foot ~ *').forEach((e) => e.remove());
+  form.querySelector('h1').textContent = what === 'code' ? 'Zweiter Faktor' : 'Zweiten Faktor einrichten';
+  fields.append(what === 'code' ? codeField('Die sechs Ziffern aus deiner Authenticator-App oder ein Notfallcode') : offerView(offer));
+  document.getElementById('code').focus();
+}
+
 form.addEventListener('submit', async (e) => {
   e.preventDefault();
   const button = form.querySelector('button[type=submit]');
@@ -37,11 +48,26 @@ form.addEventListener('submit', async (e) => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(Object.fromEntries(new FormData(form))),
     });
+    const answer = await r.json();
+    if (r.ok && answer.second) {
+      // Again only when the time for the first try was over.
+      if (!document.getElementById('code')) second(answer);
+      button.disabled = false;
+      return;
+    }
+    if (r.ok && answer.codes?.length) {
+      form.querySelector('h1').textContent = 'Notfallcodes';
+      form.querySelector('.form-foot').remove();
+      form.querySelector('.pb-form').replaceChildren(codesView(answer.codes, 'Zum Pinboard', () => { location.href = '/'; }));
+      return;
+    }
     if (r.ok) { location.href = '/'; return; }
-    error.textContent = (await r.json()).error.message;
+    error.textContent = answer.error.message;
   } catch {
     error.textContent = 'Der Server antwortet nicht. Bitte versuch es noch einmal.';
   }
   error.hidden = false;
   button.disabled = false;
+  const code = document.getElementById('code');
+  if (code) { code.value = ''; code.focus(); }
 });

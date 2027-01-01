@@ -1390,7 +1390,7 @@ checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 
 [[package]]
 name = "pinboard-app"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -1411,7 +1411,7 @@ dependencies = [
 
 [[package]]
 name = "pinboard-core"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "ammonia",
  "argon2",
@@ -1419,6 +1419,7 @@ dependencies = [
  "chacha20poly1305",
  "getrandom 0.3.4",
  "pulldown-cmark",
+ "qrcodegen",
  "ring",
  "rusqlite",
  "schemars",
@@ -1431,11 +1432,13 @@ dependencies = [
 
 [[package]]
 name = "pinboard-house"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
+ "base64 0.22.1",
  "jiff 0.2.46",
  "lettre",
  "pinboard-core",
+ "ring",
  "serde_json",
  "tracing",
  "ureq",
@@ -1443,7 +1446,7 @@ dependencies = [
 
 [[package]]
 name = "pinboard-mcp"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "axum",
  "pinboard-core",
@@ -1455,7 +1458,7 @@ dependencies = [
 
 [[package]]
 name = "pinboard-sync"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -1470,7 +1473,7 @@ dependencies = [
 
 [[package]]
 name = "pinboard-web"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -1564,6 +1567,12 @@ name = "pulldown-cmark-escape"
 version = "0.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "007d8adb5ddab6f8e3f491ac63566a7d5002cc7ed73901f72057943fa71ae1ae"
+
+[[package]]
+name = "qrcodegen"
+version = "1.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4339fc7a1021c9c1621d87f5e3505f2805c8c105420ba2f2a4df86814590c142"
 
 [[package]]
 name = "quote"

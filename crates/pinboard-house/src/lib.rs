@@ -2,6 +2,7 @@
 //! looks each morning what is due, and makes a backup each night.
 
 mod backup;
+mod hooks;
 mod post;
 
 use std::path::PathBuf;
@@ -40,17 +41,18 @@ enum Signal {
 }
 
 pub struct Handle {
-    tx: Sender<Signal>,
-    thread: std::thread::JoinHandle<()>,
+    threads: Vec<(Sender<Signal>, std::thread::JoinHandle<()>)>,
 }
 
 impl Handle {
     /// Waits a little for a mail that is under way. A backup that is cut
     /// off leaves only its unfinished file.
     pub fn stop(self) {
-        let _ = self.tx.send(Signal::Stop);
+        for (tx, _) in &self.threads {
+            let _ = tx.send(Signal::Stop);
+        }
         for _ in 0..50 {
-            if self.thread.is_finished() {
+            if self.threads.iter().all(|(_, t)| t.is_finished()) {
                 return;
             }
             std::thread::sleep(Duration::from_millis(100));
@@ -69,6 +71,14 @@ pub fn start(core: Arc<Core>, set: Settings) -> Result<Handle, String> {
             let _ = tell.lock().unwrap_or_else(PoisonError::into_inner).send(Signal::Look);
         }
     });
+    // Another service may be slow: nothing else waits for it.
+    let (hook_tx, hook_rx) = channel();
+    let hook_tell = Mutex::new(hook_tx.clone());
+    core.watch(move |_| {
+        let _ = hook_tell.lock().unwrap_or_else(PoisonError::into_inner).send(Signal::Look);
+    });
+    let (hook_core, hook_url) = (core.clone(), set.public_url.clone());
+    let hooks = std::thread::Builder::new().name("hooks".into()).spawn(move || hooks::run(&hook_core, &hook_url, &hook_rx)).map_err(|e| e.to_string())?;
     let run = move || {
         let mut post = post::Post::new(set.mail.clone(), set.public_url.clone());
         loop {
@@ -92,7 +102,7 @@ pub fn start(core: Arc<Core>, set: Settings) -> Result<Handle, String> {
         }
     };
     let thread = std::thread::Builder::new().name("house".into()).spawn(run).map_err(|e| e.to_string())?;
-    Ok(Handle { tx, thread })
+    Ok(Handle { threads: vec![(tx, thread), (hook_tx, hooks)] })
 }
 
 fn round(core: &Core, set: &Settings, post: &mut post::Post, now: &Zoned) -> pinboard_core::error::Result<()> {

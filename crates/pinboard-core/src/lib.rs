@@ -12,6 +12,7 @@ pub mod icons;
 pub mod ops;
 pub mod passkey;
 pub mod post;
+pub mod second;
 pub mod sync;
 pub mod util;
 mod vault;
@@ -30,14 +31,26 @@ use error::{CoreError, Result};
 use ops::OpSpec;
 use vault::Vault;
 
-const SCHEMA_VERSION: i64 = 14;
+const SCHEMA_VERSION: i64 = 15;
 
 pub struct Core {
     conn: Mutex<Connection>,
     failures: Mutex<HashMap<String, (u32, i64)>>,
+    /// Wrong codes of the second factor, by account
+    pub(crate) wrong_codes: Mutex<HashMap<String, (u32, i64)>>,
+    policy: Mutex<Policy>,
     watchers: Mutex<Vec<Watcher>>,
     pub(crate) vault: Vault,
     pub(crate) challenges: passkey::Challenges,
+}
+
+/// What whoever runs the server has decided.
+#[derive(Debug, Clone, Default)]
+pub struct Policy {
+    /// Accounts with a password need a second factor
+    pub second_required: bool,
+    /// Hosts in the own network that webhooks may reach, in small letters
+    pub hook_hosts: Vec<String>,
 }
 
 type Watcher = Box<dyn Fn(&Event) + Send>;
@@ -66,7 +79,7 @@ impl Core {
         // Each step runs once, in order. A released step never changes.
         for (step, sql) in [(1, include_str!("schema.sql")), (2, include_str!("schema-2.sql")), (3, include_str!("schema-3.sql")),
             (4, include_str!("schema-4.sql")), (5, include_str!("schema-5.sql")), (6, include_str!("schema-6.sql")), (7, include_str!("schema-7.sql")), (8, include_str!("schema-8.sql")), (9, include_str!("schema-9.sql")),
-            (10, include_str!("schema-10.sql")), (11, include_str!("schema-11.sql")), (12, include_str!("schema-12.sql")), (13, include_str!("schema-13.sql")), (14, include_str!("schema-14.sql"))] {
+            (10, include_str!("schema-10.sql")), (11, include_str!("schema-11.sql")), (12, include_str!("schema-12.sql")), (13, include_str!("schema-13.sql")), (14, include_str!("schema-14.sql")), (15, include_str!("schema-15.sql"))] {
             if version < step {
                 let tx = conn.transaction()?;
                 tx.execute_batch(sql)?;
@@ -77,10 +90,20 @@ impl Core {
         Ok(Self {
             conn: Mutex::new(conn),
             failures: Mutex::default(),
+            wrong_codes: Mutex::default(),
+            policy: Mutex::default(),
             watchers: Mutex::default(),
             vault,
             challenges: passkey::Challenges::new()?,
         })
+    }
+
+    pub fn policy(&self) -> Policy {
+        self.policy.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    pub fn set_policy(&self, policy: Policy) {
+        *self.policy.lock().unwrap_or_else(PoisonError::into_inner) = policy;
     }
 
     pub(crate) fn db(&self) -> MutexGuard<'_, Connection> {
@@ -108,6 +131,8 @@ impl Core {
         let (out, event) = {
             let mut ctx = Ctx::new(&tx, who, name);
             ctx.vault = Some(&self.vault);
+            let policy = self.policy();
+            (ctx.hook_hosts, ctx.second_required) = (policy.hook_hosts, policy.second_required);
             let out = run(&ctx)?;
             ctx.write_change()?;
             (out, ctx.event.take())

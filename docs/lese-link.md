@@ -26,7 +26,7 @@ Danach erscheint die Adresse zum Kopieren. Später findest du sie in derselben L
 
 Steht ein Name im Text eines Zettels, ist er auch zu sehen. Ausgeblendet wird nur, was das Pinboard selbst dazuschreibt.
 
-Änderungen kommen bei Gästen nach höchstens 15 Sekunden an. Wer angemeldet ist und einen Lese-Link öffnet, sieht dasselbe wie alle anderen. So kannst du prüfen, was du weitergibst.
+Änderungen kommen bei Gästen nach höchstens 15 Sekunden an. Wer angemeldet ist und einen Lese-Link öffnet, sieht dasselbe wie alle anderen. So kannst du prüfen, was du weitergibst. Mit dem Symbol oben rechts können Gäste das Board auch [drucken](drucken.md).
 
 ## Wann ein Link endet
 

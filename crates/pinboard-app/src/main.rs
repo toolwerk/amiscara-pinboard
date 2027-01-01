@@ -101,6 +101,17 @@ impl HouseArgs {
     }
 }
 
+/// Was für alle auf diesem Server gilt
+#[derive(clap::Args)]
+struct PolicyArgs {
+    /// Wer sich mit Passwort anmeldet, braucht einen zweiten Faktor
+    #[arg(long, env = "PINBOARD_REQUIRE_SECOND_FACTOR", default_value = "false", action = clap::ArgAction::Set)]
+    require_second_factor: bool,
+    /// Rechner im eigenen Netz, an die Webhooks gehen dürfen, mit Komma getrennt
+    #[arg(long, env = "PINBOARD_WEBHOOK_HOSTS", default_value = "")]
+    webhook_hosts: String,
+}
+
 #[derive(Subcommand)]
 enum Top {
     /// Startet den Server
@@ -117,6 +128,8 @@ enum Top {
         oidc: OidcArgs,
         #[command(flatten)]
         house: Box<HouseArgs>,
+        #[command(flatten)]
+        policy: PolicyArgs,
     },
     /// Prüft, ob der Server antwortet (für Docker)
     Healthcheck {
@@ -166,7 +179,7 @@ async fn shutdown() {
     }
 }
 
-fn serve(listen: &str, data: &std::path::Path, public_url: &str, oidc: OidcArgs, house: HouseArgs) -> Result<(), String> {
+fn serve(listen: &str, data: &std::path::Path, public_url: &str, oidc: OidcArgs, house: HouseArgs, policy: PolicyArgs) -> Result<(), String> {
     logging();
     let house = house.settings(data, public_url)?;
     let oidc = if oidc.oidc_issuer.is_empty() {
@@ -184,6 +197,11 @@ fn serve(listen: &str, data: &std::path::Path, public_url: &str, oidc: OidcArgs,
         })?))
     };
     let core = Arc::new(open(data)?);
+    core.set_policy(pinboard_core::Policy {
+        second_required: policy.require_second_factor,
+        hook_hosts: policy.webhook_hosts.split(',').map(|h| h.trim().to_lowercase()).filter(|h| !h.is_empty()).collect(),
+    });
+    core.second_enforce().map_err(|e| e.to_string())?;
     let runtime = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
     runtime.block_on(async {
         let listener = tokio::net::TcpListener::bind(listen).await.map_err(|e| format!("{listen} ist nicht frei: {e}"))?;
@@ -210,7 +228,7 @@ fn serve(listen: &str, data: &std::path::Path, public_url: &str, oidc: OidcArgs,
 
 fn run() -> Result<(), String> {
     match Args::parse().command {
-        Top::Serve { listen, data, public_url, oidc, house } => serve(&listen, &data, &public_url, oidc, *house),
+        Top::Serve { listen, data, public_url, oidc, house, policy } => serve(&listen, &data, &public_url, oidc, *house, policy),
         Top::Backup { data, file } => {
             if file.exists() {
                 return Err(format!("{} gibt es schon.", file.display()));

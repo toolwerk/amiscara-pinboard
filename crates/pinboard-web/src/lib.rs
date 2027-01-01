@@ -10,6 +10,7 @@ pub mod import;
 pub mod live;
 pub mod oidc;
 pub mod passkey;
+pub mod second;
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -21,6 +22,7 @@ use axum::middleware::{self, Next};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
+use pinboard_core::auth::SignIn;
 use pinboard_core::error::CoreError;
 use pinboard_core::passkey::Site;
 use pinboard_core::{Channel, Core, Principal, ops};
@@ -143,9 +145,11 @@ async fn setup(State(web): State<Web>, headers: HeaderMap, Json(body): Json<Valu
     let core = web.core.clone();
     let secret = blocking(move || {
         let who = core.setup(&text(&body, "name"), &text(&body, "email"), &text(&body, "password"))?;
-        core.open_session(&who.id)
+        // The first sign-in then sets up the second factor.
+        if core.policy().second_required { Ok(None) } else { core.open_session(&who.id).map(Some) }
     })
     .await?;
+    let Some(secret) = secret else { return Ok(Json(json!({"ok": true})).into_response()) };
     Ok((session_cookie(&web, &secret, 30 * 24 * 3600), Json(json!({"ok": true}))).into_response())
 }
 
@@ -154,8 +158,12 @@ async fn login(State(web): State<Web>, headers: HeaderMap, Json(body): Json<Valu
         return Err(CoreError::Forbidden.into());
     }
     let core = web.core.clone();
-    let secret = blocking(move || core.login(&text(&body, "email"), &text(&body, "password"))).await?;
-    Ok((session_cookie(&web, &secret, 30 * 24 * 3600), Json(json!({"ok": true}))).into_response())
+    let how = blocking(move || core.sign_in(&text(&body, "email"), &text(&body, "password"), body["code"].as_str())).await?;
+    Ok(match how {
+        SignIn::Open { session, codes } => (session_cookie(&web, &session, pinboard_core::auth::SESSION_SECONDS), Json(json!({"ok": true, "codes": codes}))).into_response(),
+        SignIn::Code => Json(json!({"second": "code"})).into_response(),
+        SignIn::SetUp(offer) => Json(json!({"second": "setup", "offer": offer})).into_response(),
+    })
 }
 
 async fn logout(State(web): State<Web>, headers: HeaderMap) -> ApiResult {
@@ -409,6 +417,10 @@ pub fn router(web: Web) -> Router {
         .route("/api/passkey/login", post(passkey::login))
         .route("/api/passkey/create/start", post(passkey::start))
         .route("/api/passkey/create", post(passkey::finish))
+        .route("/api/second/start", post(second::start))
+        .route("/api/second/finish", post(second::finish))
+        .route("/api/second/codes", post(second::renew))
+        .route("/api/second/off", post(second::off))
         .route("/api/logout", post(logout))
         .route("/api/me", get(me))
         .route("/api/live", get(live::stream).post(live::signal))

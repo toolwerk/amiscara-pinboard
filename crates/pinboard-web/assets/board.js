@@ -12,6 +12,8 @@ import { useDrawing, drawLines, isDrawing, stopDrawing, startArrow, finish, port
 import { readLinks } from './share.js';
 import { follow, unfollow, others, isHere, writers, drawMice } from './live.js';
 import { rulesDialog } from './rules.js';
+import { hooksDialog } from './hooks.js';
+import { openPrint, closePrint } from './print.js';
 import { pollDialog, pollBar, voteRow } from './poll.js';
 import { present, presentAgain, stopPresenting, isPresenting } from './present.js';
 import { zoom, boardPoint, placeInView, viewTools, openView, closeView, isPanning } from './view.js';
@@ -34,7 +36,7 @@ export async function boardPage(id, note) {
   if (!guest) follow(board.id, { change: changed, people: showPeople, again: () => refreshBoard().catch(() => {}) });
   if (note) openNote(note, { reload });
 }
-export function leaveBoard() { stopPresenting(); stopDrawing(); board = null; drag = null; unfollow(); closeView(); }
+export function leaveBoard() { stopPresenting(); closePrint(); stopDrawing(); board = null; drag = null; unfollow(); closeView(); }
 
 /** Somebody has changed something, here or on a board that shows this one. */
 async function changed(e) {
@@ -142,6 +144,7 @@ function render() {
       board.template ? h('button', { type: 'button', class: 'btn btn-sm', onclick: copy }, icon('layout-template'), 'Board daraus anlegen') : null,
       guest ? null : h('button', { type: 'button', class: 'btn btn-sm', onclick: share }, icon('users'), 'Teilen'),
       edit && !narrow.matches ? h('button', { type: 'button', class: 'btn btn-primary btn-sm', onclick: () => addNote() }, icon('plus'), 'Zettel anlegen') : null,
+      guest && board.notes.length ? h('button', { type: 'button', class: 'btn btn-square btn-sm', 'aria-label': 'Drucken', title: 'Drucken', onclick: paper }, icon('printer')) : null,
       guest ? null : h('button', { type: 'button', class: 'btn btn-square btn-sm', 'aria-label': 'Board-Optionen', 'aria-haspopup': 'menu', onclick: (e) => options(e.currentTarget) }, icon('ellipsis'))));
   const poll = pollBar(board, edit, act);
   const page = h('div', { class: `pb-page${edit ? ' can-edit' : ''}${narrow.matches ? ' is-narrow' : ''}` }, ...[head, poll].filter(Boolean));
@@ -456,6 +459,7 @@ function columnMenu(anchor, c) {
 }
 
 const rules = () => rulesDialog(board, canEdit(), reload);
+const paper = () => openPrint(board, narrow.matches);
 const vote = () => pollDialog(board, act);
 
 function options(anchor) {
@@ -467,10 +471,12 @@ function options(anchor) {
     canEdit() && !board.poll?.running ? { icon: 'circle-check', text: 'Abstimmen', sub: 'Punkte auf Zettel kleben', run: vote } : null,
     canEdit() || board.rules ? { icon: 'sliders-horizontal', text: 'Regeln', sub: board.rules ? (board.rules === 1 ? 'Eine Regel' : `${board.rules} Regeln`) : 'Was von selbst geschieht', run: rules } : null,
     board.role === 'manage' ? { icon: 'code-xml', text: board.repo ? 'GitHub-Repo' : 'Mit GitHub-Repo verbinden', sub: board.repo ? (board.repo.error ? 'Der Abgleich klappt gerade nicht' : board.repo.repo) : null, run: () => boardRepo(board, reload) } : null,
+    board.role === 'manage' ? { icon: 'send', text: 'Webhooks', sub: 'Meldet Änderungen weiter', run: () => hooksDialog(board) } : null,
     { icon: 'history', text: 'Verlauf', run: showHistory },
     { icon: 'archive', text: 'Archiv', sub: board.archived ? `${board.archived} Zettel` : null, run: archive },
     board.template ? null : { icon: 'copy', text: 'Board kopieren', sub: 'Mit allen Zetteln, wieder offen', run: copy },
     canEdit() ? { icon: 'layout-template', text: board.template ? 'Ist keine Vorlage mehr' : 'Zur Vorlage machen', sub: board.template ? null : 'Erscheint beim Anlegen neuer Boards', run: () => act('board_update', { board: board.id, template: !board.template }) } : null,
+    { icon: 'printer', text: 'Drucken', sub: 'Auch als PDF', run: paper },
     { icon: 'download', text: 'Exportieren', sub: 'Mit Bildern und Unterboards', run: () => location.assign(`/export/${board.id}`) },
     board.role === 'manage' ? { icon: 'trash-2', text: 'Board löschen', run: () => confirmDialog('Board löschen', `„${board.title}“ kommt in den Papierkorb. Dort kannst du es wiederherstellen.`, 'Board löschen', async () => {
       const parent = parents().at(-1)?.href;
@@ -528,6 +534,8 @@ export function boardCommands() {
     edit && wide && board.arrangement !== 'columns' ? { icon: 'layout-grid', text: 'Bereich anlegen', words: 'neuer bereich', run: () => addZone() } : null,
     wide ? { icon: 'play', text: 'Präsentieren', words: 'präsentation vorführen beamer zeigen', run: show } : null,
     edit && !board.poll?.running ? { icon: 'circle-check', text: 'Abstimmung beginnen', words: 'abstimmen punkte voting priorisieren', run: vote } : null,
+    { icon: 'printer', text: 'Board drucken', words: 'pdf papier ausschneiden liste', run: paper },
+    board.role === 'manage' ? { icon: 'send', text: 'Webhooks', words: 'n8n automatik dienst melden', run: () => hooksDialog(board) } : null,
     { icon: 'download', text: 'Board exportieren', words: 'zip markdown json', run: () => location.assign(`/export/${board.id}`) },
   ].filter(Boolean);
 }

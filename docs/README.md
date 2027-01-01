@@ -18,6 +18,7 @@ Jede Funktion des Pinboards, einzeln beschrieben.
 - [Regeln pro Board](regeln.md): was von selbst geschieht, wenn ein Zettel die Spalte wechselt
 - [Abstimmen](abstimmen.md): Punkte auf Zettel kleben und danach sortieren
 - [Präsentieren](praesentieren.md): die Tafel am Beamer, Bereich für Bereich
+- [Drucken und PDF](drucken.md): die Tafel zum Aushängen, Zettel zum Ausschneiden, eine Liste
 - [Boards importieren](import.md): aus Trello, Nextcloud Deck oder einem anderen Pinboard
 - [Kalender](kalender.md): alle Zettel mit Datum, Ziehen verschiebt
 - [Wochenrückblick](rueckblick.md): was fertig wurde, was liegt und was kommt
@@ -35,6 +36,7 @@ Jede Funktion des Pinboards, einzeln beschrieben.
 **Verbinden und automatisieren**
 
 - [Nextcloud und GitHub](verbindungen.md): Aufgaben, Termine, Issues und ihre Kommentare
+- [Webhooks](webhooks.md): Änderungen sofort an andere Dienste melden
 - [Command Line](command-line.md): alle Befehle
 - [MCP und API](mcp-und-api.md): KI und eigene Skripte anbinden
 
@@ -42,6 +44,7 @@ Jede Funktion des Pinboards, einzeln beschrieben.
 
 - [Personen, Gruppen, Dienste](verwaltung.md): Konten, Passwörter, Token
 - [Anmelden mit Passkey](passkey.md)
+- [Zweiter Faktor](zweiter-faktor.md): ein Code aus der App zum Passwort
 - [Anmeldung über Keycloak](keycloak.md)
 - [Sicherung und Export](sicherung-und-export.md): nächtliche Sicherung, zurückspielen, Boards mitnehmen
 

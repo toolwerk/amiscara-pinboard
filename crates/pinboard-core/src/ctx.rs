@@ -57,6 +57,8 @@ pub struct Ctx<'a> {
     pub(crate) moved: RefCell<Vec<String>>,
     pub(crate) event: RefCell<Option<Event>>,
     pub(crate) vault: Option<&'a Vault>,
+    pub(crate) hook_hosts: Vec<String>,
+    pub(crate) second_required: bool,
     pub(crate) ask: std::cell::Cell<bool>,
     pub(crate) notified: RefCell<BTreeSet<String>>,
     /// Who has really done it, when an account only passes it on
@@ -96,7 +98,7 @@ pub(crate) fn nudge(conn: &Connection, boards: &[String]) -> Result<Event> {
 
 impl<'a> Ctx<'a> {
     pub fn new(tx: &'a Transaction<'a>, who: &'a Principal, op: &'static str) -> Self {
-        Self { tx, who, op, touched: RefCell::default(), change: RefCell::default(), moved: RefCell::default(), event: RefCell::default(), vault: None, ask: std::cell::Cell::new(false), notified: RefCell::default(), guest: RefCell::default() }
+        Self { tx, who, op, touched: RefCell::default(), change: RefCell::default(), moved: RefCell::default(), event: RefCell::default(), vault: None, hook_hosts: Vec::new(), second_required: false, ask: std::cell::Cell::new(false), notified: RefCell::default(), guest: RefCell::default() }
     }
 
     /// The role on a board that exists; without one the board is unknown.
@@ -232,8 +234,10 @@ impl<'a> Ctx<'a> {
             "INSERT INTO changes (board_id, note_id, account_id, channel, op, summary, rows, undoable, created_at)
              VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)",
             params![change.board, change.note, self.who.id, self.who.channel.as_str(), self.op, change.summary,
-                    Value::Array(rows).to_string(), change.undoable, util::now()],
+                    json!(rows).to_string(), change.undoable, util::now()],
         )?;
+        let told = crate::ops::hooks::Told { id: self.tx.last_insert_rowid(), board: &change.board, op: self.op, summary: &change.summary };
+        crate::ops::hooks::note_down(self, &told, &rows)?;
         // The board and the boards that show its progress on a note.
         let mut stmt = self.tx.prepare(
             "UPDATE boards SET version = version + 1 WHERE id = ?1

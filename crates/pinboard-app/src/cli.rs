@@ -179,6 +179,48 @@ pub enum File {
 }
 
 #[derive(Subcommand)]
+pub enum Hook {
+    /// Listet die Webhooks eines Boards mit ihren letzten Zustellungen
+    List { board: String },
+    /// Legt einen an und zeigt das Geheimnis für die Signatur, nur dieses eine Mal
+    Add {
+        board: String,
+        /// Wofür, zum Beispiel n8n
+        name: String,
+        url: String,
+        /// Nur diese Ereignisse, mit Komma getrennt, zum Beispiel note.created,note.done
+        #[arg(long, value_delimiter = ',')]
+        events: Vec<String>,
+    },
+    /// Ändert Adresse oder Ereignisse
+    Edit {
+        id: String,
+        #[arg(long)]
+        name: Option<String>,
+        #[arg(long)]
+        url: Option<String>,
+        #[arg(long, value_delimiter = ',')]
+        events: Option<Vec<String>>,
+    },
+    /// Hält einen Webhook an
+    Off { id: String },
+    /// Schaltet ihn wieder ein
+    On { id: String },
+    /// Schickt eine Probe
+    Test { id: String },
+    /// Löscht einen Webhook
+    Delete { id: String },
+}
+
+#[derive(Subcommand)]
+pub enum SecondFactor {
+    /// Zeigt, ob das eigene Konto einen hat. Eingerichtet wird er im Browser
+    Status,
+    /// Nimmt ihn einem Konto, das Handy und Notfallcodes verloren hat. Nur für die Verwaltung
+    Reset { account: String },
+}
+
+#[derive(Subcommand)]
 pub enum Helper {
     /// Trägt jemanden als Helfer ein: Name, E-Mail-Adresse oder ich
     Add { note: i64, who: Vec<String> },
@@ -751,6 +793,12 @@ pub enum Command {
         #[arg(long)]
         parent: Option<String>,
     },
+    /// Webhooks: meldet Änderungen eines Boards an andere Dienste
+    #[command(subcommand)]
+    Hook(Hook),
+    /// Zweiter Faktor für die Anmeldung mit Passwort
+    #[command(subcommand)]
+    SecondFactor(SecondFactor),
     /// Wer bei einem Zettel mithilft
     #[command(subcommand)]
     Helper(Helper),
@@ -1230,6 +1278,46 @@ pub fn run(client: &Client, command: Command) -> Result<String, String> {
             }
             text
         }
+        Command::SecondFactor(SecondFactor::Status) => {
+            let v = call("second_factor_get", json!({}))?;
+            let must = if v["required"] == true { " Der Server verlangt ihn." } else { "" };
+            if v["on"] == true { format!("Eingerichtet, Notfallcodes übrig: {}.{must}", v["codes_left"]) } else { format!("Nicht eingerichtet.{must}") }
+        }
+        Command::SecondFactor(SecondFactor::Reset { account }) => {
+            call("second_factor_reset", json!({"account": account}))?;
+            format!("{account} hat keinen zweiten Faktor mehr")
+        }
+        Command::Hook(h) => match h {
+            Hook::List { board } => list(&call("hook_list", json!({"board": board}))?["hooks"], |h| {
+                let events = h["events"].as_array().map(|e| e.iter().map(s).collect::<Vec<_>>().join(", ")).unwrap_or_default();
+                let sent = list(&h["deliveries"], |d| format!("    {}  {:<8} {}  {}", s(&d["at"]), s(&d["state"]), s(&d["event"]), s(&d["error"])), "    noch keine Zustellung");
+                format!("{}  {}  {}  ({}){}\n{sent}", s(&h["id"]), s(&h["name"]), s(&h["url"]), if events.is_empty() { "alle Ereignisse" } else { &events }, if h["enabled"] != true { "  angehalten" } else if h["problem"].is_string() { "  ruht: Wer ihn angelegt hat, verwaltet das Board nicht mehr" } else { "" })
+            }, "Keine Webhooks."),
+            Hook::Add { board, name, url, events } => {
+                let made = call("hook_create", json!({"board": board, "name": name, "url": url, "events": events}))?;
+                format!("{}\nGeheimnis für die Signatur: {}", s(&made["id"]), s(&made["secret"]))
+            }
+            Hook::Edit { id, name, url, events } => {
+                call("hook_update", json!({"hook": id, "name": name, "url": url, "events": events}))?;
+                "Webhook geändert".into()
+            }
+            Hook::On { id } => {
+                call("hook_update", json!({"hook": id, "enabled": true}))?;
+                "Webhook eingeschaltet".into()
+            }
+            Hook::Off { id } => {
+                call("hook_update", json!({"hook": id, "enabled": false}))?;
+                "Webhook angehalten".into()
+            }
+            Hook::Test { id } => {
+                call("hook_test", json!({"hook": id}))?;
+                "Probe unterwegs. Wie es ausging, zeigt pinboard hook list.".into()
+            }
+            Hook::Delete { id } => {
+                call("hook_delete", json!({"hook": id}))?;
+                "Webhook gelöscht".into()
+            }
+        },
         Command::Helper(h) => {
             let (note, key, who, word) = match h { Helper::Add { note, who } => (note, "add_helpers", who, "Helfer eingetragen"), Helper::Remove { note, who } => (note, "remove_helpers", who, "Helfer ausgetragen") };
             call("notes_change", json!({"notes": [note], key: who}))?;

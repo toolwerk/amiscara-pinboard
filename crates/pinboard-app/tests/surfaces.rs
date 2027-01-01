@@ -81,7 +81,7 @@ async fn mcp_offers_every_operation_without_secrets() {
     assert_eq!(names, expected);
     // Exactly these are left out, and nobody adds one by accident.
     let secret: Vec<&str> = ops::OPS.iter().filter(|o| o.secret).map(|o| o.name).collect();
-    assert_eq!(secret, ["notify_set", "read_link_create", "connection_create", "account_create", "account_password", "password_change", "token_create"]);
+    assert_eq!(secret, ["notify_set", "hook_create", "hook_update", "read_link_create", "connection_create", "account_create", "account_password", "password_change", "token_create"]);
 
     let (_, a) = mcp(&s, &s.token, "tools/call", json!({"name": "note_create", "arguments": {"board": "Übersicht", "title": "Idee"}})).await;
     assert_ne!(a["result"]["isError"], json!(true), "{a}");
@@ -230,6 +230,23 @@ async fn setup_login_and_the_cookie() {
     assert!(!page.headers()["content-security-policy"].to_str().unwrap().contains("unsafe"));
     send(&core, post("/api/logout", &[("cookie", cookie)], json!({}))).await;
     assert_eq!(send(&core, list("https://pinboard.example")).await.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn a_second_factor_in_the_browser() {
+    let core = Arc::new(Core::in_memory().unwrap());
+    core.set_policy(pinboard_core::Policy { second_required: true, ..Default::default() });
+    let r = send(&core, post("/api/setup", &[], json!({"name": "Alex", "email": "alex@example.org", "password": PW}))).await;
+    assert!(r.status() == StatusCode::OK && r.headers().get("set-cookie").is_none());
+    let login = |code: Option<&str>| post("/api/login", &[], json!({"email": "alex@example.org", "password": PW, "code": code}));
+    let r = send(&core, login(None)).await;
+    assert!(r.headers().get("set-cookie").is_none(), "the password alone opens nothing");
+    let r = send(&core, login(Some("000000"))).await;
+    assert!(r.status() == StatusCode::UNPROCESSABLE_ENTITY && r.headers().get("set-cookie").is_none());
+    for path in ["start", "finish", "codes", "off"] {
+        let r = send(&core, post(&format!("/api/second/{path}"), &[], json!({"password": PW, "code": "000000"}))).await;
+        assert_ne!(r.status(), StatusCode::OK, "{path}");
+    }
 }
 
 #[tokio::test]

@@ -4,7 +4,7 @@ Kanban-Board und Notizzettel auf einer großen Tafel. Zettel hängen frei oder s
 
 ![Board mit drei Spalten, freien Zetteln und einem Unterboard](docs/bilder/board-hell.png)
 
-**Stand:** Version 0.12.0. Alles im Einzelnen erklärt das [Handbuch](docs/README.md), was noch kommt, steht im [Umsetzungsplan](docs/umsetzungsplan.md).
+**Stand:** Version 0.13.0. Alles im Einzelnen erklärt das [Handbuch](docs/README.md), was noch kommt, steht im [Umsetzungsplan](docs/umsetzungsplan.md).
 
 ## Was es kann
 
@@ -21,6 +21,7 @@ Kanban-Board und Notizzettel auf einer großen Tafel. Zettel hängen frei oder s
 - [Regeln pro Board](docs/regeln.md): „Kommt ein Zettel in ‚In Arbeit‘, wird zuständig, wer ihn bewegt“, auch nach Zeit: „Drei Tage überfällig, dann rosa“
 - [Abstimmen mit Punkten](docs/abstimmen.md) und die Zettel nach dem Ergebnis ordnen
 - [Präsentieren](docs/praesentieren.md): die Tafel am Beamer, Bereich für Bereich
+- [Drucken und PDF](docs/drucken.md): die Tafel zum Aushängen, Zettel zum Ausschneiden oder eine Liste
 - [Import](docs/import.md) aus Trello, Nextcloud Deck und anderen Pinboards
 - [Suchfeld, das auch ausführt](docs/befehlsleiste.md): `neu Lampe tauschen morgen #Technik`
 - [Diktieren](docs/diktat.md): Taste `D` drücken, Titel sagen, fertig
@@ -38,11 +39,12 @@ Kanban-Board und Notizzettel auf einer großen Tafel. Zettel hängen frei oder s
 
 - [Nextcloud](docs/verbindungen.md#nextcloud): Zettel als Aufgabe oder Termin, in beide Richtungen
 - [GitHub](docs/verbindungen.md#github): Zettel als Issue samt Kommentaren, oder ein ganzes Board mit einem Repo
+- [Webhooks](docs/webhooks.md): jede Änderung sofort an n8n, Node-RED oder ein eigenes Skript
 - [Command Line](docs/command-line.md), [MCP und API](docs/mcp-und-api.md): alles, was mit der Maus geht, mit eigenen Zugängen für KI und Skripte
 
 **Betrieb**
 
-- [Personen, Gruppen und Dienste](docs/verwaltung.md) im Browser verwalten, Anmeldung mit Passwort, [Passkey](docs/passkey.md) oder über [Keycloak](docs/keycloak.md)
+- [Personen, Gruppen und Dienste](docs/verwaltung.md) im Browser verwalten, Anmeldung mit Passwort und [zweitem Faktor](docs/zweiter-faktor.md), [Passkey](docs/passkey.md) oder über [Keycloak](docs/keycloak.md)
 - [Sicherung jede Nacht](docs/sicherung-und-export.md), Export pro Board als Markdown und JSON
 - [Hell und dunkel](docs/darstellung.md), Akzentfarbe, Untergrund und Muster wählbar, [als App installierbar](docs/als-app.md)
 
@@ -61,6 +63,8 @@ Kanban-Board und Notizzettel auf einer großen Tafel. Zettel hängen frei oder s
 | ![Board mit laufender Abstimmung, auf einigen Zetteln kleben Punkte](docs/bilder/abstimmen.png) | ![Ein Bereich füllt den Bildschirm](docs/bilder/praesentieren.png) |
 | **Regeln pro Board** | **Import** |
 | ![Vier Regeln eines Boards](docs/bilder/regeln.png) | ![Dialog zum Importieren aus Pinboard, Trello und Nextcloud Deck](docs/bilder/import.png) |
+| **Drucken** | **Webhooks** |
+| ![Vorschau der Tafel auf einem Blatt](docs/bilder/drucken-tafel.png) | ![Zwei Webhooks mit ihren letzten Zustellungen](docs/bilder/webhooks.png) |
 | **Lese-Link für Gäste** | **Anmelden mit Passkey** |
 | ![Das Board, wie ein Gast es sieht](docs/bilder/gast.png) | ![Anmeldeseite mit dem Knopf für Passkeys](docs/bilder/anmelden.png) |
 | **Dunkel** | **Nur frei** |

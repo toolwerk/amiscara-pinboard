@@ -71,6 +71,8 @@ Was nachts von allein ins Archiv wandert, steht im Verlauf mit dem Zusatz „von
 - **Mit GitHub-Repo verbinden:** siehe [Nextcloud und GitHub](verbindungen.md#github)
 - **Archiv:** siehe [Viele Zettel im Griff](viele-zettel.md#archiv)
 - **Board kopieren, zur Vorlage machen:** siehe [Vorlagen](vorlagen-und-wiederholung.md#board-vorlagen)
+- **Webhooks:** siehe [Webhooks](webhooks.md)
+- **Drucken:** siehe [Drucken und PDF](drucken.md)
 - **Exportieren:** siehe [Sicherung und Export](sicherung-und-export.md#ein-board-mitnehmen)
 - **Board löschen:** legt es in den Papierkorb unter Einstellungen. Dort lässt es sich wiederherstellen. Von selbst geleert wird er nicht.
 
