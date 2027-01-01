@@ -15,7 +15,7 @@ use crate::Core;
 use crate::auth::{Channel, Principal, principal};
 use crate::ctx::{Ctx, Role};
 use crate::error::{CoreError, Result};
-use crate::ops::notes;
+use crate::ops::{notes, talk};
 use crate::util;
 
 /// Seconds a new note rests before it becomes an issue by itself.
@@ -121,6 +121,39 @@ pub struct BoardRepo {
     pub connection: String,
     pub repo: String,
     pub imported: bool,
+}
+
+/// An issue whose comments go along.
+#[derive(Debug, Clone)]
+pub struct Talk {
+    pub link: String,
+    pub connection: String,
+    pub repo: String,
+    pub number: String,
+    /// The comments that were there before have been read
+    pub seen: bool,
+}
+
+/// A comment from here that is to be sent, changed or removed.
+#[derive(Debug, Clone)]
+pub struct Word {
+    pub comment: i64,
+    pub talk: Talk,
+    pub remote_id: Option<String>,
+    pub text: String,
+    pub want: Want,
+    /// An earlier attempt has no known end
+    pub uncertain: bool,
+}
+
+/// A comment from over there.
+#[derive(Debug, Clone)]
+pub struct Remark {
+    pub id: String,
+    pub author: String,
+    pub body: String,
+    pub created_at: String,
+    pub updated_at: String,
 }
 
 fn is_picture(line: &str) -> bool {
@@ -296,7 +329,8 @@ impl Core {
         };
         for (note, connection, repo) in ready {
             tx.execute(
-                "INSERT INTO links (id, note_id, kind, connection_id, target, created_at) VALUES (?1,?2,'issue',?3,?4,?5)",
+                "INSERT INTO links (id, note_id, kind, connection_id, target, created_at, comments, comments_since)
+                 SELECT ?1,?2,'issue',?3,?4,?5, r.comments, ?5 FROM board_repos r JOIN notes n ON n.board_id = r.board_id WHERE n.id = ?2",
                 params![util::new_id(), note, connection, repo, util::now()],
             )?;
         }
@@ -405,7 +439,7 @@ impl Core {
                     title: (take.title != mine.title).then_some(title),
                     body: (take.body != mine.body).then(|| with_pictures(short(&take.body), &now.body)),
                     due: (take.due != mine.due).then(|| take.due.clone().unwrap_or_default()),
-                    expected_body: None, color: None, icon: None, cover: None,
+                    expected_body: None, color: None, icon: None, cover: None, assignee: None,
                 })?;
             }
             if take.done != mine.done {
@@ -483,6 +517,140 @@ impl Core {
         })
     }
 
+    // ---- comments of issues
+
+    /// Issues whose comments go along.
+    pub fn sync_talks(&self) -> Result<Vec<Talk>> {
+        let conn = self.db();
+        let mut stmt = conn.prepare(
+            "SELECT l.id, l.connection_id, l.target, l.remote_id, l.comments_seen FROM links l JOIN notes n ON n.id = l.note_id AND n.deleted_at IS NULL
+             JOIN boards b ON b.id = n.board_id AND b.deleted_at IS NULL JOIN connections c ON c.id = l.connection_id AND c.deleted_at IS NULL
+             JOIN accounts a ON a.id = c.account_id AND a.disabled_at IS NULL
+             JOIN access m ON m.board_id = n.board_id AND m.account_id = c.account_id AND m.role IN ('edit','manage')
+             WHERE l.kind = 'issue' AND l.comments AND l.deleted_at IS NULL AND l.remote IS NOT NULL AND l.remote_id IS NOT NULL",
+        )?;
+        Ok(stmt
+            .query_map([], |r| Ok(Talk { link: r.get(0)?, connection: r.get(1)?, repo: r.get(2)?, number: r.get(3)?, seen: r.get(4)? }))?
+            .collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// What was written, changed or deleted here and is not over there yet.
+    pub fn sync_words(&self, talks: &[Talk]) -> Result<Vec<Word>> {
+        let mut out = Vec::new();
+        for t in talks {
+            let l = link(&self.db(), &t.link)?;
+            let mut conn = self.db();
+            let tx = conn.transaction()?;
+            let who: Principal = principal(&tx, &l.account, Channel::Github)?;
+            let ctx = Ctx::new(&tx, &who, "sync");
+            let board: String = tx.query_row("SELECT board_id FROM notes WHERE id = ?1", [l.note], |r| r.get(0))?;
+            let mut stmt = tx.prepare(
+                "SELECT c.id, c.body, c.remote_id, c.sent, c.deleted_at IS NOT NULL, c.state = 'sending', a.name, a.id FROM comments c JOIN accounts a ON a.id = c.account_id
+                 WHERE c.note_id = ?1 AND c.remote_author IS NULL AND (c.remote_id IS NOT NULL OR (c.deleted_at IS NULL AND c.created_at >= (SELECT comments_since FROM links WHERE id = ?2))) ORDER BY c.id",
+            )?;
+            type Row = (i64, String, Option<String>, Option<String>, bool, bool, String, String);
+            let rows: Vec<Row> = stmt
+                .query_map(params![l.note, t.link], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?)))?
+                .collect::<rusqlite::Result<_>>()?;
+            for (id, body, remote_id, sent, deleted, uncertain, name, author) in rows {
+                let mut text = talk::quiet(&ctx, &board, &without_pictures(&body))?;
+                // It goes out with one token; say who has written it.
+                if author != l.account {
+                    text = format!("**{}:**\n\n{text}", name.replace(['*', '@', '[', ']', '<', '>'], ""));
+                }
+                let want = match (&remote_id, deleted) {
+                    (None, _) => Want::Create,
+                    (Some(_), true) => Want::Delete,
+                    (Some(_), false) if sent.as_ref() != Some(&text) => Want::Compare,
+                    _ => continue,
+                };
+                out.push(Word { comment: id, talk: t.clone(), remote_id, text, want, uncertain });
+            }
+        }
+        Ok(out)
+    }
+
+    /// Before a comment is sent: its answer may get lost.
+    pub fn sync_word_sending(&self, w: &Word) -> Result<()> {
+        self.db().execute("UPDATE comments SET state = 'sending', sent = ?2 WHERE id = ?1", params![w.comment, w.text])?;
+        Ok(())
+    }
+
+    /// Whether a comment still waits for its first way out.
+    pub fn sync_word_open(&self, w: &Word) -> Result<bool> {
+        Ok(self.db().query_row("SELECT remote_id IS NULL AND deleted_at IS NULL FROM comments WHERE id = ?1", [w.comment], |r| r.get(0))?)
+    }
+
+    /// It is over there now; without an id it is gone over there.
+    pub fn sync_word_sent(&self, w: &Word, remote_id: Option<&str>) -> Result<()> {
+        self.db().execute("UPDATE comments SET state = '', sent = ?2, remote_id = ?3 WHERE id = ?1", params![w.comment, remote_id.map(|_| &w.text), remote_id])?;
+        Ok(())
+    }
+
+    /// Comments from over there. Those of the first time are old: nobody
+    /// is told about them.
+    pub fn sync_heard(&self, t: &Talk, all: &[Remark]) -> Result<()> {
+        let first = link(&self.db(), &t.link)?;
+        self.as_owner(&first.account.clone(), Channel::Github, "sync", |ctx| {
+            let l = link(ctx.tx, &t.link)?;
+            if !l.alive {
+                return Ok(());
+            }
+            let n = note(ctx.tx, l.note, "issue")?;
+            ctx.need(&n.board, Role::Edit).map_err(|_| CoreError::Forbidden)?;
+            let (mut new, mut changed) = (Vec::new(), 0);
+            for r in all {
+                let text = short(r.body.replace("\r\n", "\n").trim()).to_owned();
+                let known: Option<(i64, bool, String, bool)> = ctx.tx.query_row(
+                    "SELECT id, remote_author IS NOT NULL, body, deleted_at IS NOT NULL FROM comments WHERE note_id = ?1 AND remote_id = ?2",
+                    params![l.note, r.id], |q| Ok((q.get(0)?, q.get(1)?, q.get(2)?, q.get(3)?))).optional()?;
+                if let Some((id, theirs, old, deleted)) = known {
+                    if theirs && !deleted && old != text {
+                        ctx.touch("comments", id)?;
+                        ctx.tx.execute("UPDATE comments SET body = ?2, edited_at = ?3 WHERE id = ?1", params![id, text, r.updated_at])?;
+                        changed += 1;
+                    }
+                    continue;
+                }
+                // Our own, whose answer never came.
+                let ours = ctx.tx.execute(
+                    "UPDATE comments SET remote_id = ?2, state = '' WHERE id = (SELECT id FROM comments WHERE note_id = ?1 AND state = 'sending' AND remote_id IS NULL AND TRIM(sent) = ?3 LIMIT 1)",
+                    params![l.note, r.id, r.body.replace("\r\n", "\n").trim()])?;
+                if ours > 0 || text.is_empty() {
+                    continue;
+                }
+                ctx.tx.execute(
+                    "INSERT INTO comments (note_id, account_id, body, created_at, remote_id, remote_author) VALUES (?1,?2,?3,?4,?5,?6)",
+                    params![l.note, l.account, text, r.created_at, r.id, r.author])?;
+                let id = ctx.tx.last_insert_rowid();
+                ctx.created("comments", id);
+                if t.seen {
+                    *ctx.guest.borrow_mut() = Some(r.author.clone());
+                    talk::tell_comment(ctx, &n.board, l.note, id, &text)?;
+                }
+                new.push(r.author.clone());
+            }
+            ctx.tx.execute("UPDATE links SET comments_seen = 1 WHERE id = ?1", [&t.link])?;
+            let title = &n.fields.title;
+            match new.as_slice() {
+                [] if changed == 0 => {}
+                [] => ctx.change(&n.board, Some(l.note), format!("Kommentar zu „{title}“ bei GitHub geändert")),
+                [one] => ctx.change(&n.board, Some(l.note), format!("{one} hat „{title}“ bei GitHub kommentiert")),
+                many => ctx.change(&n.board, Some(l.note), format!("{} Kommentare zu „{title}“ von GitHub übernommen", many.len())),
+            }
+            Ok(())
+        })
+    }
+
+    pub fn sync_heard_until(&self, connection: &str, repo: &str, until: &str) -> Result<()> {
+        self.db().execute("UPDATE repo_cursors SET comments_since = ?3 WHERE connection_id = ?1 AND repo = ?2", [connection, repo, until])?;
+        Ok(())
+    }
+
+    pub fn sync_heard_since(&self, connection: &str, repo: &str) -> Result<Option<String>> {
+        Ok(self.db().query_row("SELECT comments_since FROM repo_cursors WHERE connection_id = ?1 AND repo = ?2", [connection, repo], |r| r.get(0)).optional()?.flatten())
+    }
+
     // ---- whole repositories
 
     pub fn sync_repos(&self) -> Result<Vec<BoardRepo>> {
@@ -542,8 +710,8 @@ impl Core {
                 }
                 let here = note(ctx.tx, id, "issue")?.fields;
                 ctx.tx.execute(
-                    "INSERT INTO links (id, note_id, kind, connection_id, target, remote_id, url, local, remote, state, created_at) VALUES (?1,?2,'issue',?3,?4,?5,?6,?7,?8,'ok',?9)",
-                    params![util::new_id(), id, r.connection, r.repo, issue.number.to_string(), issue.url, serde_json::to_string(&here)?, serde_json::to_string(&there)?, util::now()],
+                    "INSERT INTO links (id, note_id, kind, connection_id, target, remote_id, url, local, remote, state, created_at, comments, comments_since) VALUES (?1,?2,'issue',?3,?4,?5,?6,?7,?8,'ok',?9,(SELECT comments FROM board_repos WHERE board_id = ?10),?9)",
+                    params![util::new_id(), id, r.connection, r.repo, issue.number.to_string(), issue.url, serde_json::to_string(&here)?, serde_json::to_string(&there)?, util::now(), r.board],
                 )?;
                 made.push((id, issue.number));
             }

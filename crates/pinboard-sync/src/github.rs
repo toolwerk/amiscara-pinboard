@@ -1,6 +1,6 @@
 //! Issues over the REST API of GitHub.
 
-use pinboard_core::sync::{Access, Fields, Issue};
+use pinboard_core::sync::{Access, Fields, Issue, Remark};
 use serde_json::{Value, json};
 use ureq::Agent;
 use ureq::http::Request;
@@ -33,6 +33,15 @@ fn issue(v: &Value) -> Option<Seen> {
     Some(Seen { issue: Issue { number: v["number"].as_i64()?, url, fields } })
 }
 
+/// A comment and the number of its issue.
+fn remark(v: &Value) -> Option<(String, Remark)> {
+    let words = |v: &Value| v.as_str().unwrap_or_default().to_owned();
+    let issue = v["issue_url"].as_str()?.rsplit('/').next()?.to_owned();
+    // An account that was deleted over there has no name.
+    let author = v["user"]["login"].as_str().unwrap_or("ghost").to_owned();
+    Some((issue, Remark { id: v["id"].as_i64()?.to_string(), author, body: words(&v["body"]), created_at: words(&v["created_at"]), updated_at: words(&v["updated_at"]) }))
+}
+
 impl<'a> GitHub<'a> {
     pub fn new(agent: &'a Agent, access: &Access) -> Self {
         Self { agent, base: access.url.clone(), authorization: format!("Bearer {}", access.secret) }
@@ -47,6 +56,7 @@ impl<'a> GitHub<'a> {
         let limit = header(&response, "x-ratelimit-remaining").as_deref() == Some("0");
         let after = header(&response, "retry-after").and_then(|t| t.parse().ok());
         match status {
+            204 => Ok(Value::Null),
             200..300 => serde_json::from_str(&text(NAME, response)?).map_err(|_| Problem::Other("GitHub hat keine lesbare Antwort gegeben.".into())),
             401 => Err(Problem::Refused("GitHub lehnt das Token ab. Vielleicht ist es abgelaufen.".into())),
             403 | 429 if limit || after.is_some() => Err(Problem::Wait(after.unwrap_or(900), "GitHub nimmt gerade keine weiteren Anfragen an, es geht später weiter.".into())),
@@ -106,6 +116,37 @@ impl<'a> GitHub<'a> {
         if old.body != new.body { body["body"] = json!(new.body); }
         if old.done != new.done { body["state"] = json!(if new.done { "closed" } else { "open" }); }
         issue(&self.call("PATCH", &format!("/repos/{repo}/issues/{number}"), Some(body))?).ok_or(Problem::Missing)
+    }
+
+    /// Comments of one issue, or those changed in a whole repository since a
+    /// time. Each comes with the number of its issue.
+    pub fn remarks(&self, repo: &str, issue: Option<&str>, since: Option<&str>) -> Answer<Vec<(String, Remark)>> {
+        let path = issue.map_or_else(|| format!("/repos/{repo}/issues/comments"), |n| format!("/repos/{repo}/issues/{n}/comments"));
+        let since = since.map(|t| format!("&sort=updated&direction=asc&since={}", t.replace(':', "%3A").replace('+', "%2B"))).unwrap_or_default();
+        let mut out = Vec::new();
+        for page in 1..=PAGES {
+            let rows = self.call("GET", &format!("{path}?per_page=100&page={page}{since}"), None)?;
+            let rows = rows.as_array().map(Vec::as_slice).unwrap_or_default();
+            out.extend(rows.iter().filter_map(remark));
+            if rows.len() < 100 {
+                break;
+            }
+        }
+        Ok(out)
+    }
+
+    /// Writes a comment and gives its id.
+    pub fn say(&self, repo: &str, issue: &str, text: &str) -> Answer<String> {
+        let made = self.call("POST", &format!("/repos/{repo}/issues/{issue}/comments"), Some(json!({"body": text})))?;
+        made["id"].as_i64().map(|i| i.to_string()).ok_or_else(|| Problem::Other("GitHub hat keine lesbare Antwort gegeben.".into()))
+    }
+
+    pub fn say_again(&self, repo: &str, id: &str, text: &str) -> Answer<()> {
+        self.call("PATCH", &format!("/repos/{repo}/issues/comments/{id}"), Some(json!({"body": text}))).map(|_| ())
+    }
+
+    pub fn unsay(&self, repo: &str, id: &str) -> Answer<()> {
+        self.call("DELETE", &format!("/repos/{repo}/issues/comments/{id}"), None).map(|_| ())
     }
 
     /// The issue of an attempt whose answer never came.

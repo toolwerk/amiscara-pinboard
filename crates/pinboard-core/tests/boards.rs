@@ -436,3 +436,120 @@ fn administrators_look_after_accounts() {
     w.run("account_enable", json!({"account": "Ada L."}));
     assert!(w.core.login("al@example.org", "ein-ganz-neues-passwort").is_ok());
 }
+
+/// Kinds of the unread notifications, the newest first.
+fn inbox(w: &World, who: &Principal) -> Vec<String> {
+    let all = w.core.execute(who, "notification_list", json!({"unread": true})).unwrap();
+    all["notifications"].as_array().unwrap().iter().map(|n| n["kind"].as_str().unwrap().to_owned()).collect()
+}
+
+#[test]
+fn a_note_has_somebody_who_looks_after_it() {
+    let w = world();
+    let anna = w.person("Anna");
+    w.run("board_create", json!({"title": "P"}));
+    let n = w.note("P", "a", None);
+    let give = |who: &str| w.core.execute(&w.frank, "note_update", json!({"note": n, "assignee": who}));
+    assert!(give("Anna").is_err(), "she does not see the board");
+    w.run("member_set", json!({"board": "P", "account": "Anna", "role": "read"}));
+    give("Anna").unwrap();
+    give("Anna").unwrap();
+    assert_eq!(inbox(&w, &anna), ["assigned"], "told once");
+    let hers = w.core.execute(&anna, "assigned_list", json!({})).unwrap();
+    assert_eq!((&hers["notes"][0]["title"], &hers["notes"][0]["board"]), (&json!("a"), &json!("P")));
+    w.run("undo", json!({"board": "P"}));
+    assert!(w.run("note_get", json!({"note": n}))["assignee"].is_null());
+    assert!(inbox(&w, &anna).is_empty(), "taken back: nothing to tell any more");
+    // „ich“ works for everybody and tells nobody.
+    give("ich").unwrap();
+    assert!(inbox(&w, &w.frank).is_empty());
+    give("Anna").unwrap();
+    w.run("member_remove", json!({"board": "P", "account": "Anna"}));
+    assert!(inbox(&w, &anna).is_empty() && w.core.execute(&anna, "assigned_list", json!({})).unwrap()["notes"].as_array().unwrap().is_empty());
+}
+
+#[test]
+fn comments_reach_those_who_are_part_of_it() {
+    let w = world();
+    let (anna, ben) = (w.person("Anna"), w.person("Ben"));
+    w.person("Aussen");
+    w.run("board_create", json!({"title": "P"}));
+    for who in ["Anna", "Ben"] {
+        w.run("member_set", json!({"board": "P", "account": who, "role": "edit"}));
+    }
+    let n = w.note("P", "a", None);
+    let say = |who: &Principal, text: &str| w.core.execute(who, "comment_add", json!({"note": n, "body": text}));
+    let first = say(&w.frank, "@Anna, schau mal. @Aussen sieht das nicht.").unwrap()["id"].clone();
+    assert_eq!((inbox(&w, &anna), inbox(&w, &ben)), (vec!["mention".to_owned()], vec![]));
+    say(&anna, "Mach ich").unwrap();
+    assert_eq!(inbox(&w, &w.frank), ["comment"], "who has written hears of the answer");
+    let note = w.run("note_get", json!({"note": n}));
+    assert_eq!((&note["comments"], &note["comment_list"][0]["mine"], &note["comment_list"][1]["mine"]), (&json!(2), &json!(true), &json!(false)));
+    // Words belong to the one who has said them.
+    let change = |who: &Principal, op: &str, args: Value| w.core.execute(who, op, args);
+    assert!(change(&anna, "comment_update", json!({"comment": first, "body": "x"})).is_err());
+    assert!(change(&anna, "comment_delete", json!({"comment": first})).is_err());
+    change(&w.frank, "comment_update", json!({"comment": first, "body": "@Anna und @Ben"})).unwrap();
+    assert_eq!((inbox(&w, &anna).len(), inbox(&w, &ben)), (1, vec!["mention".to_owned()]), "only the new name is told");
+    change(&w.frank, "comment_delete", json!({"comment": first})).unwrap();
+    assert!(inbox(&w, &ben).is_empty());
+    let last = w.run("history", json!({"board": "P"}))["changes"][0].clone();
+    assert!(change(&anna, "undo", json!({"board": "P", "change": last["id"]})).is_err(), "nobody brings back the words of another");
+    w.run("undo", json!({"board": "P", "change": last["id"]}));
+    assert_eq!(inbox(&w, &ben), ["mention"]);
+    change(&ben, "notification_read", json!({"note": n})).unwrap();
+    assert!(inbox(&w, &ben).is_empty());
+    assert!(say(&w.frank, "  ").is_err());
+}
+
+#[test]
+fn due_notes_are_told_once_and_letters_hold_only_what_is_wanted() {
+    let w = world();
+    let anna = w.person("Anna");
+    w.run("board_create", json!({"title": "P"}));
+    w.run("member_set", json!({"board": "P", "account": "Anna", "role": "edit"}));
+    w.run("note_create", json!({"board": "P", "title": "hers", "due": "2027-01-02", "assignee": "Anna"}));
+    w.run("note_create", json!({"board": "P", "title": "nobody's", "due": "2027-01-02"}));
+    for _ in 0..2 {
+        w.core.notify_due("2027-01-01", "2027-01-02").unwrap();
+    }
+    assert_eq!((inbox(&w, &anna), inbox(&w, &w.frank)), (vec!["due".to_owned(), "assigned".to_owned()], vec!["due".to_owned()]));
+    assert!(w.core.notify_letters().unwrap().is_empty(), "nothing goes out unless somebody wants it");
+    let set = |args: Value| w.core.execute(&anna, "notify_set", args);
+    assert!(set(json!({"ntfy_url": "https://ntfy.example"})).is_err() && set(json!({"ntfy_url": "http://ntfy.example/a"})).is_err() && set(json!({"kinds": ["alles"]})).is_err());
+    set(json!({"ntfy_url": "https://ntfy.example/thema", "ntfy_token": "tk_geheim", "kinds": ["mention"]})).unwrap();
+    assert!(w.core.notify_letters().unwrap().is_empty(), "what was before is not sent afterwards");
+    let n = w.run("search", json!({"query": "hers"}))["notes"][0]["id"].clone();
+    w.run("comment_add", json!({"note": n, "body": "ohne Namen"}));
+    w.run("comment_add", json!({"note": n, "body": "@Anna"}));
+    let letters = w.core.notify_letters().unwrap();
+    assert_eq!((letters.len(), letters[0].by_ntfy.len(), letters[0].by_mail.len(), letters[0].ntfy_token.as_str()), (1, 1, 0, "tk_geheim"));
+    w.core.notify_sent(&letters[0].by_ntfy, false).unwrap();
+    assert!(w.core.notify_letters().unwrap().is_empty());
+    let shown = w.core.execute(&anna, "notify_get", json!({})).unwrap();
+    assert!(shown["ntfy_has_token"] == true && !shown.to_string().contains("tk_geheim"));
+    // Taking the date away and giving it again tells nothing new; another date does.
+    w.run("note_update", json!({"note": n, "due": "2027-01-01"}));
+    w.core.notify_due("2027-01-01", "2027-01-02").unwrap();
+    let due = w.core.execute(&anna, "notification_list", json!({})).unwrap();
+    assert_eq!(due["notifications"].as_array().unwrap().iter().filter(|x| x["kind"] == "due").count(), 1, "only the date that holds");
+}
+
+#[test]
+fn a_board_can_be_taken_away() {
+    let w = world();
+    let anna = w.person("Anna");
+    w.run("board_create", json!({"title": "P"}));
+    let n = w.run("note_create", json!({"board": "P", "title": "Lampe", "body": "kaputt", "column": "Offen", "assignee": "ich"}))["id"].clone();
+    w.run("comment_add", json!({"note": n, "body": "zwei\nZeilen"}));
+    let sub = w.note("P", "Sub", None);
+    w.run("note_to_board", json!({"note": sub}));
+    let text = w.run("board_export", json!({"board": "P"}))["content"].as_str().unwrap().to_owned();
+    assert!(text.starts_with("# P\n\n## Offen\n\n### Lampe\n\nZuständig: ") && text.contains("kaputt") && text.contains("zwei\n> Zeilen"), "{text}");
+    let data: Value = serde_json::from_str(w.run("board_export", json!({"board": "P", "format": "json"}))["content"].as_str().unwrap()).unwrap();
+    assert_eq!((&data["format"], &data["notes"].as_array().unwrap().len()), (&json!("amiscara-pinboard"), &2));
+    let export = w.core.export(&w.frank, "P").unwrap();
+    let names: Vec<&str> = export.files.iter().map(|(n, _)| n.as_str()).collect();
+    assert_eq!((export.name.as_str(), names), ("P", vec!["P.md", "P.json", "Sub.md", "Sub.json"]));
+    assert!(w.core.export(&anna, "P").is_err() && w.core.execute(&anna, "backup_now", json!({})).is_err());
+}

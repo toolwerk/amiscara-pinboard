@@ -1,0 +1,162 @@
+# Command Line
+
+Das Programm `pinboard` ist Server und Command Line in einem. Alles, was im Browser geht, geht auch hier.
+
+## Vorbereiten
+
+Ein Token unter Einstellungen, [Mein Zugang](verwaltung.md#mein-zugang) anlegen. Dann:
+
+```sh
+export PINBOARD_URL=https://pinboard.example.org
+export PINBOARD_TOKEN=pin_…
+pinboard whoami
+```
+
+Ohne das Programm auf dem eigenen Rechner geht es auch im Container:
+
+```sh
+docker compose exec -e PINBOARD_TOKEN=pin_… pinboard pinboard boards
+```
+
+Mit `cargo build --release` entsteht es unter `target/release/pinboard`, auch für den Mac.
+
+## Ein Tag mit dem Pinboard
+
+```sh
+pinboard mine
+pinboard add "Lampe tauschen" --board Dorfkino --column Offen --due 2027-01-08 --assignee ich
+pinboard move 48 --column "In Arbeit"
+pinboard comment add 48 "@Berta Beispiel, die Leiter steht im Keller"
+pinboard done 48
+pinboard undo Dorfkino
+```
+
+## Alle Befehle
+
+Boards, Spalten, Personen und Gruppen gibst du mit ihrem Namen an, Zettel mit ihrer Nummer. Zusätzliche Angaben zeigt `--help` hinter jedem Befehl. Passwörter und Token kommen immer über die Standardeingabe, damit sie nicht in der Befehlsliste der Shell landen.
+
+### Boards
+
+| Befehl | Wirkung |
+|---|---|
+| `boards` | Listet die Boards mit Fortschritt |
+| `show <BOARD>` | Zeigt ein Board |
+| `new-board <TITLE>` | Legt ein Board an |
+| `rename-board <BOARD> <TITLE>` | Benennt ein Board um |
+| `arrange <BOARD> <ARRANGEMENT>` | Stellt die Anordnung eines Boards um: gemischt, nur Spalten, nur frei |
+| `delete-board <BOARD>` | Legt ein Board in den Papierkorb |
+| `trash list` | Listet gelöschte Boards |
+| `trash restore <ID>` | Stellt ein Board wieder her, id aus `trash list` |
+| `column add <BOARD> <TITLE>` | Legt eine Spalte an |
+| `column rename <BOARD> <COLUMN> <TITLE>` | Benennt eine Spalte um |
+| `column done <BOARD> <COLUMN>` | Macht die Spalte zur Spalte für Erledigtes, mit --off wieder zu einer gewöhnlichen |
+| `column delete <BOARD> <COLUMN>` | Löscht die Spalte, ihre Zettel bleiben |
+| `member list <BOARD>` | Listet Personen und Gruppen mit ihrem Recht |
+| `member set <BOARD> <WHO> <ROLE>` | Gibt oder ändert ein Recht. Mit --group ist WHO der Name einer Gruppe |
+| `member remove <BOARD> <WHO>` | Nimmt ein Recht weg |
+| `history <BOARD>` | Zeigt den Verlauf eines Boards |
+| `undo <BOARD>` | Nimmt die letzte eigene Änderung zurück oder eine bestimmte aus dem Verlauf |
+| `export <BOARD>` | Gibt ein Board als Text aus, zum Lesen oder mit allen Angaben |
+
+### Zettel
+
+| Befehl | Wirkung |
+|---|---|
+| `add --board <BOARD> <TITLE>` | Legt einen Zettel an |
+| `note <NOTE>` | Zeigt einen Zettel |
+| `edit <NOTE>` | Ändert einen Zettel |
+| `move <NOTE>` | Verschiebt einen Zettel in eine Spalte, frei auf die Tafel oder auf ein anderes Board |
+| `done <NOTE>` | Setzt einen Zettel auf erledigt |
+| `reopen <NOTE>` | Öffnet einen erledigten Zettel wieder |
+| `delete <NOTE>` | Löscht einen Zettel |
+| `assign <NOTE> [WHO]` | Gibt einen Zettel jemandem: Name, E-Mail-Adresse oder „ich“. Ohne Angabe ist niemand mehr zuständig |
+| `mine` | Listet die offenen Zettel, für die du zuständig bist |
+| `due` | Listet fällige Zettel |
+| `search <QUERY>` | Sucht in Zetteln und Boards |
+| `comment add <NOTE> <TEXT>` | Schreibt einen Kommentar in Markdown. @Name benachrichtigt eine Person oder Gruppe |
+| `comment edit <ID> <TEXT>` | Ändert einen eigenen Kommentar, id aus `note` |
+| `comment delete <ID>` | Löscht einen Kommentar, id aus `note` |
+| `image <NOTE> <FILE>` | Hängt ein Bild an einen Zettel |
+| `icons` | Listet die Icons für Zettel |
+| `to-board <NOTE>` | Macht aus einem Zettel ein Board |
+| `link <NOTE>` | Lässt einen Zettel auf ein vorhandenes Board zeigen, ohne --board löst es den Verweis |
+
+### Nextcloud und GitHub
+
+| Befehl | Wirkung |
+|---|---|
+| `connect list` | Listet die eigenen Verbindungen |
+| `connect nextcloud <URL> <USERNAME>` | Verbindet eine Nextcloud. Liest das App-Passwort von der Standardeingabe |
+| `connect github` | Verbindet GitHub. Liest das Token von der Standardeingabe |
+| `connect check <ID>` | Prüft eine Verbindung neu, id aus `connect list` |
+| `connect refresh` | Liest Kalender, Aufgabenlisten und Repos neu ein |
+| `connect remove <ID>` | Entfernt eine Verbindung und löst alles, was darüber verknüpft ist |
+| `sync <NOTE> <KIND>` | Verknüpft einen Zettel mit einer Aufgabe oder einem Termin in Nextcloud oder einem GitHub-Issue |
+| `sync-comments <LINK>` | Gleicht auch die Kommentare eines verknüpften Issues ab, mit --off nicht mehr. id aus `note` |
+| `unsync <LINK>` | Löst eine Verknüpfung, id aus `note` |
+| `sync-now` | Startet den Abgleich mit Nextcloud und GitHub sofort |
+| `repo set <BOARD> <REPO>` | Verbindet ein Board mit einem Repo (besitzer/name) |
+| `repo remove <BOARD>` | Löst die Verbindung, Zettel und Issues bleiben |
+
+### Benachrichtigungen
+
+| Befehl | Wirkung |
+|---|---|
+| `inbox list` | Listet neue Benachrichtigungen |
+| `inbox read [ID]` | Markiert als gelesen: eine, alle zu einem Zettel oder ohne Angabe alle |
+| `notify show` | Zeigt, was eingestellt ist und ob die Probe ankam |
+| `notify set` | Stellt Mail und ntfy ein. Was nicht angegeben ist, bleibt |
+
+### Konten, nur ändern darf sie die Verwaltung
+
+| Befehl | Wirkung |
+|---|---|
+| `account list` | Listet Personen und Dienste |
+| `account person <NAME> <EMAIL>` | Legt eine Person an. Liest das erste Passwort von der Standardeingabe |
+| `account service <NAME>` | Legt einen Dienst an, etwa für eine KI oder ein Skript |
+| `account edit <ACCOUNT>` | Ändert Name, E-Mail-Adresse oder Verwaltung |
+| `account password <ACCOUNT>` | Setzt das Passwort neu. Liest es von der Standardeingabe |
+| `account disable <ACCOUNT>` | Sperrt ein Konto samt seinen Token |
+| `account enable <ACCOUNT>` | Hebt die Sperre auf |
+| `group list` | Listet Gruppen mit ihren Mitgliedern |
+| `group add <NAME>` | Legt eine Gruppe an |
+| `group rename <GROUP> <NAME>` | Benennt eine Gruppe um |
+| `group delete <GROUP>` | Löscht eine Gruppe, Konten und Boards bleiben |
+| `group join <GROUP> <ACCOUNT>` | Nimmt ein Konto in die Gruppe auf |
+| `group leave <GROUP> <ACCOUNT>` | Nimmt ein Konto aus der Gruppe |
+| `backups list` | Listet die Sicherungen und einen möglichen Fehler |
+| `backups now` | Startet eine Sicherung sofort |
+
+### Eigener Zugang
+
+| Befehl | Wirkung |
+|---|---|
+| `whoami` | Zeigt, mit welchem Konto die Command Line arbeitet |
+| `token list` | Listet die Token |
+| `token create <NAME>` | Erzeugt ein Token und zeigt es einmal |
+| `token revoke <ID>` | Widerruft ein Token, id aus `token list` |
+| `password` | Ändert das eigene Passwort. Liest zwei Zeilen von der Standardeingabe: bisheriges und neues |
+
+### Alles andere
+
+| Befehl | Wirkung |
+|---|---|
+| `ops` | Listet alle Vorgänge für `call` |
+| `call <OP> [ARGS]` | Ruft einen beliebigen Vorgang auf, Angaben und Antwort als JSON |
+
+`pinboard ops` listet alle Vorgänge des Servers, `pinboard call` ruft einen davon mit JSON auf:
+
+```sh
+pinboard call note_update '{"note": 48, "color": "green"}'
+```
+
+## Nur direkt auf dem Server
+
+Diese Befehle brauchen kein Token, sondern den Datenordner.
+
+| Befehl | Wirkung |
+|---|---|
+| `serve` | Startet den Server |
+| `backup <FILE>` | Sichert die Datenbank sofort, direkt auf dem Server, auch im laufenden Betrieb |
+| `reset-password <EMAIL>` | Setzt ein vergessenes Passwort neu, direkt auf dem Server. Liest das neue Passwort von der Standardeingabe |
+| `healthcheck` | Prüft, ob der Server antwortet (für Docker) |

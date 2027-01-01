@@ -3,6 +3,7 @@
 //! history and undo work the same for all operations.
 
 use std::cell::RefCell;
+use std::collections::BTreeSet;
 
 use rusqlite::types::{Value as Sql, ValueRef};
 use rusqlite::{Connection, OptionalExtension, Transaction, params, params_from_iter};
@@ -55,10 +56,13 @@ pub struct Ctx<'a> {
     pub(crate) event: RefCell<Option<Event>>,
     pub(crate) vault: Option<&'a Vault>,
     pub(crate) ask: std::cell::Cell<bool>,
+    pub(crate) notified: RefCell<BTreeSet<String>>,
+    /// Who has really done it, when an account only passes it on
+    pub(crate) guest: RefCell<Option<String>>,
 }
 
 /// A change that has happened, for everybody who watches.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct Event {
     /// The board of the change and all others that show it.
     pub boards: Vec<String>,
@@ -71,11 +75,13 @@ pub struct Event {
     pub summary: String,
     /// Other services are to be asked now, not only told
     pub ask: bool,
+    /// Accounts with a new notification
+    pub notify: Vec<String>,
 }
 
 /// Counters that must not stop or be part of an undo.
 /// And what the comparison with other services writes.
-const NOT_COMPARED: [&str; 9] = ["version", "updated_at", "remote_id", "url", "etag", "local", "remote", "state", "error"];
+const NOT_COMPARED: [&str; 12] = ["sent", "comments_since", "comments_seen", "version", "updated_at", "remote_id", "url", "etag", "local", "remote", "state", "error"];
 
 /// Boards that look different without a line in the history, such as after
 /// something was created in another service.
@@ -83,13 +89,12 @@ pub(crate) fn nudge(conn: &Connection, boards: &[String]) -> Result<Event> {
     for b in boards {
         conn.execute("UPDATE boards SET version = version + 1 WHERE id = ?1", [b])?;
     }
-    Ok(Event { boards: boards.to_vec(), board: boards.first().cloned().unwrap_or_default(), note: None, account: String::new(), name: String::new(),
-        kind: String::new(), channel: "sync", summary: String::new(), ask: false })
+    Ok(Event { boards: boards.to_vec(), board: boards.first().cloned().unwrap_or_default(), channel: "sync", ..Event::default() })
 }
 
 impl<'a> Ctx<'a> {
     pub fn new(tx: &'a Transaction<'a>, who: &'a Principal, op: &'static str) -> Self {
-        Self { tx, who, op, touched: RefCell::default(), change: RefCell::default(), moved: RefCell::default(), event: RefCell::default(), vault: None, ask: std::cell::Cell::new(false) }
+        Self { tx, who, op, touched: RefCell::default(), change: RefCell::default(), moved: RefCell::default(), event: RefCell::default(), vault: None, ask: std::cell::Cell::new(false), notified: RefCell::default(), guest: RefCell::default() }
     }
 
     /// The role on a board that exists; without one the board is unknown.
@@ -157,14 +162,21 @@ impl<'a> Ctx<'a> {
 
     /// Starts the comparison with other services now.
     pub(crate) fn wake(&self) {
-        *self.event.borrow_mut() = Some(Event { boards: Vec::new(), board: String::new(), note: None, account: self.who.id.clone(), name: self.who.name.clone(),
-            kind: self.who.kind.clone(), channel: "wake", summary: String::new(), ask: true });
+        *self.event.borrow_mut() = Some(Event { account: self.who.id.clone(), name: self.who.name.clone(), kind: self.who.kind.clone(), channel: "wake", ask: true, ..Event::default() });
+    }
+
+    /// Tells only the accounts in `notified`, without a change of a board.
+    pub(crate) fn quietly(&self) {
+        *self.event.borrow_mut() = Some(Event { channel: "house", notify: self.notified.take().into_iter().collect(), ..Event::default() });
+    }
+
+    pub(crate) fn actor(&self) -> String {
+        self.guest.borrow().clone().unwrap_or_else(|| self.who.name.clone())
     }
 
     /// Reads the lists of connections again, without a whole comparison.
     pub(crate) fn look(&self) {
-        *self.event.borrow_mut() = Some(Event { boards: Vec::new(), board: String::new(), note: None, account: self.who.id.clone(), name: self.who.name.clone(),
-            kind: self.who.kind.clone(), channel: "look", summary: String::new(), ask: false });
+        *self.event.borrow_mut() = Some(Event { account: self.who.id.clone(), name: self.who.name.clone(), kind: self.who.kind.clone(), channel: "look", ask: false, ..Event::default() });
     }
 
     pub(crate) fn vault(&self) -> Result<&Vault> {
@@ -219,6 +231,7 @@ impl<'a> Ctx<'a> {
             channel: self.who.channel.as_str(),
             summary: change.summary,
             ask: self.ask.get(),
+            notify: self.notified.take().into_iter().collect(),
         });
         Ok(())
     }
@@ -235,7 +248,7 @@ impl<'a> Ctx<'a> {
         let parsed: Vec<(&'static str, Sql, &Value)> = rows
             .iter()
             .filter_map(|r| {
-                let table = ["boards", "columns", "notes", "links"].into_iter().find(|t| r["table"] == *t)?;
+                let table = ["boards", "columns", "notes", "links", "comments"].into_iter().find(|t| r["table"] == *t)?;
                 let id = match &r["id"] {
                     Value::Number(n) => Sql::Integer(n.as_i64()?),
                     Value::String(s) => Sql::Text(s.clone()),

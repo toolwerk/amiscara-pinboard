@@ -1,6 +1,6 @@
 services:
   pinboard:
-    image: amiscara-pinboard:0.4.3
+    image: amiscara-pinboard:0.5.0
     build: .
     restart: unless-stopped
     ports:
@@ -16,6 +16,15 @@ services:
       PINBOARD_OIDC_ROLE: ${PINBOARD_OIDC_ROLE:-}
       PINBOARD_OIDC_ADMIN_ROLE: ${PINBOARD_OIDC_ADMIN_ROLE:-}
       PINBOARD_OIDC_GROUPS: ${PINBOARD_OIDC_GROUPS:-groups}
+      PINBOARD_TIMEZONE: ${PINBOARD_TIMEZONE:-Europe/Berlin}
+      PINBOARD_BACKUP_DIR: ${PINBOARD_BACKUP_DIR:-}
+      PINBOARD_BACKUP_KEEP: ${PINBOARD_BACKUP_KEEP:-14}
+      PINBOARD_SMTP_HOST: ${PINBOARD_SMTP_HOST:-}
+      PINBOARD_SMTP_PORT: ${PINBOARD_SMTP_PORT:-587}
+      PINBOARD_SMTP_SECURITY: ${PINBOARD_SMTP_SECURITY:-starttls}
+      PINBOARD_SMTP_USER: ${PINBOARD_SMTP_USER:-}
+      PINBOARD_SMTP_PASSWORD: ${PINBOARD_SMTP_PASSWORD:-}
+      PINBOARD_SMTP_FROM: ${PINBOARD_SMTP_FROM:-}
     volumes:
       - pinboard:/data
     read_only: true

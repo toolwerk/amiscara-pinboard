@@ -1,0 +1,285 @@
+#!/usr/bin/env python3
+"""Macht alle Bilder unter docs/bilder neu, mit einem eigenen Server und Beispieldaten.
+
+Braucht: cargo build, pip install playwright pillow, playwright install chromium.
+Für die Bilder mit Nextcloud eine leere Nextcloud zum Ausprobieren:
+  docker run -d -p 8280:80 -e SQLITE_DATABASE=nc -e NEXTCLOUD_ADMIN_USER=test \\
+    -e NEXTCLOUD_ADMIN_PASSWORD=test-passwort-1 -e NEXTCLOUD_TRUSTED_DOMAINS=127.0.0.1 nextcloud:32-apache
+Ohne sie bleiben diese Bilder, wie sie sind.
+
+Einzelne Bilder: scripts/bilder.py kommentare glocke
+"""
+import atexit, base64, datetime, io, json, os, re, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from PIL import Image
+from playwright.sync_api import sync_playwright
+
+ROOT = Path(__file__).resolve().parent.parent
+OUT, B = ROOT / "docs/bilder", "http://127.0.0.1:8097"
+CLOUD, PW = "http://127.0.0.1:8280", "ein-langes-passwort"
+ONLY = set(sys.argv[1:])
+problems = []
+
+# Ein Diktat ohne Mikrofon: say() spricht.
+SPEECH = """class R{start(){window.R1=this}abort(){setTimeout(()=>this.onend?.(),0)}stop(){setTimeout(()=>this.onend?.(),0)}}
+R.prototype.processLocally=undefined;R.available=async()=>'available';
+window.SpeechRecognition=R;window.say=(t)=>R1.onresult({results:[Object.assign([{transcript:t}],{isFinal:false})]})"""
+
+
+class Hub(BaseHTTPRequestHandler):
+    """Gerade so viel GitHub, wie ein Bild braucht."""
+    now = staticmethod(lambda: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
+    issues, words = [], []
+
+    def log_message(self, *_): pass
+
+    def out(self, v, code=200):
+        b = json.dumps(v).encode()
+        self.send_response(code); self.send_header("content-length", str(len(b))); self.end_headers(); self.wfile.write(b)
+
+    def body(self): return json.loads(self.rfile.read(int(self.headers.get("content-length", 0))) or "{}")
+
+    @classmethod
+    def add(cls, title, body):
+        n = len(cls.issues) + 1
+        cls.issues.append({"number": n, "title": title, "body": body, "state": "open", "updated_at": cls.now(), "html_url": f"https://github.example/verein/webseite/issues/{n}"})
+        return cls.issues[-1]
+
+    @classmethod
+    def say(cls, n, who, text):
+        cls.words.append({"id": len(cls.words) + 1, "user": {"login": who}, "body": text, "created_at": cls.now(), "updated_at": cls.now(), "issue_url": f"https://x/issues/{n}"})
+        return cls.words[-1]
+
+    def do_GET(self):
+        p = self.path
+        first = "page=1&" in p or p.endswith("page=1")
+        if p == "/user": return self.out({"login": "verein"})
+        if p.startswith("/user/repos"): return self.out([{"full_name": f"verein/{n}", "private": False, "has_issues": True} for n in ("webseite", "plakate")])
+        if m := re.match(r"/repos/[^/]+/[^/]+/issues/(\d+)/comments", p): return self.out([w for w in self.words if w["issue_url"].endswith("/" + m[1])] if first else [])
+        if "/issues/comments" in p: return self.out(self.words if first else [])
+        if m := re.search(r"/issues/(\d+)$", p): return self.out(self.issues[int(m[1]) - 1])
+        if "/issues?" in p: return self.out(self.issues if first else [])
+        self.out({}, 404)
+
+    def do_POST(self):
+        b = self.body()
+        m = re.search(r"/issues/(\d+)/comments", self.path)
+        self.out(self.say(m[1], "verein", b["body"]) if m else self.add(b["title"], b["body"]), 201)
+
+    def do_PATCH(self):
+        i = self.issues[int(self.path.rsplit("/", 1)[1]) - 1]
+        i.update(self.body(), updated_at=self.now())
+        self.out(i)
+
+
+def api(c, op, **a):
+    r = c.request.post(f"{B}/api/v1/{op}", data=a, headers={"Origin": B})
+    assert r.ok, (op, r.text())
+    return r.json()
+
+
+def save(name, png):
+    OUT.mkdir(parents=True, exist_ok=True)
+    (png if isinstance(png, Image.Image) else Image.open(io.BytesIO(png))).convert("RGB").quantize(256, dither=Image.Dither.NONE).save(OUT / f"{name}.png", optimize=True)
+    print(name)
+
+
+def day(plus): return (datetime.date.today() + datetime.timedelta(plus)).isoformat()
+
+
+def main():
+    data = tempfile.mkdtemp()
+    env = {**os.environ, "PINBOARD_DATA": data, "PINBOARD_LISTEN": "127.0.0.1:8097", "PINBOARD_LOG": "warn", "PINBOARD_PUBLIC_URL": "",
+           "PINBOARD_SMTP_HOST": "127.0.0.1", "PINBOARD_SMTP_FROM": "pinboard@example.org", "PINBOARD_BACKUP_DIR": f"{data}/sicherungen"}
+    server = subprocess.Popen([ROOT / "target/debug/pinboard", "serve"], env=env)
+    atexit.register(server.terminate)
+    threading.Thread(target=ThreadingHTTPServer(("127.0.0.1", 8381), Hub).serve_forever, daemon=True).start()
+    time.sleep(1.5)
+    with sync_playwright() as p:
+        b = p.chromium.launch(env={**os.environ, "LANGUAGE": "de_DE", "LANG": "de_DE.UTF-8"}, args=["--lang=de-DE"])
+        size = {"viewport": {"width": 1440, "height": 860}, "locale": "de-DE"}
+        c = b.new_context(**size)
+        c.add_init_script(SPEECH)
+        c.grant_permissions(["notifications"], origin=B)
+        g = c.new_page()
+
+        def watch(page):
+            page.on("console", lambda m: m.type == "error" and problems.append(m.text))
+            page.on("pageerror", lambda e: problems.append(str(e)))
+        watch(g)
+
+        def shot(name, page=None, clip=None):
+            page = page or g
+            if not ONLY or name in ONLY:
+                page.wait_for_timeout(350)
+                save(name, clip.screenshot() if clip else page.screenshot())
+
+        def at(path, wait, page=None):
+            (page or g).goto(B + path)
+            (page or g).wait_for_selector(wait)
+
+        def note_of(title, page=None): return (page or g).locator(".pb-note", has=(page or g).locator("h3", has_text=title)).first
+
+        def close(page=None):
+            (page or g).keyboard.press("Escape")
+            (page or g).wait_for_timeout(250)
+
+        # ---- Menschen und Boards
+        g.goto(B); g.wait_for_selector("form"); shot("einrichten")
+        r = c.request.post(f"{B}/api/setup", data={"name": "Alex Beispiel", "email": "alex@example.org", "password": PW}, headers={"Origin": B}); assert r.ok
+        for name in ("Berta Beispiel", "Carl Muster"):
+            api(c, "account_create", kind="person", name=name, email=f"{name.split()[0].lower()}@example.org", password=PW)
+        api(c, "account_create", kind="service", name="KI")
+        for group, who in (("Bauteam", ("Berta Beispiel", "Carl Muster")), ("Vorstand", ("Alex Beispiel", "Berta Beispiel"))):
+            api(c, "group_create", name=group)
+            for w in who: api(c, "group_member_add", group=group, account=w)
+        top = api(c, "board_list")["boards"][0]["id"]
+        board = lambda title, parent=top, **k: api(c, "board_create", title=title, parent=parent, **k)["id"]
+        note = lambda where, title, **k: api(c, "note_create", board=where, title=title, **k)["id"]
+        bau, kino, ideen = board("Gartenhaus"), board("Dorfkino", arrangement="columns"), board("Ideen", arrangement="free")
+        board("Technik", kino)
+        for who in ("Berta Beispiel", "KI"): api(c, "member_set", board=bau, account=who, role="edit")
+        api(c, "member_set", board=bau, group="Bauteam", role="edit")
+        holz = note(bau, "Holz bestellen", column="Offen", body="Zuschnitt vorher **ausmessen**.\n\n- [x] Maße aufschreiben\n- [ ] Angebot einholen\n- [ ] Anhänger leihen", due=day(4), icon="hammer", assignee="Berta Beispiel")
+        farbe = note(bau, "Farbe aussuchen", column="Offen", color="pink", icon="paintbrush", body="Zum Zaun passend.")
+        note(bau, "Fundament", column="In Arbeit", color="blue", body="- [x] Fläche abstecken\n- [x] Aushub\n- [ ] Kies verteilen", assignee="ich", due=day(1))
+        api(c, "note_done", note=note(bau, "Skizze zeichnen", column="Offen", color="green"))
+        note(bau, "Idee: Regenrinne", x=884, y=40, color="white", body="Wasser in die Tonne leiten")
+        fest = api(c, "board_create", title="Einweihung", parent=bau)["id"]
+        for t in ("Einladung", "Grill", "Musik"): last = note(fest, t, column="Offen")
+        api(c, "note_done", note=last)
+        api(c, "note_move", note=next(n["id"] for n in api(c, "board_get", board=bau)["notes"] if n["title"] == "Einweihung"), x=884, y=230)
+        for t, col, k in (("Programm Februar", "Offen", {"assignee": "ich", "due": day(6), "color": "yellow"}), ("Plakat drucken", "Offen", {"color": "pink", "due": day(-2), "assignee": "ich"}), ("Popcorn einkaufen", "In Arbeit", {"color": "green"}), ("Leinwand prüfen", "Erledigt", {"color": "blue"})):
+            note(kino, t, column=col, **k)
+        for i, (t, col) in enumerate((("Lesekreis", "yellow"), ("Repair-Café im Frühjahr", "blue"), ("Bücherschrank am Bahnhof", "green"), ("Spieleabend", "pink"), ("Kleidertausch", "white"))):
+            note(ideen, t, color=col, x=60 + (i % 3) * 300, y=50 + (i // 3) * 190 + (i % 2) * 40, assignee="ich" if i == 0 else None) if i == 0 else note(ideen, t, color=col, x=60 + (i % 3) * 300, y=50 + (i // 3) * 190 + (i % 2) * 40)
+
+        c2 = b.new_context(**size)
+        assert c2.request.post(f"{B}/api/login", data={"email": "berta@example.org", "password": PW}, headers={"Origin": B}).ok
+        q = c2.new_page(); watch(q)
+
+        # ---- die Tafel
+        at(f"/board/{bau}", ".pb-note", q)
+        at(f"/board/{bau}", ".pb-note"); g.wait_for_timeout(600)
+        box = note_of("Regenrinne", q).bounding_box()
+        q.mouse.move(box["x"] + 100, box["y"] + 130); q.mouse.move(box["x"] + 110, box["y"] + 140, steps=3)
+        shot("board-hell")
+        g.emulate_media(color_scheme="dark"); shot("board-dunkel"); g.emulate_media(color_scheme="light")
+        q.goto("about:blank")
+        note_of("Farbe").locator(".pb-more").click(); shot("zettelmenue"); close()
+        g.get_by_label("Board-Optionen").click(); shot("board-optionen"); close()
+        g.get_by_role("button", name="Teilen").click(); g.wait_for_selector("dialog .pb-row"); shot("teilen"); close()
+        g.get_by_role("button", name="Verlauf").last.click(); g.wait_for_selector("dialog .pb-changes li"); shot("verlauf"); close()
+        g.locator("input[type=search]").first.fill("holz"); g.wait_for_selector(".pb-results a"); shot("suche"); g.locator("input[type=search]").first.fill("")
+        g.keyboard.press("Escape"); g.locator(".pb-surface").click(position={"x": 900, "y": 560})
+        g.keyboard.press("d"); g.wait_for_timeout(400); g.evaluate("say('dachpappe besorgen')"); shot("diktat-titel"); close()
+        at(f"/board/{kino}", ".pb-note"); shot("anordnung-spalten")
+        at(f"/board/{ideen}", ".pb-note"); shot("anordnung-frei")
+        at(f"/board/{fest}", ".pb-note"); shot("unterboard")
+
+        # ---- Zettel, Kommentare, Glocke
+        first = api(c, "comment_add", note=holz, body="@Berta Beispiel, reicht uns der kleine Anhänger?")
+        api(c2, "comment_add", note=holz, body="Für die Bretter ja, für die **Balken** nicht. Ich frage beim Nachbarn.")
+        at(f"/board/{bau}?zettel={holz}", ".pb-comment")
+        g.click(".pb-say"); g.keyboard.type("Danke! Dann gebe ich @b"); g.wait_for_selector(".pb-names button"); shot("kommentare"); g.keyboard.press("Enter"); g.fill(".pb-say", "")
+        cloud = ready()
+        if cloud:
+            task_list()
+            api(c, "connection_create", kind="nextcloud", url=CLOUD, username="test", secret="test-passwort-1")
+        api(c, "connection_create", kind="github", url="http://127.0.0.1:8381", secret="beispiel")
+        until(lambda: all(x["state"] == "ok" for x in api(c, "connection_list")["connections"]))
+        if cloud:
+            mine = next(x for x in api(c, "connection_list")["connections"] if x["kind"] == "nextcloud")["id"]
+            def has_tasks():
+                api(c, "connection_check", connection=mine); time.sleep(2)
+                return any(x["id"] == mine and any(t["tasks"] for t in x["targets"]) for x in api(c, "connection_list")["connections"])
+            until(has_tasks)
+            for kind in ("task", "event"): api(c, "link_create", note=holz, kind=kind)
+            until(lambda: all(x["state"] == "ok" for x in api(c, "note_get", note=holz)["links"]))
+            at(f"/board/{bau}?zettel={holz}", ".pb-comment"); shot("zettel")
+            g.get_by_role("button", name="Text diktieren").click(); g.wait_for_timeout(300)
+            g.evaluate("say('die Bretter liegen beim Händler bereit Punkt neue Zeile abholen am Samstag Komma mit Anhänger')"); shot("diktat"); close()
+        at(f"/board/{bau}?zettel={farbe}", ".pb-writer"); g.locator("dialog .pb-row", has_text="Icon oder Bild").locator("button").click(); g.wait_for_selector(".pb-icons button"); shot("icons"); close(); close()
+
+        # Zwei am selben Text
+        at(f"/board/{bau}?zettel={farbe}", ".pb-writer"); g.get_by_role("button", name="Text bearbeiten").click(); g.fill(".pb-area", "Zum Zaun passend. Am liebsten Grün.")
+        api(c2, "note_update", note=farbe, body="Zum Zaun passend. Der Nachbar hat noch Rot übrig.")
+        g.get_by_role("button", name="Speichern", exact=True).click(); g.wait_for_selector(".pb-conflict"); shot("konflikt")
+        g.get_by_role("button", name="Beide untereinander").click(); g.get_by_role("button", name="Speichern", exact=True).click(); close()
+
+        api(c2, "note_update", note=farbe, assignee="Alex Beispiel")
+        api(c2, "comment_add", note=farbe, body="@Alex Beispiel, entscheidest du?")
+        at(f"/board/{kino}", ".pb-bell-count"); g.click("#bell"); g.wait_for_selector(".pb-inbox button"); shot("glocke"); close()
+        at("/meine", ".pb-row-link"); shot("meine-zettel")
+        at("/faellig", ".pb-row"); shot("faellig")
+
+        # ---- GitHub
+        Hub.add("Öffnungszeiten stimmen nicht", "Im Winter schließen wir früher."); Hub.add("Dunkelmodus für die Startseite", "")
+        web = board("Webseite")
+        api(c, "board_repo_set", board=web, repo="verein/webseite", comments=True)
+        until(lambda: len(api(c, "board_get", board=web)["notes"]) == 2)
+        zeiten = next(n["id"] for n in api(c, "board_get", board=web)["notes"] if n["title"].startswith("Öffnung"))
+        Hub.say(1, "octo-gast", "Mir ist das auch aufgefallen, im Dezember stand ich vor der Tür."); api(c, "sync_now")
+        until(lambda: api(c, "note_get", note=zeiten)["comments"] == 1)
+        api(c, "comment_add", note=zeiten, body="Danke für den Hinweis, ich ändere es heute.")
+        at(f"/board/{web}?zettel={zeiten}", ".pb-comment >> nth=1"); shot("github-issue"); close()
+        g.get_by_label("Board-Optionen").click(); g.get_by_role("menuitem", name="GitHub-Repo").click(); g.wait_for_selector("#repo"); shot("github-repo"); close()
+
+        # ---- Einstellungen
+        pages = {"darstellung": ("darstellung", ".pb-preview"), "zugaenge": ("zugang", ".admin-card"), "benachrichtigungen": ("benachrichtigungen", "#ntfy"),
+                 "personen": ("personen", ".admin-card"), "gruppen": ("gruppen", ".admin-card"), "dienste": ("dienste", ".admin-card")}
+        def names(r):
+            v = r.fetch().json()
+            for x in v["connections"]: x["name"], x["username"] = ("cloud.example.org", "alex") if x["kind"] == "nextcloud" else ("GitHub", None)
+            r.fulfill(json=v)
+        c.route("**/api/v1/connection_list", names)
+        if cloud: pages["verbindungen"] = ("verbindungen", ".pb-row")
+        api(c, "token_create", name="Laptop"); api(c, "token_create", name="Abendroutine", account="KI")
+        for path, (name, wait) in pages.items():
+            at(f"/einstellungen/{path}", wait); shot(name)
+        api(c, "backup_now"); until(lambda: not api(c, "backup_list")["running"])
+        c.route("**/api/v1/backup_list", lambda r: r.fulfill(json={**r.fetch().json(), "folder": "/data/sicherungen", "files": [{"name": f"pinboard-{day(-i)}-030{i}17.sqlite", "size": 4_812_000 - i * 31_000} for i in range(5)]}))
+        at("/einstellungen/sicherung", ".pb-row"); shot("sicherung")
+
+        # ---- Handy, hell und dunkel nebeneinander
+        if not ONLY or "handy" in ONLY:
+            views = []
+            for theme, path, wait in (("light", f"/board/{bau}", ".pb-note"), ("light", f"/board/{bau}?zettel={holz}", ".pb-comment"), ("dark", "/meine", ".pb-row-link")):
+                m = b.new_context(viewport={"width": 390, "height": 800}, device_scale_factor=1.5, locale="de-DE", color_scheme=theme, storage_state=c.storage_state())
+                m.add_init_script(SPEECH)
+                s = m.new_page(); watch(s); at(path, wait, s); s.wait_for_timeout(500); views.append(Image.open(io.BytesIO(s.screenshot())).convert("RGB")); m.close()
+            w, h_ = views[0].size
+            strip = Image.new("RGB", (w * 3 + 80, h_), "#ffffff")
+            for i, v in enumerate(views): strip.paste(v, (i * (w + 40), 0))
+            save("handy", strip)
+        print("Fehler in der Konsole:", problems or "keine")
+
+
+def ready():
+    try: return b'"installed":true' in urllib.request.urlopen(f"{CLOUD}/status.php", timeout=5).read()
+    except OSError: print("Keine Nextcloud, ihre Bilder bleiben, wie sie sind."); return False
+
+
+def task_list():
+    """Eine frische Nextcloud hat noch keine Aufgabenliste."""
+    body = """<c:mkcalendar xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:set><d:prop><d:displayname>Aufgaben</d:displayname>
+      <c:supported-calendar-component-set><c:comp name="VTODO"/></c:supported-calendar-component-set></d:prop></d:set></c:mkcalendar>"""
+    login = base64.b64encode(b"test:test-passwort-1").decode()
+    ask = lambda method, path, data=None: urllib.request.urlopen(urllib.request.Request(f"{CLOUD}/remote.php/dav/calendars/test/{path}", data=data, method=method,
+        headers={"Authorization": f"Basic {login}", "Content-Type": "application/xml"}), timeout=20)
+    ask("PROPFIND", "")
+    try: ask("MKCALENDAR", "aufgaben/", body.encode())
+    except urllib.error.HTTPError as e: assert e.code == 405, e  # gibt es schon
+
+
+def until(check, seconds=90):
+    end = time.time() + seconds
+    while not check():
+        assert time.time() < end, "Das hat zu lange gedauert."
+        time.sleep(0.3)
+
+
+if __name__ == "__main__":
+    main()

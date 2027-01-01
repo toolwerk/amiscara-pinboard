@@ -7,6 +7,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::boards::{self, Arrangement};
+use super::talk;
 use crate::ctx::{Ctx, Role};
 use crate::error::{CoreError, Result};
 use crate::icons::ICONS;
@@ -102,8 +103,8 @@ pub(super) fn follow_done(ctx: &Ctx, note: i64, done: bool, done_column: &str) -
 
 /// A note as the surfaces show it.
 pub(super) fn view(ctx: &Ctx, id: i64) -> Result<Value> {
-    let (mut note, body, child): (Value, String, Option<String>) = ctx.tx.query_row(
-        "SELECT id, title, body, color, x, y, column_id, pos, done, due, child_board_id, updated_at, board_id, icon, cover_image_id FROM notes WHERE id = ?1",
+    let (mut note, body, child, assignee): (Value, String, Option<String>, Option<String>) = ctx.tx.query_row(
+        "SELECT id, title, body, color, x, y, column_id, pos, done, due, child_board_id, updated_at, board_id, icon, cover_image_id, assignee_id FROM notes WHERE id = ?1",
         [id],
         |r| {
             let body: String = r.get(2)?;
@@ -115,6 +116,7 @@ pub(super) fn view(ctx: &Ctx, id: i64) -> Result<Value> {
                        "icon": r.get::<_, Option<String>>(13)?, "cover": r.get::<_, Option<String>>(14)?}),
                 body,
                 r.get(10)?,
+                r.get(15)?,
             ))
         },
     )?;
@@ -139,6 +141,11 @@ pub(super) fn view(ctx: &Ctx, id: i64) -> Result<Value> {
         None => Value::Null,
     };
     note["links"] = json!(super::links::of_note(ctx, id)?);
+    note["comments"] = json!(talk::count(ctx, id)?);
+    note["assignee"] = match assignee {
+        Some(a) => ctx.tx.query_row("SELECT id, name, kind FROM accounts WHERE id = ?1", [a], |r| Ok(json!({"id": r.get::<_, String>(0)?, "name": r.get::<_, String>(1)?, "kind": r.get::<_, String>(2)?})))?,
+        None => Value::Null,
+    };
     Ok(note)
 }
 
@@ -153,6 +160,7 @@ pub fn get(ctx: &Ctx, a: NoteArgs) -> Result<Value> {
     let board = board_of(ctx, a.note, Role::Read)?;
     let mut note = view(ctx, a.note)?;
     note["body_html"] = json!(util::markdown(note["body"].as_str().unwrap_or_default()));
+    note["comment_list"] = json!(talk::of_note(ctx, a.note)?);
     note["history"] = json!(boards::history_rows(ctx, &board, Some(a.note), 20)?);
     Ok(note)
 }
@@ -213,6 +221,8 @@ pub struct CreateArgs {
     pub due: Option<String>,
     /// Name aus icon_list
     pub icon: Option<String>,
+    /// Wer zuständig ist: Id, Name, E-Mail-Adresse oder „ich“
+    pub assignee: Option<String>,
 }
 
 pub fn create(ctx: &Ctx, a: CreateArgs) -> Result<Value> {
@@ -230,6 +240,10 @@ pub fn create(ctx: &Ctx, a: CreateArgs) -> Result<Value> {
         check_icon(Some(icon))?;
         ctx.tx.execute("UPDATE notes SET icon = ?2 WHERE id = ?1", params![id, icon])?;
     }
+    if let Some(who) = &a.assignee {
+        talk::assign(ctx, &board, id, who)?;
+    }
+    talk::tell_mentioned(ctx, &board, id, "", &body)?;
     if let Some(column) = &a.column {
         to_column(ctx, &board, id, column, None)?;
     } else if let (Some(x), Some(y)) = (a.x, a.y) {
@@ -257,6 +271,8 @@ pub struct UpdateArgs {
     pub icon: Option<String>,
     /// Id eines Bildes dieses Zettels, leer nimmt das Titelbild weg
     pub cover: Option<String>,
+    /// Wer zuständig ist: Id, Name, E-Mail-Adresse oder „ich“. Leer: niemand
+    pub assignee: Option<String>,
 }
 
 pub fn update(ctx: &Ctx, a: UpdateArgs) -> Result<Value> {
@@ -269,13 +285,12 @@ pub fn update(ctx: &Ctx, a: UpdateArgs) -> Result<Value> {
     }
     if let Some(b) = &a.body {
         check_body(b)?;
-        if let Some(expected) = &a.expected_body {
-            let now: String = ctx.tx.query_row("SELECT body FROM notes WHERE id = ?1", [a.note], |r| r.get(0))?;
-            if now != *expected && now != *b {
-                return Err(CoreError::Conflict("Der Text wurde inzwischen von jemand anderem geändert.".into()));
-            }
+        let now: String = ctx.tx.query_row("SELECT body FROM notes WHERE id = ?1", [a.note], |r| r.get(0))?;
+        if a.expected_body.as_ref().is_some_and(|expected| now != *expected && now != *b) {
+            return Err(CoreError::Conflict("Der Text wurde inzwischen von jemand anderem geändert.".into()));
         }
         ctx.tx.execute("UPDATE notes SET body = ?2 WHERE id = ?1", params![a.note, b])?;
+        talk::tell_mentioned(ctx, &board, a.note, &now, b)?;
         parts.push("Text");
     }
     if let Some(c) = &a.color {
@@ -305,6 +320,10 @@ pub fn update(ctx: &Ctx, a: UpdateArgs) -> Result<Value> {
         ctx.tx.execute("UPDATE notes SET cover_image_id = ?2 WHERE id = ?1", params![a.note, cover])?;
         parts.push("Titelbild");
     }
+    if let Some(who) = &a.assignee
+        && talk::assign(ctx, &board, a.note, who)? {
+            parts.push("Zuständig");
+        }
     if !parts.is_empty() {
         ctx.tx.execute("UPDATE notes SET updated_at = ?2 WHERE id = ?1", params![a.note, util::now()])?;
         ctx.change(&board, Some(a.note), format!("„{}“ geändert: {}", title_of(ctx, a.note)?, parts.join(", ")));

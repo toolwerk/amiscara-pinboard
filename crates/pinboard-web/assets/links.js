@@ -12,6 +12,10 @@ export const linkMarks = (n) => n.links.map((l) => h('span', { title: `${label(l
 
 export function linkRows(note, may, again) {
   const rows = note.links.map((l) => h('div', { class: 'pb-row' }, icon(KINDS[l.kind][0]), h('div', {}, label(l), h('small', {}, `${l.place}, über ${l.account}`), state(l, note) ? h('small', { class: l.error ? 'text-error' : '' }, state(l, note)) : null),
+    l.kind === 'issue' && may ? h('button', { type: 'button', class: 'btn btn-ghost btn-square btn-sm', 'aria-haspopup': 'menu', 'aria-label': `Kommentare von ${label(l)}`, title: 'Kommentare', onclick: (e) => menu(e.currentTarget, [
+      { title: l.comments ? 'Kommentare gehen mit' : 'Kommentare bleiben hier' },
+      { icon: 'messages-square', text: l.comments ? 'Nicht mehr abgleichen' : 'Kommentare abgleichen', sub: l.comments ? 'Was schon dort steht, bleibt' : 'In beide Richtungen, ab jetzt. In einem öffentlichen Repo liest sie jeder', run: async () => { await api('link_comments', { link: l.id, comments: !l.comments }); await again(); } },
+    ]) }, icon('messages-square')) : null,
     l.url ? h('a', { class: 'btn btn-ghost btn-square btn-sm', href: l.url, target: '_blank', rel: 'noopener noreferrer', 'aria-label': `${label(l)} bei GitHub öffnen` }, icon('external-link')) : null,
     may ? h('button', { type: 'button', class: 'btn btn-ghost btn-square btn-sm', 'aria-label': `Verknüpfung mit ${label(l)} lösen`, onclick: () => {
       const run = async () => { await api('link_remove', { link: l.id }); await again(); };
@@ -70,9 +74,9 @@ async function link(note, kind, again) {
   let d;
   const make = async (args) => { await api('link_create', { note: note.id, kind, ...args }); d?.close(); await again(); };
   if (kind === 'issue') {
-    const number = h('input', { class: 'input w-full', id: 'issue', type: 'number', min: 1 });
-    d = dialog('Mit einem Issue verknüpfen', h('form', { class: 'pb-cards', onsubmit: async (e) => { e.preventDefault(); await make({ connection: chosen(all), target: document.getElementById('repo').value, ...(number.value ? { issue: Number(number.value) } : {}) }); } },
-      which(all), field('repo', 'Repo', repoInput(all, note.repo || '')), field('issue', 'Nummer eines vorhandenen Issues', number, 'Leer: Aus dem Zettel wird ein neues Issue. In einem öffentlichen Repo liest es jeder.'), foot('Verknüpfen')));
+    const number = h('input', { class: 'input w-full', id: 'issue', type: 'number', min: 1 }), words = h('input', { type: 'checkbox', class: 'checkbox' });
+    d = dialog('Mit einem Issue verknüpfen', h('form', { class: 'pb-cards', onsubmit: async (e) => { e.preventDefault(); await make({ connection: chosen(all), target: document.getElementById('repo').value, ...(number.value ? { issue: Number(number.value) } : {}), comments: words.checked }); } },
+      which(all), field('repo', 'Repo', repoInput(all, note.repo || '')), field('issue', 'Nummer eines vorhandenen Issues', number, 'Leer: Aus dem Zettel wird ein neues Issue. In einem öffentlichen Repo liest es jeder.'), also(words), foot('Verknüpfen')));
     return;
   }
   const fits = all.flatMap((c) => c.targets.filter((t) => t[kind === 'task' ? 'tasks' : 'events']).map((t) => ({ connection: c.id, target: t.id, name: t.name, at: c.name })));
@@ -81,20 +85,22 @@ async function link(note, kind, again) {
   d = dialog(kind === 'task' ? 'In welche Aufgabenliste?' : 'In welchen Kalender?', fits.map((f) => h('div', { class: 'pb-row' }, h('div', {}, f.name, h('small', {}, f.at)), h('button', { type: 'button', class: 'btn btn-sm', onclick: () => make({ connection: f.connection, target: f.target }) }, 'Verknüpfen'))));
 }
 
+const also = (box) => h('label', { class: 'flex gap-3' }, box, h('span', {}, 'Auch Kommentare abgleichen', h('small', { class: 'pb-hint block' }, 'In beide Richtungen. In einem öffentlichen Repo liest sie jeder.')));
+
 /** A whole board with a repository. */
 export async function boardRepo(board, again) {
   const now = board.repo, all = await own('github');
   if (!all) return;
   if (!all.length && !now) return nothing('github');
-  const create = h('input', { type: 'checkbox', class: 'checkbox', checked: now?.create_issues || false });
+  const create = h('input', { type: 'checkbox', class: 'checkbox', checked: now?.create_issues || false }), words = h('input', { type: 'checkbox', class: 'checkbox', checked: now?.comments || false });
   const d = dialog('Mit GitHub-Repo verbinden', h('form', { class: 'pb-cards', onsubmit: async (e) => {
     e.preventDefault();
-    await api('board_repo_set', { board: board.id, connection: chosen(all), repo: document.getElementById('repo').value, create_issues: create.checked });
+    await api('board_repo_set', { board: board.id, connection: chosen(all), repo: document.getElementById('repo').value, create_issues: create.checked, comments: words.checked });
     d.close(); toast('Verbunden. Offene Issues erscheinen gleich als Zettel.'); await again();
   } },
   now ? h('p', { class: now.error ? 'text-error' : 'pb-hint' }, now.error || (now.imported ? `Verbunden mit ${now.repo}, über ${now.account}.` : `${now.repo} wird gerade eingelesen.`)) : null,
   all.length ? [which(all), field('repo', 'Repo', repoInput(all, now?.repo || ''), 'Alle offenen Issues werden zu Zetteln. Änderungen gehen danach in beide Richtungen.'),
-    h('label', { class: 'flex gap-3' }, create, h('span', {}, 'Neue Zettel auch als Issue anlegen', h('small', { class: 'pb-hint block' }, 'Etwa eine Minute nach der letzten Änderung. In einem öffentlichen Repo liest sie jeder.')))] : null,
+    h('label', { class: 'flex gap-3' }, create, h('span', {}, 'Neue Zettel auch als Issue anlegen', h('small', { class: 'pb-hint block' }, 'Etwa eine Minute nach der letzten Änderung. In einem öffentlichen Repo liest sie jeder.'))), also(words)] : null,
   h('div', { class: 'pb-actions' }, now ? h('button', { type: 'button', class: 'btn', onclick: async () => { await api('board_repo_remove', { board: board.id }); d.close(); toast('Verbindung gelöst. Zettel und Issues bleiben.'); await again(); } }, 'Verbindung lösen') : null,
     h('span', { class: 'flex-1' }), all.length ? h('button', { type: 'submit', class: 'btn btn-primary' }, now ? 'Speichern' : 'Verbinden') : null)));
 }

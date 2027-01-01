@@ -6,12 +6,14 @@ import { write, writers } from './live.js';
 import { linkRows, refreshLists } from './links.js';
 import { canDictate, listen, weave, NOTHING } from './speech.js';
 import { single } from './quick.js';
+import { assigneeSelect, talk } from './talk.js';
 
 export async function openNote(id, { reload, fresh = false }) {
   // `base` is the text the writing began with, `draft` what stands in the
   // field, `clash` the text somebody else has saved in between.
   let note, d, editing = false, base = '', draft = '', clash = null, voice = null;
   const box = h('div', { class: 'modal-box pb-note-box' });
+  const comments = talk(id, () => load());
 
   const change = async (args) => { await api('note_update', { note: id, ...args }); await load(); };
 
@@ -116,6 +118,10 @@ export async function openNote(id, { reload, fresh = false }) {
 
   function render() {
     hush();
+    // The field for a comment is the same one as before: who writes goes on.
+    const field = comments.el.contains(document.activeElement) ? document.activeElement : null;
+    const marked = field?.matches('textarea') ? [field.selectionStart, field.selectionEnd] : null;
+    const places = [box, ...box.children].map((el) => el.scrollTop);
     const board = current(), may = board && board.role !== 'read';
     box.style.setProperty('--paper', `var(--n-${note.color})`);
     const title = h('textarea', { class: 'pb-title', 'aria-label': 'Titel', rows: 1, maxlength: 200, onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } }, onchange: (e) => e.target.value.trim() && change({ title: e.target.value }) }, note.title);
@@ -140,15 +146,16 @@ export async function openNote(id, { reload, fresh = false }) {
     const row = (label, control) => h('div', { class: 'pb-row' }, h('div', {}, label), control);
     const done = async () => { await api('note_done', { note: id, done: !note.done }); await load(); };
     box.replaceChildren(
-      h('div', { class: 'pb-note-main' }, h('div', { class: 'pb-hint' }, `Zettel ${note.id}, ${board?.title || ''}${column && board.arrangement !== 'free' ? ` / ${column.title}` : ''}${note.done ? ', erledigt' : ''}`), note.cover ? h('img', { class: 'pb-cover-large', src: `/bilder/${note.cover}`, alt: 'Titelbild' }) : null, title, h('p', { class: 'pb-hint pb-others', role: 'status', hidden: true }), text, file,
+      h('div', { class: 'pb-note-main' }, h('div', { class: 'pb-note-top-close' }, closeButton()), h('div', { class: 'pb-hint' }, `Zettel ${note.id}, ${board?.title || ''}${column && board.arrangement !== 'free' ? ` / ${column.title}` : ''}${note.done ? ', erledigt' : ''}`), note.cover ? h('img', { class: 'pb-cover-large', src: `/bilder/${note.cover}`, alt: 'Titelbild' }) : null, title, h('p', { class: 'pb-hint pb-others', role: 'status', hidden: true }), text, file,
         may && !editing ? h('div', { class: 'pb-actions' },
           h('button', { type: 'button', class: `btn btn-sm${note.done ? '' : ' btn-primary'}`, onclick: done }, icon(note.done ? 'rotate-ccw' : 'check'), note.done ? 'Wieder öffnen' : 'Auf erledigt setzen'),
           h('button', { type: 'button', class: 'btn btn-sm', onclick: () => { edit(true); box.querySelector('.pb-area').focus(); } }, icon('pencil'), 'Text bearbeiten'),
           canDictate ? h('button', { type: 'button', class: 'btn btn-sm', title: 'Text diktieren (D)', onclick: dictateMore }, noteIcon('mic', 'size-4'), 'Text diktieren') : null,
           h('button', { type: 'button', class: 'btn btn-sm', onclick: () => file.click() }, icon('image'), 'Bild'),
-          note.child ? null : h('button', { type: 'button', class: 'btn btn-sm', onclick: async () => { await api('note_to_board', { note: id }); await load(); } }, icon('square-kanban'), 'In Board verwandeln')) : null),
+          note.child ? null : h('button', { type: 'button', class: 'btn btn-sm', onclick: async () => { await api('note_to_board', { note: id }); await load(); } }, icon('square-kanban'), 'In Board verwandeln')) : null, comments.el),
       h('aside', { class: 'pb-note-side' }, h('div', { class: 'pb-actions' }, h('h2', { class: 'pb-side-title flex-1' }, 'Eigenschaften'), closeButton()),
         h('div', {},
+          row('Zuständig', may ? assigneeSelect(note, (assignee) => change({ assignee })) : note.assignee?.name || 'niemand'),
           row('Fällig', may ? h('input', { type: 'date', class: 'input w-auto', 'aria-label': 'Fällig', value: note.due || '', onchange: (e) => change({ due: e.target.value }) }) : note.due ? dateText(note.due) : 'kein Datum'),
           may && board && board.arrangement !== 'free' && board.columns.length ? row('Spalte', h('select', { class: 'select w-auto', 'aria-label': 'Spalte', onchange: async (e) => {
             const c = board.columns.find((x) => x.id === note.column_id);
@@ -161,6 +168,9 @@ export async function openNote(id, { reload, fresh = false }) {
         may || note.links.length ? h('div', {}, h('h2', { class: 'pb-side-title' }, 'Verknüpft'), linkRows({ ...note, repo: board?.repo?.repo }, may, load)) : null,
         h('div', {}, h('h2', { class: 'pb-side-title' }, 'Verlauf'), h('ul', { class: 'pb-changes' }, note.history.map((c) => changeRow(c, () => load().catch(() => d.close()))))),
         may ? h('div', { class: 'pb-actions' }, h('button', { type: 'button', class: 'btn btn-sm', onclick: async () => { await api('note_delete', { note: id }); d.close(); toast(`„${note.title}“ gelöscht`, false, { text: 'Rückgängig', run: async () => { await api('undo', { board: note.board_id }); reload(); } }); } }, icon('trash-2'), 'Zettel löschen')) : null));
+    comments.show(note.comment_list, may, note.links);
+    [box, ...box.children].forEach((el, i) => { el.scrollTop = places[i] || 0; });
+    if (marked) { field.focus({ preventScroll: true }); field.setSelectionRange(...marked); }
     people();
   }
 
@@ -179,13 +189,16 @@ export async function openNote(id, { reload, fresh = false }) {
     if (editing) { if (fresh.body !== base && clash === null) hint('Der Text wurde gerade von jemand anderem geändert. Beim Speichern siehst du beide.'); return; }
     note = fresh;
     render();
+    if (!document.hidden) seen();
   }
+  const seen = () => api('notification_read', { note: id }).catch(() => {});
   const hint = (text) => { const p = box.querySelector('.pb-others'); p.hidden = false; p.textContent = text; };
 
   await load();
+  seen();
   setOpened({ changed, people });
   if (current() && current().role !== 'read') refreshLists();
-  d = modal(box, () => { hush(); setOpened(null); if (editing) write(null); if (location.search) history.replaceState(null, '', location.pathname); reload(); });
+  d = modal(box, () => { hush(); comments.leave(); setOpened(null); if (editing) write(null); if (location.search) history.replaceState(null, '', location.pathname); reload(); });
   d.addEventListener('paste', (e) => { const f = [...e.clipboardData.files].find((x) => x.type.startsWith('image/')); if (f && current()?.role !== 'read') { e.preventDefault(); addImage(f); } });
   d.addEventListener('keydown', (e) => { if (e.key.toLowerCase() === 'd' && canDictate && !editing && single(e) && !document.querySelector('.pb-menu') && [...document.querySelectorAll('dialog[open]')].at(-1) === d && current()?.role !== 'read') { e.preventDefault(); dictateMore(); } });
   d.addEventListener('dragover', (e) => e.preventDefault());

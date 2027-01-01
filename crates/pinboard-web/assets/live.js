@@ -4,7 +4,7 @@
 import { h } from './ui.js';
 import { boardPoint, zoom } from './view.js';
 
-let asleep = false, source = null, key = null, own = null, watched = null, retry, handler = null, writing = null;
+let asleep = false, source = null, key = null, own = null, watched = null, retry, handler = null, writing = null, notice = () => {};
 let people = [];
 /** Browser tab → its place on the board. */
 const mice = new Map();
@@ -23,7 +23,10 @@ function send(body) {
 /** Tells the others which text is open for writing; null: none. */
 export function write(note) { writing = note; send({ writes: note }); }
 
-/** Follows a board. `on` gets change(event), people() and again() after a gap. */
+/** Runs when there is something new for the signed-in person. */
+export const onNotice = (run) => { notice = run; };
+
+/** Follows a board, or with '' only what concerns the person. `on` gets change(event), people() and again() after a gap. */
 export function follow(board, on) {
   if (watched === board && source && !asleep) { handler = on; return; }
   unfollow();
@@ -44,6 +47,7 @@ function open(gap) {
   });
   hear('mouse', (m) => { mice.set(m.id, m); drawMice(); });
   hear('change', (e) => handler.change(e));
+  hear('notice', () => notice());
   // The browser would connect again by itself, but not after a refusal.
   mine.addEventListener('error', () => {
     if (mine !== source) return;
@@ -52,7 +56,7 @@ function open(gap) {
     drawMice();
     handler.people();
     clearTimeout(retry);
-    retry = setTimeout(() => { if (watched) open(true); }, 3000);
+    retry = setTimeout(() => { if (watched !== null) open(true); }, 3000);
   });
 }
 
@@ -108,6 +112,6 @@ document.addEventListener('visibilitychange', () => {
     sleep = setTimeout(() => { if (!source || writing) return; asleep = true; clearTimeout(retry); source.close(); key = null; people = []; mice.clear(); }, 20000);
   } else if (asleep) {
     asleep = false;
-    if (watched) open(true);
+    if (watched !== null) open(true);
   }
 });

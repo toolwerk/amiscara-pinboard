@@ -10,6 +10,7 @@ pub mod ctx;
 pub mod error;
 pub mod icons;
 pub mod ops;
+pub mod post;
 pub mod sync;
 pub mod util;
 mod vault;
@@ -28,7 +29,7 @@ use error::{CoreError, Result};
 use ops::OpSpec;
 use vault::Vault;
 
-const SCHEMA_VERSION: i64 = 6;
+const SCHEMA_VERSION: i64 = 7;
 
 pub struct Core {
     conn: Mutex<Connection>,
@@ -62,7 +63,7 @@ impl Core {
         }
         // Each step runs once, in order. A released step never changes.
         for (step, sql) in [(1, include_str!("schema.sql")), (2, include_str!("schema-2.sql")), (3, include_str!("schema-3.sql")),
-            (4, include_str!("schema-4.sql")), (5, include_str!("schema-5.sql")), (6, include_str!("schema-6.sql"))] {
+            (4, include_str!("schema-4.sql")), (5, include_str!("schema-5.sql")), (6, include_str!("schema-6.sql")), (7, include_str!("schema-7.sql"))] {
             if version < step {
                 let tx = conn.transaction()?;
                 tx.execute_batch(sql)?;
@@ -125,6 +126,13 @@ impl Core {
     pub fn may_read(&self, who: &Principal, board: &str) -> bool {
         let mut conn = self.db();
         conn.transaction().is_ok_and(|tx| Ctx::new(&tx, who, "may_read").role(board).is_ok())
+    }
+
+    /// A board and the boards below it as files, and a name for the whole.
+    pub fn export(&self, who: &Principal, board: &str) -> Result<ops::house::Export> {
+        let mut conn = self.db();
+        let tx = conn.transaction()?;
+        ops::house::files(&Ctx::new(&tx, who, "export"), board)
     }
 
     /// An image, for accounts that may read its board.

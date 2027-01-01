@@ -1,0 +1,72 @@
+# Boards
+
+Ein Board ist eine Tafel mit Zetteln. Jede Person hat eine eigene „Übersicht“, auf der alles beginnt.
+
+![Board mit drei Spalten, freien Zetteln und einem Unterboard](bilder/board-hell.png)
+
+## Drei Anordnungen
+
+Unter den Board-Optionen (drei Punkte oben rechts) lässt sich die Anordnung jederzeit umstellen. Es geht dabei nichts verloren: Zettel behalten Platz und Spalte für den Fall, dass du zurückwechselst.
+
+| Anordnung | Was sie tut |
+|---|---|
+| **Gemischt** | Spalten und freie Zettel nebeneinander auf einer Fläche |
+| **Nur Spalten** | Klassisches Kanban, jeder Zettel liegt in einer Spalte |
+| **Nur frei** | Tafel ohne Spalten, jeder Zettel hängt, wo du willst |
+
+| Nur Spalten | Nur frei |
+|---|---|
+| ![Kanban-Board mit Spalten](bilder/anordnung-spalten.png) | ![Tafel mit freien Zetteln](bilder/anordnung-frei.png) |
+
+## Spalten
+
+- Neue Boards beginnen mit „Offen“, „In Arbeit“ und „Erledigt“.
+- Spalten anlegen: in der Werkzeugleiste unten. Umbenennen und löschen: im Menü der Spalte.
+- In der gemischten Anordnung lassen sich Spalten an ihrem Kopf verschieben.
+- Eine Spalte kann die für Erledigtes sein. Abgehakte Zettel wandern dann dorthin, und wieder geöffnete kehren an ihren alten Platz zurück.
+- Wird eine Spalte gelöscht, bleiben ihre Zettel.
+
+## Boards in Boards
+
+![Unterboard mit Brotkrumen und Baum in der Seitenleiste](bilder/unterboard.png)
+
+Jeder Zettel kann ein Board werden („In Board verwandeln“). Der Zettel zeigt dann, wie weit das Board ist: „1 von 3 erledigt“. „Board“ in der Werkzeugleiste legt ein neues gleich als Zettel an. „Mit Board verknüpfen“ lässt einen Zettel auf ein Board zeigen, das es schon gibt.
+
+Die Seitenleiste zeigt alle Boards als Baum zum Auf- und Zuklappen. Boards von anderen stehen unter „Mit mir geteilt“.
+
+## Bewegen
+
+- Hintergrund ziehen verschiebt die Tafel in alle Richtungen.
+- Zoom von 25 bis 200 Prozent: Knöpfe unten, oder Strg beziehungsweise Cmd mit dem Mausrad.
+- Der Vollbildknopf blendet alles außer der Tafel aus.
+- Doppelklick auf die Tafel legt genau dort einen Zettel an.
+
+## Suchen
+
+![Suchfeld mit einem Treffer](bilder/suche.png)
+
+Strg oder Cmd und `K` springt ins Suchfeld. Gesucht wird in Titeln und Texten aller Boards, die du sehen darfst.
+
+Die Uhr in der linken Leiste zeigt alles, was in den nächsten sieben Tagen fällig oder schon überfällig ist.
+
+![Liste fälliger Zettel über alle Boards](bilder/faellig.png)
+
+## Verlauf und Rückgängig
+
+![Verlauf eines Boards mit Zurück-Knöpfen](bilder/verlauf.png)
+
+Jede Änderung steht im Verlauf: was, von wem, wann und auf welchem Weg (Browser, Command Line, MCP, Nextcloud, GitHub). „Zurück“ nimmt eine einzelne Änderung zurück, auch eine ältere. Hat danach jemand dieselbe Stelle geändert, sagt das Pinboard das und lässt sie stehen. „Rückgängig“ in der Werkzeugleiste nimmt die letzte eigene Änderung zurück.
+
+## Board-Optionen
+
+![Menü mit Anordnung, Umbenennen, GitHub, Verlauf, Exportieren und Löschen](bilder/board-optionen.png)
+
+- **Mit GitHub-Repo verbinden:** siehe [Nextcloud und GitHub](verbindungen.md#github)
+- **Exportieren:** siehe [Sicherung und Export](sicherung-und-export.md#ein-board-mitnehmen)
+- **Board löschen:** legt es in den Papierkorb unter Einstellungen. Dort lässt es sich wiederherstellen. Von selbst geleert wird er nicht.
+
+## Am Handy
+
+![Board, Zettel und Meine Zettel auf dem Handy, hell und dunkel](bilder/handy.png)
+
+Auf schmalen Bildschirmen zeigt das Board eine Spalte nach der anderen. Zettel verschiebst du dort über ihr Menü.

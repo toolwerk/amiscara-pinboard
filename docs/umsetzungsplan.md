@@ -39,6 +39,14 @@
 - [x] Ganzes Board mit einem Repo verbinden
 - [ ] Mit einem echten Repo ausprobieren
 
+### M5 Alltag im Team (0.5)
+
+- [x] Zuständige Person und „Meine Zettel“
+- [x] Kommentare mit @Name, wahlweise mit GitHub
+- [x] Benachrichtigungen im Browser, per Mail und ntfy
+- [x] Nächtliche Sicherung, Export pro Board
+- [x] Handbuch für jede Funktion, Bilder per Skript
+
 ### Später in Stufe 1
 
 - [ ] Fertiges Image veröffentlichen

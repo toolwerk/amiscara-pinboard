@@ -10,7 +10,7 @@ mod http;
 mod ics;
 mod nextcloud;
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -20,7 +20,7 @@ use http::{Answer, Problem};
 use nextcloud::Nextcloud;
 use pinboard_core::Core;
 use pinboard_core::error::CoreError;
-use pinboard_core::sync::{Access, Fields, Job, Place, Want};
+use pinboard_core::sync::{Access, Fields, Job, Place, Remark, Talk, Want, Word};
 use ureq::Agent;
 
 /// Changes over there are seen after so long at the latest.
@@ -63,6 +63,10 @@ pub fn start(core: Arc<Core>) -> std::io::Result<Handle> {
     let (tx, rx) = channel();
     let tell = Mutex::new(tx.clone());
     core.watch(move |event| {
+        // Notifications and backups are nothing for the others.
+        if event.channel == "house" {
+            return;
+        }
         let signal = match (event.ask, event.channel) {
             (true, _) => Signal::All,
             (_, "look") => Signal::Look,
@@ -118,13 +122,15 @@ pub struct Sync<'a> {
     agent: Agent,
     /// Connections that asked for a pause
     pause: HashMap<String, Instant>,
+    /// Comments that did not go out; tried again with the next full round
+    stuck: HashSet<i64>,
 }
 
 type Done = Result<(), CoreError>;
 
 impl<'a> Sync<'a> {
     pub fn new(core: &'a Core) -> Self {
-        Self { core, agent: http::agent(), pause: HashMap::new() }
+        Self { core, agent: http::agent(), pause: HashMap::new(), stuck: HashSet::new() }
     }
 
     /// `all`: also ask for changes over there, not only send those from here.
@@ -165,8 +171,9 @@ impl<'a> Sync<'a> {
         }
         if all {
             self.repositories(&open)?;
+            self.stuck.clear();
         }
-        Ok(())
+        self.talks(&open, all)
     }
 
     /// Reads the lists somebody waits for, and nothing else.
@@ -345,6 +352,105 @@ impl<'a> Sync<'a> {
         if let Some(push) = self.core.sync_found(&job.link, &seen.issue.fields, &place(&seen))? {
             let after = ask!(hub.change(&job.target, &seen.issue.number.to_string(), &seen.issue.fields, &push.remote));
             self.core.sync_sent(&job.link, &push, &place(&after))?;
+        }
+        Ok(Ok(()))
+    }
+
+    /// Comments of issues: first what is new over there, then what was
+    /// written here.
+    fn talks(&mut self, open: &HashMap<String, Access>, all: bool) -> Done {
+        let talks: Vec<Talk> = self.core.sync_talks()?.into_iter().filter(|t| open.contains_key(&t.connection)).collect();
+        if all {
+            let mut repos: BTreeMap<(String, String), Vec<&Talk>> = BTreeMap::new();
+            for t in &talks {
+                repos.entry((t.connection.clone(), t.repo.to_lowercase())).or_default().push(t);
+            }
+            for ((connection, repo), here) in repos {
+                if self.pause.contains_key(&connection) {
+                    continue;
+                }
+                if let Err(e) = self.hear(&open[&connection], &repo, &here)? {
+                    self.rest(&connection, &e);
+                    for t in here {
+                        self.core.sync_failed(&t.link, &e.text())?;
+                    }
+                }
+            }
+        }
+        for w in self.core.sync_words(&talks)? {
+            if self.stuck.contains(&w.comment) || self.pause.contains_key(&w.talk.connection) {
+                continue;
+            }
+            if let Err(e) = self.word(&open[&w.talk.connection], &w)? {
+                self.stuck.insert(w.comment);
+                self.rest(&w.talk.connection, &e);
+                self.core.sync_failed(&w.talk.link, &format!("Ein Kommentar ging nicht hinaus. {}", e.text()))?;
+            }
+        }
+        Ok(())
+    }
+
+    fn heard(&self, t: &Talk, remarks: &[Remark]) -> Done {
+        match self.core.sync_heard(t, remarks) {
+            Err(CoreError::Forbidden | CoreError::NotFound(_)) => self.core.sync_failed(&t.link, "Das Konto dieser Verbindung darf das Board nicht mehr bearbeiten."),
+            other => other,
+        }
+    }
+
+    /// One question for a whole repository, and one for each issue whose
+    /// comments are new here.
+    fn hear(&self, access: &Access, repo: &str, talks: &[&Talk]) -> Result<Answer<()>, CoreError> {
+        let hub = GitHub::new(&self.agent, access);
+        let mark = self.core.sync_heard_since(&access.id, repo)?.unwrap_or_else(|| pinboard_core::util::ago(300));
+        for t in talks.iter().filter(|t| !t.seen) {
+            match hub.remarks(repo, Some(&t.number), None) {
+                Ok(all) => self.heard(t, &all.into_iter().map(|(_, r)| r).collect::<Vec<_>>())?,
+                Err(e) => return Ok(Err(e)),
+            }
+        }
+        let all = match hub.remarks(repo, None, Some(&mark)) { Ok(v) => v, Err(e) => return Ok(Err(e)) };
+        let last = all.iter().map(|(_, r)| r.updated_at.clone()).max();
+        let mut by_issue: HashMap<String, Vec<Remark>> = HashMap::new();
+        for (issue, r) in all {
+            by_issue.entry(issue).or_default().push(r);
+        }
+        for t in talks.iter().filter(|t| t.seen) {
+            if let Some(remarks) = by_issue.get(&t.number) {
+                self.heard(t, remarks)?;
+            }
+        }
+        self.core.sync_heard_until(&access.id, repo, last.as_deref().unwrap_or(&mark))?;
+        Ok(Ok(()))
+    }
+
+    fn word(&self, access: &Access, w: &Word) -> Result<Answer<()>, CoreError> {
+        let (hub, repo) = (GitHub::new(&self.agent, access), &w.talk.repo);
+        let id = w.remote_id.as_deref().unwrap_or_default();
+        let (answer, after) = match w.want {
+            Want::Create => {
+                if w.uncertain {
+                    // Perhaps it is there already and only the answer was lost.
+                    match hub.remarks(repo, Some(&w.talk.number), None) {
+                        Ok(all) => self.heard(&w.talk, &all.into_iter().map(|(_, r)| r).collect::<Vec<_>>())?,
+                        Err(e) => return Ok(Err(e)),
+                    }
+                    if !self.core.sync_word_open(w)? {
+                        return Ok(Ok(()));
+                    }
+                }
+                self.core.sync_word_sending(w)?;
+                match hub.say(repo, &w.talk.number, &w.text) {
+                    Ok(id) => (Ok(()), Some(id)),
+                    Err(e) => return Ok(Err(e)),
+                }
+            }
+            Want::Compare => (hub.say_again(repo, id, &w.text), Some(id.to_owned())),
+            Want::Delete => (hub.unsay(repo, id), None),
+        };
+        // Somebody has deleted it over there: here it stays as it is.
+        match answer {
+            Ok(()) | Err(Problem::Missing) => self.core.sync_word_sent(w, after.as_deref())?,
+            Err(e) => return Ok(Err(e)),
         }
         Ok(Ok(()))
     }

@@ -120,6 +120,7 @@
 [data-swatch=yellow] { --paper: var(--n-yellow); } [data-swatch=blue] { --paper: var(--n-blue); } [data-swatch=green] { --paper: var(--n-green); } [data-swatch=pink] { --paper: var(--n-pink); } [data-swatch=white] { --paper: var(--n-white); }
 dialog.modal { color: var(--color-base-content); }
 .modal-box.pb-note-box { max-width: 1040px; width: calc(100vw - 2rem); padding: 0; border-top: 8px solid var(--paper); display: grid; grid-template-columns: minmax(0, 1fr) 340px; max-height: min(780px, calc(100dvh - 3rem)); }
+.pb-note-top-close { display: none; }
 .pb-note-main { padding: 24px 28px; overflow: auto; display: flex; flex-direction: column; gap: 16px; }
 .pb-note-side { padding: 20px 24px; background: var(--color-base-200); overflow: auto; display: flex; flex-direction: column; gap: 18px; border-left: 1px solid var(--color-base-300); }
 .pb-title { font-size: 24px; line-height: 32px; font-weight: 600; width: 100%; background: transparent; border: 0; border-bottom: 1px solid transparent; field-sizing: content; resize: none; }
@@ -169,6 +170,7 @@ dialog.modal { color: var(--color-base-content); }
 .pb-mobile-add { position: absolute; inset-inline: 16px; bottom: 16px; z-index: 20; }
 @media (max-width: 860px) {
   .modal-box.pb-note-box { grid-template-columns: 1fr; overflow: auto; max-height: calc(100dvh - 2rem); }
+  .pb-note-main > .pb-note-top-close { display: block; position: sticky; top: 8px; z-index: 40; align-self: flex-end; margin: -12px -16px -46px 0; background: var(--color-base-100); border-radius: 10px; } .pb-note-side [aria-label=Schließen] { display: none; }
   .pb-note-main, .pb-note-side { overflow: visible; } .pb-note-side { border-left: 0; border-top: 1px solid var(--color-base-300); }
 }
 
@@ -206,5 +208,31 @@ button.pb-twist { cursor: pointer; } button.pb-twist:hover { background: color-m
 @keyframes pb-listen { 50% { box-shadow: 0 0 0 6px color-mix(in oklab, var(--color-error) 30%, transparent); } }
 @media (prefers-reduced-motion: reduce) { .pb-mic[aria-pressed="true"] { animation: none; } }
 .pb-mobile-mic { position: absolute; right: 16px; bottom: 16px; z-index: 20; background: var(--color-base-100); } .pb-mobile-add:has(+ .pb-mobile-mic) { right: 72px; }
+/* Opened by its address, the box itself has the focus; that needs no frame. */
+.modal-box:focus, .modal-box:focus-visible { outline: none; }
+.pb-menu .lucide { flex: none; }
+
+/* ---- who looks after it, comments, the bell */
+.pb-who { display: flex; margin: -4px -4px -4px 0; } .pb-who .pb-face { width: 24px; height: 24px; font-size: 9px; border-color: var(--paper); }
+.pb-foot .pb-check { margin-left: -4px; }
+.pb-check.is-plain { margin: 0 -4px 0 -8px; --n-ink2: var(--muted); }
+.pb-row-link { flex: 1; min-width: 0; overflow-wrap: anywhere; } .pb-row-link small { display: block; color: var(--muted); font-size: var(--text-xs); } .pb-row-link:hover { text-decoration: underline; }
+.pb-talk-box { border-top: 1px solid var(--color-base-300); padding-top: 16px; }
+.pb-talk { display: flex; flex-direction: column; gap: 16px; } .pb-talk:not(:empty) { margin-bottom: 16px; }
+.pb-comment { display: flex; gap: 10px; align-items: flex-start; } .pb-comment > div { flex: 1; min-width: 0; font-size: var(--text-sm); }
+.pb-comment-head { display: flex; flex-wrap: wrap; gap: 0 8px; align-items: baseline; } .pb-comment-head span { color: var(--muted); font-size: var(--text-xs); }
+.pb-face[data-kind=github] { background: #3F3F46; }
+.pb-writer { display: flex; flex-direction: column; gap: 8px; } .pb-writer-field { position: relative; }
+.pb-say { min-height: 64px; field-sizing: content; max-height: 40vh; }
+.pb-names { position: absolute; left: 0; bottom: calc(100% + 4px); z-index: 30; width: min(280px, 100%); padding: 6px; border-radius: 14px; background: var(--color-base-100); border: 1px solid var(--color-base-300); box-shadow: 0 10px 30px rgb(0 0 0 / .25); }
+.pb-names button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 5px 8px; border-radius: 8px; font-size: var(--text-sm); text-align: left; cursor: pointer; }
+.pb-names button:is(:hover, [aria-selected=true]) { background: color-mix(in oklab, var(--color-base-content) 10%, transparent); } .pb-names small { display: block; color: var(--muted); font-size: var(--text-xs); }
+.pb-bell { position: relative; }
+.pb-bell-count { position: absolute; top: -2px; right: -4px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #C62828; color: #fff; font-size: 11px; line-height: 18px; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; }
+.pb-menu:has(.pb-inbox) { width: min(400px, calc(100vw - 16px)); }
+.pb-inbox { max-height: min(60vh, 480px); overflow: auto; } .pb-inbox > p { padding: 4px 10px 10px; }
+.pb-inbox button { align-items: flex-start; } .pb-inbox button > span:last-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pb-inbox .is-unread > span:last-child { font-weight: 600; } .pb-inbox q { display: block; quotes: none; color: var(--muted); font-weight: 400; } .pb-inbox small { font-weight: 400; }
+.pb-face.is-due { background: #B45309; }
 /* Messages stand above the buttons at the bottom of a board. */
 .pb-toasts { bottom: 80px; }

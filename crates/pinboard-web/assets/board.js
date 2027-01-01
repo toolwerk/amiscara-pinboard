@@ -229,8 +229,10 @@ function noteEl(n) {
     n.child && !child ? h('p', { class: 'pb-text' }, 'Zeigt auf ein Board, auf das du keinen Zugriff hast.') : null,
     h('div', { class: 'pb-foot' }, h('div', { class: 'pb-meta' },
       n.due ? h('span', { class: !n.done && n.due < today() ? 'is-late' : '' }, icon('calendar', 'size-3.5'), !n.done && n.due < today() ? `überfällig, ${dateText(n.due)}` : dateText(n.due)) : null,
-      n.checklist ? h('span', {}, icon('list-checks', 'size-3.5'), `${n.checklist.done} von ${n.checklist.total}`) : null, linkMarks(n),
+      n.checklist ? h('span', {}, icon('list-checks', 'size-3.5'), `${n.checklist.done} von ${n.checklist.total}`) : null,
+      n.comments ? h('span', { title: n.comments === 1 ? 'Ein Kommentar' : `${n.comments} Kommentare` }, icon('messages-square', 'size-3.5'), n.comments) : null, linkMarks(n),
       writers(n.id).length ? writingEl(writers(n.id)) : null),
+    n.assignee ? h('span', { class: 'pb-who', title: `Zuständig: ${n.assignee.name}` }, face(n.assignee, true), h('span', { class: 'sr-only' }, `Zuständig: ${n.assignee.name}`)) : null,
     h('button', { type: 'button', class: 'pb-check', disabled: !edit, 'aria-pressed': String(n.done), 'aria-label': n.done ? `„${n.title}“ wieder öffnen` : `„${n.title}“ auf erledigt setzen`, onclick: () => act('note_done', { note: n.id, done: !n.done }) }, h('span', {}, n.done ? icon('check', 'size-3') : null))));
   const show = () => openNote(n.id, { reload });
   el.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target === el) show(); });
@@ -345,6 +347,8 @@ function noteMenu(anchor, n) {
   const others = free() ? [] : board.columns.filter((c) => c.id !== n.column_id);
   menu(anchor, [
     { icon: n.done ? 'rotate-ccw' : 'check', text: n.done ? 'Wieder öffnen' : 'Auf erledigt setzen', run: () => act('note_done', { note: n.id, done: !n.done }) },
+    n.assignee?.id === app.me.id ? { icon: 'user', text: 'Nicht mehr zuständig sein', run: () => act('note_update', { note: n.id, assignee: '' }) }
+      : { icon: 'user-plus', text: 'Selbst übernehmen', sub: n.assignee ? `Bisher: ${n.assignee.name}` : null, run: () => act('note_update', { note: n.id, assignee: app.me.id }) },
     n.child ? (n.child.accessible ? { icon: 'arrow-up-right', text: 'Board öffnen', run: () => go(`/board/${n.child.id}`) } : null)
       : { icon: 'square-kanban', text: 'In Board verwandeln', run: () => act('note_to_board', { note: n.id }, `„${n.title}“ ist jetzt ein Board`) },
     n.child ? { icon: 'unlink', text: 'Verweis auf das Board lösen', sub: 'Zettel und Board bleiben', run: () => act('note_link_board', { note: n.id }, `Verweis von „${n.title}“ gelöst`) }
@@ -384,6 +388,7 @@ function options(anchor) {
       { icon: 'pencil', text: 'Board umbenennen', run: () => ask('Board umbenennen', 'Titel', board.title, 'Speichern', (title) => act('board_update', { board: board.id, title })) }] : []),
     board.role === 'manage' ? { icon: 'code-xml', text: board.repo ? 'GitHub-Repo' : 'Mit GitHub-Repo verbinden', sub: board.repo ? (board.repo.error ? 'Der Abgleich klappt gerade nicht' : board.repo.repo) : null, run: () => boardRepo(board, reload) } : null,
     { icon: 'history', text: 'Verlauf', run: showHistory },
+    { icon: 'download', text: 'Exportieren', sub: 'Mit Bildern und Unterboards', run: () => location.assign(`/export/${board.id}`) },
     board.role === 'manage' ? { icon: 'trash-2', text: 'Board löschen', run: () => confirmDialog('Board löschen', `„${board.title}“ kommt in den Papierkorb. Dort kannst du es wiederherstellen.`, 'Board löschen', async () => {
       const parent = parents().at(-1)?.href;
       await api('board_delete', { board: board.id });

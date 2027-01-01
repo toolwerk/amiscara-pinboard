@@ -1,0 +1,38 @@
+# Handbuch
+
+Jede Funktion des Pinboards, einzeln beschrieben.
+
+**Anfangen**
+
+- [Einrichten und aktualisieren](einrichten.md): Container starten, erstes Konto, Reverse Proxy, alle Variablen
+
+**Mit der Tafel arbeiten**
+
+- [Boards](boards.md): Anordnungen, Spalten, Unterboards, Zoom, Suche, Verlauf, Papierkorb, Handy
+- [Zettel](zettel.md): Text, Checklisten, Bilder, Icons, Fälligkeit, erledigt, verschieben
+- [Zettel diktieren](diktat.md): Titel und Text sprechen statt tippen
+- [Darstellung](darstellung.md): hell und dunkel, Farben, Untergrund, Tasten
+
+**Zusammen arbeiten**
+
+- [Teilen und gleichzeitig arbeiten](zusammenarbeit.md): Rechte, Gruppen, Mauszeiger, zwei am selben Text
+- [Zuständige und Kommentare](zustaendige-und-kommentare.md): wer sich kümmert, „Meine Zettel“, @Name
+- [Benachrichtigungen](benachrichtigungen.md): Glocke, Browser, Mail, ntfy
+
+**Verbinden und automatisieren**
+
+- [Nextcloud und GitHub](verbindungen.md): Aufgaben, Termine, Issues und ihre Kommentare
+- [Command Line](command-line.md): alle Befehle
+- [MCP und API](mcp-und-api.md): KI und eigene Skripte anbinden
+
+**Verwalten**
+
+- [Personen, Gruppen, Dienste](verwaltung.md): Konten, Passwörter, Token
+- [Anmeldung über Keycloak](keycloak.md)
+- [Sicherung und Export](sicherung-und-export.md): nächtliche Sicherung, zurückspielen, Boards mitnehmen
+
+**Hintergrund**
+
+- [Konzept](konzept.md), [Architektur](architektur.md), [Umsetzungsplan](umsetzungsplan.md), [Mockups](mockups/README.md), [Logo](logo/README.md)
+
+Die Bilder entstehen mit `scripts/bilder.py` aus Beispieldaten.

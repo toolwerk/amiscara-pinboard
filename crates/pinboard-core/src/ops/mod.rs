@@ -4,8 +4,10 @@
 pub mod accounts;
 pub mod boards;
 pub mod groups;
+pub mod house;
 pub mod links;
 pub mod notes;
+pub mod talk;
 
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -70,9 +72,20 @@ pub static OPS: &[OpSpec] = &[
     op!("column_create", Write, boards::ColumnCreateArgs, boards::column_create, "Legt eine Spalte an. marks_done=true macht sie zur Spalte für Erledigtes; davon gibt es höchstens eine je Board."),
     op!("column_update", Write, boards::ColumnUpdateArgs, boards::column_update, "Ändert Titel, Lage oder marks_done einer Spalte (column ist die Id)."),
     op!("column_delete", Destructive, boards::ColumnArgs, boards::column_delete, "Löscht eine Spalte. Ihre Zettel bleiben und liegen danach frei auf der Tafel."),
-    op!("note_get", Read, notes::NoteArgs, notes::get, "Zeigt einen Zettel (note ist seine Nummer) mit Text, HTML-Fassung und Verlauf."),
-    op!("note_create", Write, notes::CreateArgs, notes::create, "Legt einen Zettel an. body ist Markdown, „- [ ] Text“ wird zur Checkliste. column ist Id oder Titel einer Spalte; ohne column liegt der Zettel frei. due als JJJJ-MM-TT. color: yellow, blue, green, pink, white."),
-    op!("note_update", Write, notes::UpdateArgs, notes::update, "Ändert Titel, Text, Farbe, Fälligkeit, Icon (icon: Name aus icon_list) oder Titelbild (cover: Id eines Bildes dieses Zettels). Nicht genannte Felder bleiben, ein leerer Text bei due, icon oder cover nimmt die Angabe weg."),
+    op!("note_get", Read, notes::NoteArgs, notes::get, "Zeigt einen Zettel (note ist seine Nummer) mit Text, HTML-Fassung, Kommentaren (comment_list) und Verlauf."),
+    op!("note_create", Write, notes::CreateArgs, notes::create, "Legt einen Zettel an. body ist Markdown, „- [ ] Text“ wird zur Checkliste. column ist Id oder Titel einer Spalte; ohne column liegt der Zettel frei. due als JJJJ-MM-TT. color: yellow, blue, green, pink, white. assignee: wer zuständig ist."),
+    op!("note_update", Write, notes::UpdateArgs, notes::update, "Ändert Titel, Text, Farbe, Fälligkeit, zuständiges Konto (assignee), Icon (icon: Name aus icon_list) oder Titelbild (cover: Id eines Bildes dieses Zettels). Nicht genannte Felder bleiben, ein leerer Text bei due, assignee, icon oder cover nimmt die Angabe weg."),
+    op!("assigned_list", Read, talk::AssignedArgs, talk::assigned_list, "Listet über alle Boards die offenen Zettel, für die jemand zuständig ist, ohne account die eigenen."),
+    op!("comment_add", Write, talk::CommentAddArgs, talk::comment_add, "Schreibt einen Kommentar zu einem Zettel. @Name benachrichtigt eine Person oder Gruppe, die das Board sieht. Die zuständige Person und alle, die dort schon kommentiert haben, hören auch davon."),
+    op!("comment_update", Write, talk::CommentUpdateArgs, talk::comment_update, "Ändert einen eigenen Kommentar."),
+    op!("comment_delete", Destructive, talk::CommentArgs, talk::comment_delete, "Löscht einen eigenen Kommentar, mit dem Recht manage auch fremde."),
+    op!("notification_list", Read, talk::NotificationArgs, talk::notification_list, "Listet die eigenen Benachrichtigungen, neueste zuerst: assigned (zuständig geworden), mention (erwähnt), comment (neuer Kommentar), due (fällig)."),
+    op!("notification_read", Write, talk::ReadArgs, talk::notification_read, "Markiert eigene Benachrichtigungen als gelesen: eine (notification), alle zu einem Zettel (note) oder ohne Angabe alle."),
+    op!("notify_get", Read, Nothing, talk::notify_get, "Zeigt, wohin die eigenen Benachrichtigungen außerhalb des Browsers gehen."),
+    op!("notify_set", Write, talk::NotifyArgs, talk::notify_set, "Stellt ein, ob eigene Benachrichtigungen auch per Mail oder ntfy kommen und welche.", true),
+    op!("board_export", Read, house::ExportArgs, house::board_export, "Gibt ein Board als Text zurück: markdown zum Lesen oder json mit allen Angaben."),
+    op!("backup_list", Read, Nothing, house::backup_list, "Zeigt die Sicherungen des Servers, nur für die Verwaltung."),
+    op!("backup_now", Write, Nothing, house::backup_now, "Startet eine Sicherung sofort, nur für die Verwaltung. Den Stand zeigt backup_list."),
     op!("icon_list", Read, Nothing, notes::icon_list, "Listet die Icons, die ein Zettel tragen kann."),
     op!("note_move", Write, notes::MoveArgs, notes::mv, "Verschiebt einen Zettel: mit column in eine Spalte (before: Nummer des Zettels, vor dem er liegen soll), mit x und y frei auf die Tafel, mit board auf ein anderes Board. Landet er in der Spalte für Erledigtes, ist er erledigt."),
     op!("note_done", Write, notes::DoneArgs, notes::done, "Setzt einen Zettel auf erledigt oder mit done=false wieder auf offen. Gibt es eine Spalte für Erledigtes, wandert er dorthin und beim Öffnen wieder zurück."),
@@ -93,6 +106,7 @@ pub static OPS: &[OpSpec] = &[
     op!("connection_refresh", Write, Nothing, links::connection_refresh, "Liest Kalender, Aufgabenlisten und Repos der eigenen Verbindungen neu ein, etwa bevor link_create eine neue Liste nutzt. Fertig, sobald connection_list refreshing=false zeigt."),
     op!("connection_remove", Destructive, links::ConnectionId, links::connection_remove, "Entfernt eine Verbindung samt ihren Verknüpfungen. Aufgaben, Termine und Issues bleiben dort, wo sie sind."),
     op!("link_create", Write, links::LinkCreateArgs, links::link_create, "Verknüpft einen Zettel in beide Richtungen mit einer Aufgabe (task) oder einem Termin (event) in Nextcloud oder mit einem GitHub-Issue (issue). Titel, Text, Erledigt und Fälligkeit werden abgeglichen; ändern beide Seiten dasselbe Feld, gilt die andere Seite und die Fassung von hier steht im Verlauf."),
+    op!("link_comments", Write, links::LinkCommentsArgs, links::link_comments, "Schaltet für ein verknüpftes GitHub-Issue den Abgleich der Kommentare ein oder aus. Nur was danach geschrieben wird, geht hinaus."),
     op!("link_remove", Destructive, links::LinkRemoveArgs, links::link_remove, "Löst eine Verknüpfung (link: Id aus links eines Zettels). Aufgabe und Termin verschwinden aus Nextcloud, ein Issue bleibt."),
     op!("board_repo_set", Write, links::BoardRepoArgs, links::board_repo_set, "Verbindet ein Board mit einem GitHub-Repo: Offene Issues werden zu Zetteln, mit create_issues neue Zettel zu Issues. Braucht manage."),
     op!("board_repo_remove", Destructive, boards::BoardArgs, links::board_repo_remove, "Löst die Verbindung eines Boards mit einem Repo. Zettel und Issues bleiben und bleiben einzeln verknüpft."),

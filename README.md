@@ -4,37 +4,46 @@ Kanban-Board und Notizzettel auf einer großen Tafel. Zettel hängen frei oder s
 
 ![Board mit drei Spalten, freien Zetteln und einem Unterboard](docs/bilder/board-hell.png)
 
-**Stand:** Version 0.4.3. Was noch kommt, steht im [Umsetzungsplan](docs/umsetzungsplan.md).
+**Stand:** Version 0.5.0. Alles im Einzelnen erklärt das [Handbuch](docs/README.md), was noch kommt, steht im [Umsetzungsplan](docs/umsetzungsplan.md).
 
 ## Was es kann
 
-- Zettel mit Markdown, Checklisten, Bildern, Farbe und Fälligkeitsdatum
-- Anordnung pro Board: gemischt, nur Spalten oder nur frei
-- Icon oder Titelbild für jeden Zettel
-- Zettel in ein Board verwandeln; der Zettel zeigt dann „n von y erledigt“
-- Erledigt-Haken an jedem Zettel. Gibt es eine Spalte für Erledigtes, wandert er dorthin
-- Mehrere Personen gleichzeitig auf einer Tafel, mit Mauszeigern und Schutz vor gegenseitigem Überschreiben
-- Boards mit Personen und Gruppen teilen, Rechte pro Board: Lesen, Bearbeiten, Verwalten
+**Tafel und Zettel**
+
+- [Anordnung pro Board](docs/boards.md): gemischt, nur Spalten oder nur frei. Zoom, Vollbild, in alle Richtungen verschieben
+- [Zettel](docs/zettel.md) mit Markdown, Checklisten, Bildern, Farbe, Icon, Fälligkeit und Erledigt-Haken
+- Jeder Zettel kann [selbst ein Board sein](docs/boards.md#boards-in-boards) und zeigt dann „n von y erledigt“
+- [Diktieren](docs/diktat.md): Taste `D` drücken, Titel sagen, fertig
+- [Verlauf](docs/boards.md#verlauf-und-rückgängig) mit Rückgängig für jede Änderung, egal woher sie kam
+
+**Im Team**
+
+- [Mehrere Personen gleichzeitig](docs/zusammenarbeit.md) auf einer Tafel, mit Mauszeigern und Schutz vor gegenseitigem Überschreiben
+- Boards mit Personen und Gruppen teilen: Lesen, Bearbeiten, Verwalten
+- [Zuständige Person, „Meine Zettel“ und Kommentare](docs/zustaendige-und-kommentare.md) mit `@Name`
+- [Benachrichtigungen](docs/benachrichtigungen.md) mit Glocke, im Browser, per Mail oder mit ntfy aufs Handy
+
+**Verbunden**
+
 - [Nextcloud](docs/verbindungen.md#nextcloud): Zettel als Aufgabe oder Termin, in beide Richtungen
-- [GitHub](docs/verbindungen.md#github): Zettel als Issue, oder ein ganzes Board mit einem Repo, in beide Richtungen
-- Anmeldung mit Passwort oder wahlweise über [Keycloak](docs/keycloak.md)
-- Eigene Zugänge für KI und Skripte, mit Token und eigenen Rechten
-- Zettel per Diktat: Taste `D` drücken, Titel sagen, fertig. Im offenen Zettel schreibt `D` den Text mit. `N` legt einen Zettel getippt an
-- Verlauf mit Rückgängig für jede Änderung, egal woher sie kam
-- Tafel in alle Richtungen verschieben, Zoom von 25 bis 200 Prozent, Vollbild
-- Hell und dunkel, Akzentfarbe, Untergrund und Muster wählbar
+- [GitHub](docs/verbindungen.md#github): Zettel als Issue samt Kommentaren, oder ein ganzes Board mit einem Repo
+- [Command Line](docs/command-line.md), [MCP und API](docs/mcp-und-api.md): alles, was mit der Maus geht, mit eigenen Zugängen für KI und Skripte
 
-| Dunkel | Ein Zettel mit Verknüpfungen |
+**Betrieb**
+
+- [Personen, Gruppen und Dienste](docs/verwaltung.md) im Browser verwalten, Anmeldung mit Passwort oder über [Keycloak](docs/keycloak.md)
+- [Sicherung jede Nacht](docs/sicherung-und-export.md), Export pro Board als Markdown und JSON
+- [Hell und dunkel](docs/darstellung.md), Akzentfarbe, Untergrund und Muster wählbar
+
+| Ein Zettel mit Kommentaren und Verknüpfungen | Meine Zettel |
 |---|---|
-| ![Dasselbe Board im Dunkelmodus](docs/bilder/board-dunkel.png) | ![Geöffneter Zettel mit Checkliste, Aufgabe und Termin](docs/bilder/zettel.png) |
+| ![Geöffneter Zettel mit Checkliste, Kommentaren, Aufgabe und Termin](docs/bilder/zettel.png) | ![Alle offenen Zettel einer Person, nach Fälligkeit](docs/bilder/meine-zettel.png) |
+| **Diktieren** | **Benachrichtigungen** |
+| ![Geöffneter Zettel, dessen Text gerade diktiert wird](docs/bilder/diktat.png) | ![Die Glocke mit neuen Nachrichten](docs/bilder/glocke.png) |
+| **Dunkel** | **Nur frei** |
+| ![Das Board im Dunkelmodus](docs/bilder/board-dunkel.png) | ![Tafel ohne Spalten](docs/bilder/anordnung-frei.png) |
 
-## Diktieren
-
-![Geöffneter Zettel, dessen Text gerade diktiert wird](docs/bilder/diktat.png)
-
-Auf dem Board öffnet `D` die Schnelleingabe: Titel sagen, nach der Pause ist der Zettel angelegt. Im offenen Zettel schreibt `D` oder „Text diktieren“ den Text mit, bis das Diktat beendet wird. „Neue Zeile“, „neuer Absatz“, „Punkt“, „Komma“, „Fragezeichen“, „Ausrufezeichen“ und „Doppelpunkt“ werden zu Zeichen. In einer Checkliste beginnt „neue Zeile“ den nächsten Punkt.
-
-Das Diktat nutzt die Spracherkennung des Browsers und braucht `https://` oder `localhost`. Chrome und Edge können sie auf dem Gerät ausführen, wenn das deutsche Sprachpaket geladen ist, das Pinboard bietet das an. Sonst kann der Browser die Aufnahme an seinen Hersteller schicken. Der Server des Pinboards bekommt nur den fertigen Text. Browser ohne Spracherkennung, etwa Firefox, zeigen das Mikrofon nicht.
+![Board, Zettel und Meine Zettel auf dem Handy](docs/bilder/handy.png)
 
 ## Einrichten
 
@@ -50,46 +59,27 @@ docker compose up -d --build
 
 Danach `http://localhost:8080` öffnen und das erste Konto anlegen. Das am besten sofort erledigen: Bis dahin kann es jeder tun, der die Adresse erreicht.
 
-Hinter einem Reverse Proxy mit HTTPS `PINBOARD_PUBLIC_URL` auf die öffentliche Adresse setzen.
-
-| Variable | Bedeutung | Vorgabe im Container |
-|---|---|---|
-| `PINBOARD_PUBLIC_URL` | Öffentliche Adresse | leer |
-| `PINBOARD_LISTEN` | Adresse und Port im Container | `0.0.0.0:8080` |
-| `PINBOARD_DATA` | Ordner für die Daten | `/data` |
-| `PINBOARD_LOG`, `PINBOARD_LOG_FORMAT` | Ausführlichkeit, `text` oder `json` | `info`, `text` |
+Alles Weitere, etwa Reverse Proxy, Variablen und verlorene Passwörter, steht unter [Einrichten und aktualisieren](docs/einrichten.md).
 
 **Neue Version einspielen:** `git pull`, `scripts/toolwerk-dist.sh`, dann `docker compose up -d --build`. Die Daten bleiben, die Datenbank wird beim Start angepasst.
 
-**Sicherung:** Alle Daten liegen im Volume unter `/data`, auch der Schlüssel `pinboard.key` für die Verbindungen. Container anhalten, Volume kopieren, wieder starten.
+## Command Line und MCP
 
-**Passwort vergessen:** `docker compose exec -T pinboard pinboard reset-password name@example.org`, das neue Passwort kommt über die Standardeingabe.
-
-## Command Line
-
-Das Programm im Container ist zugleich die Command Line. Ein Token gibt es unter Einstellungen, Mein Zugang. Die Command Line arbeitet mit dem Konto, zu dem das Token gehört.
+Das Programm im Container ist zugleich die Command Line. Ein Token gibt es unter Einstellungen, Mein Zugang.
 
 ```sh
 export PINBOARD_URL=https://pinboard.example.org PINBOARD_TOKEN=pin_…
-pinboard whoami
-pinboard boards
-pinboard add "Lampe tauschen" --board Dorfkino --due 2027-01-08
-pinboard move 48 --column "In Arbeit"
+pinboard add "Lampe tauschen" --board Dorfkino --due 2027-01-08 --assignee ich
+pinboard mine
+pinboard comment add 48 "@Berta Beispiel, passt Samstag?"
 pinboard done 48
-pinboard undo Dorfkino
 ```
-
-`pinboard ops` listet alle Vorgänge, `pinboard call` ruft jeden davon mit JSON auf.
-
-## MCP
 
 Für eine KI unter Einstellungen, Dienste einen Dienst mit Token anlegen und ihn auf den gewünschten Boards freigeben. Dann zum Beispiel:
 
 ```sh
 claude mcp add --transport http pinboard https://pinboard.example.org/mcp --header "Authorization: Bearer pin_…"
 ```
-
-Konten, Token, Passwörter und Verbindungen lassen sich über MCP bewusst nicht anlegen.
 
 ## Entwickeln
 
@@ -101,13 +91,7 @@ cargo run -p pinboard-app -- serve
 
 Ohne Zugriff auf Toolwerk UI laufen die Tests mit `PINBOARD_WITHOUT_TOOLWERK=1`. Die Oberfläche hat dann kein Aussehen.
 
-- [Konzept](docs/konzept.md)
-- [Architektur](docs/architektur.md)
-- [Umsetzungsplan](docs/umsetzungsplan.md)
-- [Keycloak](docs/keycloak.md)
-- [Nextcloud und GitHub](docs/verbindungen.md)
-- [Mockups](docs/mockups/README.md)
-- [Logo](docs/logo/README.md)
+[Architektur](docs/architektur.md), [Konzept](docs/konzept.md) und alles andere listet das [Handbuch](docs/README.md). Die Bilder macht `scripts/bilder.py` neu.
 
 ## Lizenz
 

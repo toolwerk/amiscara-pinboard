@@ -4,7 +4,9 @@ import { h, icon, noteIcon, api, toast, menu, closeMenu, dialog, dateText, today
 import { boardPage, refreshBoard, leaveBoard } from './board.js';
 import { settingsPage } from './settings.js';
 import { setFull } from './view.js';
-import { connected } from './live.js';
+import { connected, follow } from './live.js';
+import { minePage } from './talk.js';
+import { startBell } from './notices.js';
 import { forest, navTree, reveal } from './tree.js';
 
 const $ = (id) => document.getElementById(id);
@@ -16,7 +18,7 @@ export async function loadBoards() {
 }
 
 export function go(path) {
-  if (path !== location.pathname) history.pushState(null, '', path);
+  if (path !== location.pathname + location.search) history.pushState(null, '', path);
   route();
 }
 
@@ -36,12 +38,12 @@ function group(title, items) {
 
 function renderMenu() {
   const path = location.pathname;
-  const area = path.startsWith('/einstellungen') ? 'settings' : path === '/faellig' ? 'due' : 'boards';
+  const area = path.startsWith('/einstellungen') ? 'settings' : path === '/faellig' ? 'due' : path === '/meine' ? 'mine' : 'boards';
   const rail = (id, href, name, text) => h('div', { class: 'tooltip tooltip-right tooltip-primary', 'data-tip': text },
     h('a', { href, class: `btn btn-ghost btn-square rail-item${area === id ? ' rail-active' : ''}`, 'aria-label': text, 'aria-current': area === id ? 'true' : null }, icon(name, 'size-5')));
   $('rail').replaceChildren(
     h('a', { href: '/', class: 'rail-brand', 'aria-label': 'Pinboard, zur Übersicht' }, h('img', { src: '/assets/mark.svg', width: 34, height: 34, alt: '' })),
-    rail('boards', '/', 'square-kanban', 'Boards'), rail('due', '/faellig', 'calendar-clock', 'Fällig'), rail('settings', '/einstellungen/darstellung', 'settings', 'Einstellungen'),
+    rail('boards', '/', 'square-kanban', 'Boards'), rail('mine', '/meine', 'user', 'Meine Zettel'), rail('due', '/faellig', 'calendar-clock', 'Fällig'), rail('settings', '/einstellungen/darstellung', 'settings', 'Einstellungen'),
     h('span', { class: 'flex-1' }),
     h('button', { type: 'button', class: 'rail-user cursor-pointer', 'aria-label': `Benutzermenü, ${app.me.name}`, onclick: (e) => menu(e.currentTarget, [
       { title: app.me.name },
@@ -58,8 +60,8 @@ function renderMenu() {
   const trees = forest(app.boards);
   const again = (id) => { renderMenu(); document.querySelector(`#subnav-groups [data-branch="${id}"] .pb-twist`)?.focus(); };
   const groups = area === 'settings'
-    ? [group('', [item('/einstellungen/darstellung', 'palette', 'Darstellung'), item('/einstellungen/zugaenge', 'key-round', 'Mein Zugang'), item('/einstellungen/verbindungen', 'plug-zap', 'Verbindungen'), item('/einstellungen/papierkorb', 'trash-2', 'Papierkorb')]),
-      app.me.is_admin ? group('Verwaltung', [item('/einstellungen/personen', 'user', 'Personen'), item('/einstellungen/gruppen', 'users', 'Gruppen'), item('/einstellungen/dienste', 'sparkles', 'Dienste')]) : null]
+    ? [group('', [item('/einstellungen/darstellung', 'palette', 'Darstellung'), item('/einstellungen/zugaenge', 'key-round', 'Mein Zugang'), item('/einstellungen/benachrichtigungen', 'bell', 'Benachrichtigungen'), item('/einstellungen/verbindungen', 'plug-zap', 'Verbindungen'), item('/einstellungen/papierkorb', 'trash-2', 'Papierkorb')]),
+      app.me.is_admin ? group('Verwaltung', [item('/einstellungen/personen', 'user', 'Personen'), item('/einstellungen/gruppen', 'users', 'Gruppen'), item('/einstellungen/dienste', 'sparkles', 'Dienste'), item('/einstellungen/sicherung', 'archive', 'Sicherung')]) : null]
     : [group('', navTree(trees.filter((t) => t.board.own), link, again)), group('Mit mir geteilt', navTree(trees.filter((t) => !t.board.own), link, again))];
   $('subnav').replaceChildren(
     h('div', { class: 'sn-head flex h-12 shrink-0 items-center gap-1 px-4' }, h('span', { id: 'subnav-title', class: 'flex-1 text-lg font-semibold tracking-tight' }, area === 'settings' ? 'Einstellungen' : 'Boards')),
@@ -118,9 +120,12 @@ async function route() {
   if (path !== '/' && !path.startsWith('/board/')) setFull(false);
   if (path.startsWith('/board/')) reveal(app.boards, decodeURIComponent(path.slice(7)));
   renderMenu();
+  const quiet = () => {};
+  if (path !== '/' && !path.startsWith('/board/')) follow('', { change: quiet, people: quiet, again: quiet });
   try {
     if (path.startsWith('/einstellungen/')) await settingsPage(path.split('/')[2]);
     else if (path === '/faellig') await duePage();
+    else if (path === '/meine') await minePage();
     else {
       const id = path.startsWith('/board/') ? decodeURIComponent(path.slice(7)) : home()?.id;
       if (id) await boardPage(id, Number(new URLSearchParams(location.search).get('zettel')) || null);
@@ -198,4 +203,5 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) refr
   search();
   await loadBoards();
   await route();
+  startBell();
 })().catch((e) => toast(e.message, true));

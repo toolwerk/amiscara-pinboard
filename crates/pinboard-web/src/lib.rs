@@ -175,6 +175,29 @@ async fn image(State(web): State<Web>, Path(id): Path<String>, headers: HeaderMa
     Ok(([(header::CONTENT_TYPE, mime), (header::CACHE_CONTROL, "private, max-age=86400, immutable".into())], bytes).into_response())
 }
 
+/// Leaves only what every browser understands in a header.
+fn percent(text: &str) -> String {
+    text.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
+}
+
+/// A board with the boards below it and all pictures, as one file.
+async fn export(State(web): State<Web>, Path(board): Path<String>, headers: HeaderMap) -> ApiResult {
+    let (name, bytes) = blocking(move || {
+        let who = authenticate(&web.core, &headers)?;
+        let export = web.core.export(&who, &board)?;
+        let broken = |e: &dyn std::fmt::Display| CoreError::Internal(format!("export: {e}"));
+        let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        for (path, bytes) in export.files {
+            zip.start_file(path, zip::write::SimpleFileOptions::default()).map_err(|e| broken(&e))?;
+            std::io::Write::write_all(&mut zip, &bytes).map_err(|e| broken(&e))?;
+        }
+        Ok((export.name, zip.finish().map_err(|e| broken(&e))?.into_inner()))
+    })
+    .await?;
+    let file = format!("attachment; filename=\"board.zip\"; filename*=UTF-8''{}.zip", percent(&name));
+    Ok(([(header::CONTENT_TYPE, "application/zip".to_owned()), (header::CONTENT_DISPOSITION, file)], bytes).into_response())
+}
+
 async fn health(State(web): State<Web>) -> ApiResult {
     blocking(move || web.core.health()).await?;
     Ok(Json(json!({"status": "ok", "version": env!("CARGO_PKG_VERSION")})).into_response())
@@ -310,6 +333,8 @@ pub fn router(web: Web) -> Router {
         .route("/board/{id}", get(app))
         .route("/einstellungen/{page}", get(app))
         .route("/faellig", get(app))
+        .route("/meine", get(app))
+        .route("/export/{board}", get(export))
         .route("/anmelden", get(access))
         .route("/einrichten", get(access))
         .route("/oidc/start", get(oidc_start))

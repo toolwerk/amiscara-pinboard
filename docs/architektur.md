@@ -8,13 +8,14 @@ Ein Rust-Programm, eine SQLite-Datei. Kein weiterer Dienst.
 | `pinboard-web` | Seiten, Dateien der Oberfläche, Sitzungen, REST-API |
 | `pinboard-mcp` | MCP über Streamable HTTP unter `/mcp` |
 | `pinboard-sync` | Abgleich mit Nextcloud (CalDAV) und GitHub im Hintergrund |
+| `pinboard-house` | Hausmeister im Hintergrund: Mail, ntfy, Fälligkeiten, Sicherung |
 | `pinboard-app` | Das Programm `pinboard`: Server und Command Line |
 
 ## Eine Tabelle für alle Vorgänge
 
 Jeder Vorgang steht einmal in `ops::OPS`: Name, Beschreibung, Schema der Angaben, Funktion. Daraus entstehen die REST-API (`POST /api/v1/<vorgang>`), die MCP-Werkzeuge und `pinboard call`. Die Web-Oberfläche nutzt dieselbe API. So kann keine Bedienung mehr oder weniger als die andere, und Rechte werden an genau einer Stelle geprüft.
 
-Ausnahme: Konten, Token und Verbindungen anlegen und Passwörter ändern sind als `secret` markiert und erscheinen nicht in MCP. Eine KI soll sich keine weiteren Zugänge verschaffen können. Die Beschreibung der API liegt unter `/api/openapi.json`.
+Ausnahme: Konten, Token und Verbindungen anlegen, Passwörter ändern und die Ziele von Benachrichtigungen setzen sind als `secret` markiert und erscheinen nicht in MCP. Eine KI soll sich keine weiteren Zugänge verschaffen können. Die Beschreibung der API liegt unter `/api/openapi.json`.
 
 ## Verlauf und gleichzeitige Änderungen
 
@@ -36,11 +37,23 @@ Zu jeder Verknüpfung ist der Stand beider Seiten nach dem letzten Abgleich gesp
 
 Der Abgleich handelt im Namen des Kontos, dem die Verbindung gehört. Darf es das Board nicht mehr bearbeiten, geht nichts mehr hinaus und nichts mehr herein. Einträge in Nextcloud werden zeilenweise geändert, damit Uhrzeit, Ort und Erinnerungen bleiben. Bilder bleiben im Pinboard.
 
+**Kommentare** haben eine eigene, einfachere Regel: Jeder gehört dem, der ihn geschrieben hat, also gibt es keinen Konflikt. Gespeichert ist der Text, den der andere Dienst zuletzt bekommen hat. Vor dem Senden wird ein Kommentar als unterwegs markiert. Geht die Antwort verloren, sucht der nächste Versuch erst nach ihm, statt ihn doppelt zu schreiben.
+
+## Benachrichtigungen
+
+Der Kern schreibt sie in derselben Transaktion wie die Änderung selbst. Die Sicht `inbox` zeigt nur, was noch gilt: Zugriff, Zettel, Kommentar und Anlass werden bei jedem Lesen geprüft, auch vor dem Versand. Der Strom unter `/api/live` sagt nur, dass es etwas Neues gibt, nicht was.
+
+Mail und ntfy verschickt `pinboard-house` in einem eigenen Thread. Eine Nachricht gilt erst nach der Zusage des Gegenübers als gesendet. Bricht der Server genau dazwischen ab, kommt sie im schlimmsten Fall doppelt.
+
+## Sicherung
+
+Die Kopie entsteht mit `VACUUM INTO` über eine eigene Verbindung, der Server arbeitet dabei weiter. Sie heißt erst nach einer Prüfung wie eine Sicherung. Der Schlüssel `pinboard.key` bleibt absichtlich draußen: Kopien liegen oft an weniger geschützten Orten.
+
 ## Sicherheit
 
 - Passwörter mit Argon2id, Token und Sitzungen nur als Prüfsumme gespeichert
 - Keycloak über OpenID Connect mit Code, PKCE, `state` und `nonce`. Das ID-Token kommt direkt vom Dienst über HTTPS, unverschlüsselte Adressen werden abgelehnt
-- Passwörter und Token für Nextcloud und GitHub mit XChaCha20-Poly1305 verschlüsselt. Der Schlüssel liegt in `pinboard.key` neben der Datenbank, nicht in ihr. Sie werden nur über HTTPS gesendet, Umleitungen werden nicht verfolgt
+- Passwörter und Token für Nextcloud, GitHub und ntfy mit XChaCha20-Poly1305 verschlüsselt. Der Schlüssel liegt in `pinboard.key` neben der Datenbank, nicht in ihr. Sie werden nur über HTTPS gesendet, Umleitungen werden nicht verfolgt
 - Cookie `HttpOnly` und `SameSite`, bei HTTPS `Secure`. Schreibende Anfragen aus dem Browser prüfen die Herkunft
 - Inhaltsrichtlinie ohne Skripte und Stile im Dokument, keine Dateien von fremden Servern
 - Markdown wird auf dem Server zu bereinigtem HTML

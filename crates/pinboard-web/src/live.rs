@@ -73,6 +73,10 @@ impl Hub {
     }
 
     fn people(seats: &mut HashMap<String, Seat>, board: &str) {
+        // Who is on no board is nobody's neighbour.
+        if board.is_empty() {
+            return;
+        }
         let mut here: Vec<Presence> = seats.values().filter(|s| s.board == board).map(|s| s.presence.clone()).collect();
         here.sort_by(|a, b| a.id.cmp(&b.id));
         Self::say(seats, board, "", &Message::Say("people", json!(here).to_string()));
@@ -100,9 +104,13 @@ impl Hub {
         }
     }
 
-    /// Passes a change on to everybody who sees one of its boards.
+    /// Passes a change on to everybody who sees one of its boards, and tells
+    /// those with a new notification to look.
     pub fn changed(&self, event: &Event) {
         let mut seats = self.seats();
+        if !event.notify.is_empty() {
+            seats.retain(|_, s| !event.notify.contains(&s.presence.account) || s.tx.try_send(Message::Say("notice", "{}".into())).is_ok());
+        }
         for board in &event.boards {
             let text = json!({"board": event.board, "note": event.note, "account": event.account, "name": event.name,
                 "kind": event.kind, "channel": event.channel, "summary": event.summary});
@@ -128,12 +136,18 @@ impl Drop for Guard {
 
 #[derive(Deserialize)]
 pub(crate) struct Where {
+    /// Empty on a page without a board: only notifications arrive
+    #[serde(default)]
     board: String,
 }
 
 async fn may_stay(web: &Web, headers: &HeaderMap, board: &str) -> bool {
     let (core, headers, board) = (web.core.clone(), headers.clone(), board.to_owned());
-    blocking(move || Ok(core.may_read(&authenticate(&core, &headers)?, &board))).await.unwrap_or(false)
+    blocking(move || {
+        let who = authenticate(&core, &headers)?;
+        Ok(board.is_empty() || core.may_read(&who, &board))
+    })
+    .await.unwrap_or(false)
 }
 
 pub(crate) async fn stream(State(web): State<Web>, Query(at): Query<Where>, headers: HeaderMap) -> ApiResult {
@@ -141,7 +155,7 @@ pub(crate) async fn stream(State(web): State<Web>, Query(at): Query<Where>, head
     let (asked, board) = (headers.clone(), at.board.clone());
     let who = blocking(move || {
         let who = authenticate(&core, &asked)?;
-        if core.may_read(&who, &board) { Ok(who) } else { Err(CoreError::NotFound("Dieses Board gibt es nicht.".into())) }
+        if board.is_empty() || core.may_read(&who, &board) { Ok(who) } else { Err(CoreError::NotFound("Dieses Board gibt es nicht.".into())) }
     })
     .await?;
     let (key, rx) = web.hub.enter(&who, &at.board)?;
@@ -198,6 +212,9 @@ pub(crate) async fn signal(State(web): State<Web>, headers: HeaderMap, Json(body
     if let Some(writes) = writes {
         seat.presence.writes = writes;
         Hub::people(&mut seats, &board);
+    }
+    if board.is_empty() {
+        return StatusCode::NO_CONTENT.into_response();
     }
     if let Some((x, y)) = signal.at.filter(|(x, y)| x.is_finite() && y.is_finite()) {
         Hub::say(&mut seats, &board, &signal.key, &Message::Say("mouse", json!({"id": id, "x": x.round(), "y": y.round()}).to_string()));

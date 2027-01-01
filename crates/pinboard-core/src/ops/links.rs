@@ -93,7 +93,7 @@ pub struct ConnectionArgs {
 
 /// The password goes there with every request, so only encrypted, except
 /// to this computer.
-fn check_url(url: &str) -> Result<String> {
+pub(super) fn check_url(url: &str) -> Result<String> {
     let mut url = url.trim().trim_end_matches('/').to_owned();
     if let Some(at) = url.find("/index.php").or_else(|| url.find("/apps/")).or_else(|| url.find("/remote.php")) {
         url.truncate(at);
@@ -244,6 +244,9 @@ pub struct LinkCreateArgs {
     pub target: Option<String>,
     /// Nummer eines vorhandenen Issues; ohne Angabe entsteht ein neues
     pub issue: Option<i64>,
+    /// Nur bei issue: auch Kommentare abgleichen. Achtung: In einem öffentlichen Repo liest sie jeder
+    #[serde(default)]
+    pub comments: bool,
 }
 
 pub fn link_create(ctx: &Ctx, a: LinkCreateArgs) -> Result<Value> {
@@ -285,8 +288,8 @@ pub fn link_create(ctx: &Ctx, a: LinkCreateArgs) -> Result<Value> {
     }
     let id = util::new_id();
     ctx.tx.execute(
-        "INSERT INTO links (id, note_id, kind, connection_id, target, remote_id, created_at) VALUES (?1,?2,?3,?4,?5,?6,?7)",
-        params![id, a.note, a.kind.as_str(), connection, target, a.issue.map(|n| n.to_string()), util::now()],
+        "INSERT INTO links (id, note_id, kind, connection_id, target, remote_id, created_at, comments, comments_since) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?7)",
+        params![id, a.note, a.kind.as_str(), connection, target, a.issue.map(|n| n.to_string()), util::now(), a.comments && a.kind == LinkKind::Issue],
     )?;
     ctx.created("links", id.clone());
     let what = match (a.kind, a.issue) {
@@ -296,6 +299,27 @@ pub fn link_create(ctx: &Ctx, a: LinkCreateArgs) -> Result<Value> {
     };
     ctx.change(&board, Some(a.note), format!("„{title}“ verknüpft: {what}"));
     Ok(json!({"id": id}))
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct LinkCommentsArgs {
+    /// Id aus links eines Zettels
+    pub link: String,
+    pub comments: bool,
+}
+
+pub fn link_comments(ctx: &Ctx, a: LinkCommentsArgs) -> Result<Value> {
+    let missing = || CoreError::NotFound("Dieses Issue gibt es nicht.".into());
+    let note: Option<i64> = ctx.tx.query_row("SELECT note_id FROM links WHERE id = ?1 AND kind = 'issue' AND deleted_at IS NULL", [&a.link], |r| r.get(0)).optional()?;
+    let note = note.ok_or_else(missing)?;
+    let board = notes::board_of(ctx, note, Role::Edit).map_err(|e| if e == CoreError::Forbidden { e } else { missing() })?;
+    ctx.touch("links", a.link.clone())?;
+    // Only what is written from now on goes out.
+    ctx.tx.execute("UPDATE links SET comments = ?2, comments_since = ?3, comments_seen = 0 WHERE id = ?1 AND comments <> ?2", params![a.link, a.comments, util::now()])?;
+    ctx.ask.set(a.comments);
+    ctx.change(&board, Some(note), format!("Kommentare von „{}“ {}", notes::title_of(ctx, note)?, if a.comments { "gehen jetzt mit GitHub mit" } else { "bleiben jetzt hier" }));
+    Ok(json!({"ok": true}))
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -320,7 +344,7 @@ pub fn link_remove(ctx: &Ctx, a: LinkRemoveArgs) -> Result<Value> {
 /// What the surfaces show of the links of a note.
 pub(super) fn of_note(ctx: &Ctx, note: i64) -> Result<Vec<Value>> {
     let mut stmt = ctx.tx.prepare(
-        "SELECT l.id, l.kind, l.target, l.remote_id, l.url, l.state, l.error, a.name, c.name, c.targets FROM links l JOIN connections c ON c.id = l.connection_id
+        "SELECT l.id, l.kind, l.target, l.remote_id, l.url, l.state, l.error, a.name, c.name, c.targets, l.comments FROM links l JOIN connections c ON c.id = l.connection_id
          JOIN accounts a ON a.id = c.account_id WHERE l.note_id = ?1 AND l.deleted_at IS NULL AND c.deleted_at IS NULL ORDER BY l.created_at, l.id",
     )?;
     Ok(stmt
@@ -335,7 +359,7 @@ pub(super) fn of_note(ctx: &Ctx, note: i64) -> Result<Vec<Value>> {
             Ok(json!({"id": r.get::<_, String>(0)?, "kind": kind, "place": place,
                 "number": if kind == "issue" { r.get::<_, Option<String>>(3)?.and_then(|n| n.parse::<i64>().ok()) } else { None },
                 "url": r.get::<_, Option<String>>(4)?, "state": r.get::<_, String>(5)?, "error": r.get::<_, Option<String>>(6)?,
-                "account": r.get::<_, String>(7)?, "connection": r.get::<_, String>(8)?}))
+                "account": r.get::<_, String>(7)?, "connection": r.get::<_, String>(8)?, "comments": r.get::<_, bool>(10)?}))
         })?
         .collect::<rusqlite::Result<_>>()?)
 }
@@ -352,6 +376,9 @@ pub struct BoardRepoArgs {
     /// Neue Zettel auf diesem Board auch als Issue anlegen. Achtung: In einem öffentlichen Repo liest sie jeder
     #[serde(default)]
     pub create_issues: bool,
+    /// Auch Kommentare abgleichen. Achtung: In einem öffentlichen Repo liest sie jeder
+    #[serde(default)]
+    pub comments: bool,
 }
 
 pub fn board_repo_set(ctx: &Ctx, a: BoardRepoArgs) -> Result<Value> {
@@ -361,11 +388,16 @@ pub fn board_repo_set(ctx: &Ctx, a: BoardRepoArgs) -> Result<Value> {
     let repo = check_repo(&a.repo)?;
     // The same repository again only changes what happens with new notes.
     ctx.tx.execute(
-        "INSERT INTO board_repos (board_id, connection_id, repo, create_issues, created_at) VALUES (?1,?2,?3,?4,?5)
+        "INSERT INTO board_repos (board_id, connection_id, repo, create_issues, created_at, comments) VALUES (?1,?2,?3,?4,?5,?6)
          ON CONFLICT (board_id) DO UPDATE SET imported = imported AND connection_id = ?2 AND repo = ?3 COLLATE NOCASE,
            created_at = CASE WHEN create_issues = ?4 AND repo = ?3 COLLATE NOCASE THEN created_at ELSE ?5 END,
-           connection_id = ?2, repo = ?3, create_issues = ?4, error = NULL",
-        params![board, connection, repo, a.create_issues, util::now()],
+           connection_id = ?2, repo = ?3, create_issues = ?4, comments = ?6, error = NULL",
+        params![board, connection, repo, a.create_issues, util::now(), a.comments],
+    )?;
+    ctx.tx.execute(
+        "UPDATE links SET comments = ?4, comments_since = ?5, comments_seen = 0 WHERE kind = 'issue' AND connection_id = ?2 AND target = ?3 COLLATE NOCASE AND deleted_at IS NULL AND comments <> ?4
+         AND note_id IN (SELECT id FROM notes WHERE board_id = ?1)",
+        params![board, connection, repo, a.comments, util::now()],
     )?;
     ctx.ask.set(true);
     ctx.change_final(&board, None, format!("Board mit {repo} verbunden{}", if a.create_issues { ", neue Zettel werden zu Issues" } else { "" }));
@@ -385,12 +417,12 @@ pub(super) fn of_board(ctx: &Ctx, board: &str) -> Result<Value> {
     Ok(ctx
         .tx
         .query_row(
-            "SELECT b.repo, b.create_issues, b.imported, COALESCE(b.error, c.error), a.name FROM board_repos b JOIN connections c ON c.id = b.connection_id
+            "SELECT b.repo, b.create_issues, b.imported, COALESCE(b.error, c.error), a.name, b.comments FROM board_repos b JOIN connections c ON c.id = b.connection_id
              JOIN accounts a ON a.id = c.account_id WHERE b.board_id = ?1",
             [board],
             |r| {
                 Ok(json!({"repo": r.get::<_, String>(0)?, "create_issues": r.get::<_, bool>(1)?, "imported": r.get::<_, bool>(2)?,
-                    "error": r.get::<_, Option<String>>(3)?, "account": r.get::<_, String>(4)?}))
+                    "error": r.get::<_, Option<String>>(3)?, "account": r.get::<_, String>(4)?, "comments": r.get::<_, bool>(5)?}))
             },
         )
         .optional()?

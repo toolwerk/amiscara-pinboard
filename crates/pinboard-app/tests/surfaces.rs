@@ -54,7 +54,7 @@ async fn the_command_line_does_a_day_of_work() {
     let s = server().await;
     let ok = |r: Result<String, String>| r.unwrap();
     ok(cli(&s, Command::NewBoard { title: "Dorfkino".into(), parent: Some("Übersicht".into()), arrangement: None }).await);
-    let add = Command::Add { title: "Lampe tauschen".into(), board: "Dorfkino".into(), column: Some("Offen".into()), body: Some("- [x] a\n- [ ] b".into()), due: Some("2027-01-08".into()), color: None };
+    let add = Command::Add { title: "Lampe tauschen".into(), board: "Dorfkino".into(), column: Some("Offen".into()), body: Some("- [x] a\n- [ ] b".into()), due: Some("2027-01-08".into()), color: None, assignee: None };
     assert_eq!(ok(cli(&s, add).await), "Zettel 2 angelegt");
     ok(cli(&s, Command::Move { note: 2, column: Some("In Arbeit".into()), board: None, x: None, y: None }).await);
     ok(cli(&s, Command::Done { note: 2 }).await);
@@ -79,9 +79,9 @@ async fn mcp_offers_every_operation_without_secrets() {
     let names: Vec<&str> = answer["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
     let expected: Vec<&str> = ops::OPS.iter().filter(|o| !o.secret).map(|o| o.name).collect();
     assert_eq!(names, expected);
-    // Exactly these three are left out, and nobody adds one by accident.
+    // Exactly these are left out, and nobody adds one by accident.
     let secret: Vec<&str> = ops::OPS.iter().filter(|o| o.secret).map(|o| o.name).collect();
-    assert_eq!(secret, ["connection_create", "account_create", "account_password", "password_change", "token_create"]);
+    assert_eq!(secret, ["notify_set", "connection_create", "account_create", "account_password", "password_change", "token_create"]);
 
     let (_, a) = mcp(&s, &s.token, "tools/call", json!({"name": "note_create", "arguments": {"board": "Übersicht", "title": "Idee"}})).await;
     assert_ne!(a["result"]["isError"], json!(true), "{a}");

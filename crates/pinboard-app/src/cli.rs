@@ -64,14 +64,80 @@ pub enum Right {
 }
 
 #[derive(Subcommand)]
-pub enum Trash {
+pub enum Comment {
+    /// Schreibt einen Kommentar in Markdown. @Name benachrichtigt eine Person oder Gruppe
+    Add { note: i64, text: String },
+    /// Ändert einen eigenen Kommentar, id aus `note`
+    Edit { id: i64, text: String },
+    /// Löscht einen Kommentar, id aus `note`
+    Delete { id: i64 },
+}
+
+#[derive(Subcommand)]
+pub enum Inbox {
+    /// Listet neue Benachrichtigungen
+    List {
+        /// Auch gelesene
+        #[arg(long)]
+        all: bool,
+    },
+    /// Markiert als gelesen: eine, alle zu einem Zettel oder ohne Angabe alle
+    Read {
+        id: Option<i64>,
+        #[arg(long)]
+        note: Option<i64>,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum Notify {
+    /// Zeigt, was eingestellt ist und ob die Probe ankam
+    Show,
+    /// Stellt Mail und ntfy ein. Was nicht angegeben ist, bleibt
+    Set {
+        /// true oder false
+        #[arg(long)]
+        mail: Option<bool>,
+        /// Adresse eines ntfy-Themas, leer schaltet es aus
+        #[arg(long)]
+        ntfy: Option<String>,
+        /// Liest ein Token für ntfy von der Standardeingabe, eine leere Zeile löscht es
+        #[arg(long)]
+        ntfy_token: bool,
+        /// Mit Komma getrennt: assigned, mention, comment, due
+        #[arg(long, value_delimiter = ',')]
+        kinds: Option<Vec<String>>,
+        /// Schickt danach eine Probe
+        #[arg(long)]
+        test: bool,
+    },
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+pub enum Format {
+    Markdown,
+    Json,
+}
+
+#[derive(Subcommand)]
+pub enum Backups {
+    /// Listet die Sicherungen und einen möglichen Fehler
     List,
-    /// id aus `trash list`
+    /// Startet eine Sicherung sofort
+    Now,
+}
+
+#[derive(Subcommand)]
+pub enum Trash {
+    /// Listet gelöschte Boards
+    List,
+    /// Stellt ein Board wieder her, id aus `trash list`
     Restore { id: String },
 }
 
 #[derive(Subcommand)]
 pub enum Column {
+    /// Legt eine Spalte an
     Add {
         board: String,
         title: String,
@@ -79,6 +145,7 @@ pub enum Column {
         #[arg(long)]
         done: bool,
     },
+    /// Benennt eine Spalte um
     Rename { board: String, column: String, title: String },
     /// Macht die Spalte zur Spalte für Erledigtes, mit --off wieder zu einer gewöhnlichen
     Done {
@@ -93,6 +160,7 @@ pub enum Column {
 
 #[derive(Subcommand)]
 pub enum Member {
+    /// Listet Personen und Gruppen mit ihrem Recht
     List { board: String },
     /// Gibt oder ändert ein Recht. Mit --group ist WHO der Name einer Gruppe
     Set {
@@ -103,6 +171,7 @@ pub enum Member {
         #[arg(long)]
         group: bool,
     },
+    /// Nimmt ein Recht weg
     Remove {
         board: String,
         who: String,
@@ -113,6 +182,7 @@ pub enum Member {
 
 #[derive(Subcommand)]
 pub enum Account {
+    /// Listet Personen und Dienste
     List,
     /// Legt eine Person an. Liest das erste Passwort von der Standardeingabe
     Person {
@@ -136,15 +206,21 @@ pub enum Account {
     },
     /// Setzt das Passwort neu. Liest es von der Standardeingabe
     Password { account: String },
+    /// Sperrt ein Konto samt seinen Token
     Disable { account: String },
+    /// Hebt die Sperre auf
     Enable { account: String },
 }
 
 #[derive(Subcommand)]
 pub enum Group {
+    /// Listet Gruppen mit ihren Mitgliedern
     List,
+    /// Legt eine Gruppe an
     Add { name: String },
+    /// Benennt eine Gruppe um
     Rename { group: String, name: String },
+    /// Löscht eine Gruppe, Konten und Boards bleiben
     Delete { group: String },
     /// Nimmt ein Konto in die Gruppe auf
     Join { group: String, account: String },
@@ -161,6 +237,7 @@ pub enum LinkKind {
 
 #[derive(Subcommand)]
 pub enum Connect {
+    /// Listet die eigenen Verbindungen
     List,
     /// Verbindet eine Nextcloud. Liest das App-Passwort von der Standardeingabe
     Nextcloud { url: String, username: String },
@@ -174,6 +251,7 @@ pub enum Connect {
     Check { id: String },
     /// Liest Kalender, Aufgabenlisten und Repos neu ein
     Refresh,
+    /// Entfernt eine Verbindung und löst alles, was darüber verknüpft ist
     Remove { id: String },
 }
 
@@ -188,12 +266,17 @@ pub enum Repo {
         /// Neue Zettel auch als Issue anlegen. In einem öffentlichen Repo liest sie jeder
         #[arg(long)]
         create_issues: bool,
+        /// Auch Kommentare abgleichen. In einem öffentlichen Repo liest sie jeder
+        #[arg(long)]
+        comments: bool,
     },
+    /// Löst die Verbindung, Zettel und Issues bleiben
     Remove { board: String },
 }
 
 #[derive(Subcommand)]
 pub enum Token {
+    /// Listet die Token
     List,
     /// Erzeugt ein Token und zeigt es einmal
     Create {
@@ -202,7 +285,7 @@ pub enum Token {
         #[arg(long)]
         account: Option<String>,
     },
-    /// id aus `token list`
+    /// Widerruft ein Token, id aus `token list`
     Revoke { id: String },
 }
 
@@ -239,6 +322,9 @@ pub enum Command {
         /// yellow, blue, green, pink oder white
         #[arg(long)]
         color: Option<String>,
+        /// Wer zuständig ist: Name, E-Mail-Adresse oder „ich“
+        #[arg(long)]
+        assignee: Option<String>,
     },
     /// Zeigt einen Zettel
     Note { note: i64 },
@@ -270,6 +356,38 @@ pub enum Command {
         #[arg(long, requires = "x")]
         y: Option<f64>,
     },
+    /// Gibt einen Zettel jemandem: Name, E-Mail-Adresse oder „ich“. Ohne Angabe ist niemand mehr zuständig
+    Assign { note: i64, who: Option<String> },
+    /// Listet die offenen Zettel, für die du zuständig bist
+    Mine {
+        /// Statt der eigenen die einer anderen Person
+        #[arg(long)]
+        account: Option<String>,
+        /// Auch erledigte
+        #[arg(long)]
+        done: bool,
+    },
+    /// Kommentare zu einem Zettel
+    #[command(subcommand)]
+    Comment(Comment),
+    /// Eigene Benachrichtigungen
+    #[command(subcommand)]
+    Inbox(Inbox),
+    /// Wohin eigene Benachrichtigungen außerhalb des Browsers gehen
+    #[command(subcommand)]
+    Notify(Notify),
+    /// Gibt ein Board als Text aus, zum Lesen oder mit allen Angaben
+    Export {
+        board: String,
+        #[arg(long, value_enum, default_value = "markdown")]
+        format: Format,
+        /// In diese Datei statt auf die Standardausgabe
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
+    /// Sicherungen des Servers, nur für die Verwaltung
+    #[command(subcommand)]
+    Backups(Backups),
     /// Setzt einen Zettel auf erledigt
     Done { note: i64 },
     /// Öffnet einen erledigten Zettel wieder
@@ -318,6 +436,15 @@ pub enum Command {
         /// id aus `connect list`
         #[arg(long)]
         connection: Option<String>,
+        /// Bei einem Issue auch Kommentare abgleichen. In einem öffentlichen Repo liest sie jeder
+        #[arg(long)]
+        comments: bool,
+    },
+    /// Gleicht auch die Kommentare eines verknüpften Issues ab, mit --off nicht mehr. id aus `note`
+    SyncComments {
+        link: String,
+        #[arg(long)]
+        off: bool,
     },
     /// Löst eine Verknüpfung, id aus `note`
     Unsync { link: String },
@@ -379,6 +506,9 @@ fn note_line(n: &Value) -> String {
     let mut line = format!("  {} {:>4}  {}", if n["done"] == true { "[x]" } else { "[ ]" }, n["id"].to_string(), s(&n["title"]));
     if let Some(due) = n["due"].as_str() {
         line += &format!("  fällig {due}");
+    }
+    if let Some(who) = n["assignee"]["name"].as_str() {
+        line += &format!("  zuständig {who}");
     }
     if n["checklist"].is_object() {
         line += &format!("  {} von {}", n["checklist"]["done"], n["checklist"]["total"]);
@@ -491,8 +621,8 @@ pub fn run(client: &Client, command: Command) -> Result<String, String> {
             call("board_update", json!({"board": board, "arrangement": arrangement.as_str()}))?;
             "Anordnung geändert".into()
         }
-        Command::Add { title, board, column, body, due, color } => {
-            let made = call("note_create", json!({"title": title, "board": board, "column": column, "body": body, "due": due, "color": color}))?;
+        Command::Add { title, board, column, body, due, color, assignee } => {
+            let made = call("note_create", json!({"title": title, "board": board, "column": column, "body": body, "due": due, "color": color, "assignee": assignee}))?;
             format!("Zettel {} angelegt", made["id"])
         }
         Command::Note { note } => {
@@ -503,7 +633,9 @@ pub fn run(client: &Client, command: Command) -> Result<String, String> {
                 format!("  {what} in {}  ({}){}", s(&l["place"]), s(&l["id"]), l["error"].as_str().map(|e| format!("  Fehler: {e}")).unwrap_or_default())
             }, "");
             let links = if links.is_empty() { links } else { format!("Verknüpft\n{links}\n\n") };
-            format!("{}\n\n{}\n\n{links}Verlauf\n{changes}", note_line(&n).trim_start(), s(&n["body"]))
+            let comments = list(&n["comment_list"], |c| format!("  {}  {} ({}): {}", s(&c["at"]), s(&c["account"]), c["id"], s(&c["body"]).replace('\n', "\n    ")), "");
+            let comments = if comments.is_empty() { comments } else { format!("Kommentare\n{comments}\n\n") };
+            format!("{}\n\n{}\n\n{links}{comments}Verlauf\n{changes}", note_line(&n).trim_start(), s(&n["body"]))
         }
         Command::Edit { note, title, body, due, color, icon } => {
             call("note_update", json!({"note": note, "title": title, "body": body, "due": due, "color": color, "icon": icon}))?;
@@ -512,6 +644,68 @@ pub fn run(client: &Client, command: Command) -> Result<String, String> {
         Command::Move { note, column, board, x, y } => {
             call("note_move", json!({"note": note, "column": column, "board": board, "x": x, "y": y}))?;
             format!("Zettel {note} verschoben")
+        }
+        Command::Assign { note, who } => {
+            call("note_update", json!({"note": note, "assignee": who.as_deref().unwrap_or_default()}))?;
+            who.map_or_else(|| format!("Für Zettel {note} ist niemand mehr zuständig"), |w| if w.eq_ignore_ascii_case("ich") { format!("Zettel {note} gehört jetzt dir") } else { format!("Für Zettel {note} ist jetzt {w} zuständig") })
+        }
+        Command::Mine { account, done } => {
+            let all = call("assigned_list", json!({"account": account, "done": done}))?;
+            list(&all["notes"], |n| format!("{}  ({})", note_line(n).trim_start(), s(&n["board"])), "Nichts offen")
+        }
+        Command::Comment(Comment::Add { note, text }) => {
+            let made = call("comment_add", json!({"note": note, "body": text}))?;
+            format!("Kommentar {} geschrieben", made["id"])
+        }
+        Command::Comment(Comment::Edit { id, text }) => {
+            call("comment_update", json!({"comment": id, "body": text}))?;
+            format!("Kommentar {id} geändert")
+        }
+        Command::Comment(Comment::Delete { id }) => {
+            call("comment_delete", json!({"comment": id}))?;
+            format!("Kommentar {id} gelöscht. Mit undo kommt er zurück.")
+        }
+        Command::Inbox(Inbox::List { all }) => {
+            let hits = call("notification_list", json!({"unread": !all}))?;
+            list(&hits["notifications"], |x| {
+                let what = match s(&x["kind"]) { "assigned" => "hat dir gegeben:", "mention" => "hat dich erwähnt bei", "comment" => "hat kommentiert:", _ => "Fällig:" };
+                let text = x["text"].as_str().map(|t| format!("\n       {}", t.replace('\n', "\n       "))).unwrap_or_default();
+                format!("{:>5}  {}  {} „{}“ (Zettel {}, {}){text}", x["id"].to_string(), s(&x["at"]), format!("{} {what}", s(&x["actor"])).trim(), s(&x["title"]), x["note"], s(&x["board"]))
+            }, "Nichts Neues")
+        }
+        Command::Inbox(Inbox::Read { id, note }) => format!("{} gelesen", call("notification_read", json!({"notification": id, "note": note}))?["read"]),
+        Command::Notify(Notify::Show) => {
+            let now = call("notify_get", json!({}))?;
+            let empty = Vec::new();
+            let kinds: Vec<&str> = now["kinds"].as_array().unwrap_or(&empty).iter().map(s).collect();
+            let mail = match (now["mail_possible"] == true, now["mail"] == true) { (false, _) => "auf diesem Server nicht eingerichtet", (_, true) => s(&now["email"]), _ => "aus" };
+            let result = match now["result"].as_str() { None => String::new(), Some("ok") => "\nDie letzte Probe ist hinausgegangen".into(), Some(e) => format!("\nFehler: {e}") };
+            format!("Mail: {mail}\nntfy: {}\nArten: {}{result}", if s(&now["ntfy_url"]).is_empty() { "aus" } else { s(&now["ntfy_url"]) }, kinds.join(", "))
+        }
+        Command::Notify(Notify::Set { mail, ntfy, ntfy_token, kinds, test }) => {
+            let token = if ntfy_token { Some(read_line()?) } else { None };
+            call("notify_set", json!({"mail": mail, "ntfy_url": ntfy, "ntfy_token": token, "kinds": kinds, "test": test}))?;
+            if test { "Gespeichert. Ob die Probe ankam, zeigt gleich: pinboard notify show".into() } else { "Gespeichert".into() }
+        }
+        Command::Export { board, format, out } => {
+            let format = match format { Format::Markdown => "markdown", Format::Json => "json" };
+            let text = s(&call("board_export", json!({"board": board, "format": format}))?["content"]).to_owned();
+            match out {
+                Some(file) => {
+                    std::fs::write(&file, text).map_err(|e| format!("{}: {e}", file.display()))?;
+                    format!("„{board}“ steht in {}", file.display())
+                }
+                None => text,
+            }
+        }
+        Command::Backups(Backups::List) => {
+            let all = call("backup_list", json!({}))?;
+            let error = all["error"].as_str().map(|e| format!("Fehler: {e}\n")).unwrap_or_default();
+            format!("{error}{}\n{}", s(&all["folder"]), list(&all["files"], |f| format!("  {}  {} KB", s(&f["name"]), f["size"].as_i64().unwrap_or_default() / 1024), "  Noch keine Sicherung"))
+        }
+        Command::Backups(Backups::Now) => {
+            call("backup_now", json!({}))?;
+            "Die Sicherung läuft. Ob sie fertig ist, zeigt: pinboard backups list".into()
         }
         Command::Done { note } => {
             call("note_done", json!({"note": note}))?;
@@ -559,12 +753,16 @@ pub fn run(client: &Client, command: Command) -> Result<String, String> {
             call("note_link_board", json!({"note": note, "board": board}))?;
             board.map_or_else(|| format!("Verweis von Zettel {note} gelöst"), |b| format!("Zettel {note} zeigt jetzt auf „{b}“"))
         }
-        Command::Sync { note, kind, target, issue, connection } => {
+        Command::Sync { note, kind, target, issue, connection, comments } => {
             let kind = match kind { LinkKind::Task => "task", LinkKind::Event => "event", LinkKind::Issue => "issue" };
             // A list made a moment ago shall be known.
             refresh(client)?;
-            call("link_create", json!({"note": note, "kind": kind, "target": target, "issue": issue, "connection": connection}))?;
+            call("link_create", json!({"note": note, "kind": kind, "target": target, "issue": issue, "connection": connection, "comments": comments}))?;
             format!("Zettel {note} ist verknüpft, der Abgleich folgt gleich")
+        }
+        Command::SyncComments { link, off } => {
+            call("link_comments", json!({"link": link, "comments": !off}))?;
+            if off { "Kommentare bleiben jetzt hier".into() } else { "Kommentare gehen ab jetzt mit GitHub mit".into() }
         }
         Command::Unsync { link } => {
             call("link_remove", json!({"link": link}))?;
@@ -604,8 +802,8 @@ pub fn run(client: &Client, command: Command) -> Result<String, String> {
             call("connection_remove", json!({"connection": id}))?;
             "Verbindung entfernt. Was schon dort liegt, bleibt dort.".into()
         }
-        Command::Repo(Repo::Set { board, repo, connection, create_issues }) => {
-            call("board_repo_set", json!({"board": board, "repo": repo, "connection": connection, "create_issues": create_issues}))?;
+        Command::Repo(Repo::Set { board, repo, connection, create_issues, comments }) => {
+            call("board_repo_set", json!({"board": board, "repo": repo, "connection": connection, "create_issues": create_issues, "comments": comments}))?;
             format!("„{board}“ ist mit {repo} verbunden")
         }
         Command::Repo(Repo::Remove { board }) => {

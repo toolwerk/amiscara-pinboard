@@ -9,4 +9,5 @@
 - Oberfläche mit Toolwerk UI, Fassung in `toolwerk-ui.lock.json`. `.toolwerk/` nie einchecken. Nichts abschneiden, Kontrollkästchen statt Schalter, immer hell und dunkel ansehen.
 - Keine Stile oder Skripte im HTML, die Inhaltsrichtlinie verbietet sie. Text immer über `h()`, nie über `innerHTML`.
 - Vor dem Commit: `cargo clippy --all-targets -- -D warnings` und `cargo test`.
+- Zu jeder sichtbaren Änderung gehören: die passende Seite im Handbuch (`docs/`, Übersicht in `docs/README.md`), das README und neue Bilder. Eine neue Funktion bekommt eine ausführliche Beschreibung, bei Bedarf eine eigene Seite. Bilder nur mit `scripts/bilder.py`, damit alle denselben Stand zeigen.
 - Änderungen im `CHANGELOG.md` unter „Unreleased“ eintragen.

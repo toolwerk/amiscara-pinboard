@@ -24,6 +24,7 @@ struct Hub {
     lose_answer: bool,
     refuse: bool,
     more_repos: bool,
+    remarks: Vec<Value>,
 }
 type Shared = Arc<Mutex<Hub>>;
 
@@ -46,6 +47,46 @@ impl Hub {
         v.insert("updated_at".into(), json!(at));
         Value::Object(v.clone())
     }
+}
+
+impl Hub {
+    fn say(&mut self, issue: usize, who: &str, body: &str) -> Value {
+        let (id, at) = (self.clock + 1000, self.tick());
+        let v = json!({"id": id, "user": {"login": who}, "body": body, "created_at": at, "updated_at": at, "issue_url": format!("https://api.example/repos/o/r/issues/{issue}")});
+        self.remarks.push(v.clone());
+        v
+    }
+}
+
+async fn remarks(State(hub): State<Shared>, Query(q): Query<HashMap<String, String>>) -> Json<Value> {
+    Json(hub.lock().unwrap().remarks.iter().filter(|r| r["updated_at"].as_str().unwrap() >= q["since"].as_str()).cloned().collect())
+}
+
+async fn remarks_of(State(hub): State<Shared>, Path((_, _, n)): Path<(String, String, usize)>) -> Json<Value> {
+    Json(hub.lock().unwrap().remarks.iter().filter(|r| r["issue_url"].as_str().unwrap().ends_with(&format!("/{n}"))).cloned().collect())
+}
+
+async fn say(State(hub): State<Shared>, Path((_, _, n)): Path<(String, String, usize)>, Json(b): Json<Value>) -> Response {
+    let mut hub = hub.lock().unwrap();
+    hub.writes.push(b.clone());
+    let v = hub.say(n, "o", b["body"].as_str().unwrap());
+    if std::mem::take(&mut hub.lose_answer) { return StatusCode::BAD_GATEWAY.into_response(); }
+    (StatusCode::CREATED, Json(v)).into_response()
+}
+
+async fn say_again(State(hub): State<Shared>, Path((_, _, id)): Path<(String, String, u32)>, Json(b): Json<Value>) -> Response {
+    let mut hub = hub.lock().unwrap();
+    hub.writes.push(b.clone());
+    let at = hub.tick();
+    let Some(r) = hub.remarks.iter_mut().find(|r| r["id"] == id) else { return StatusCode::NOT_FOUND.into_response() };
+    r["body"] = b["body"].clone();
+    r["updated_at"] = json!(at);
+    Json(r.clone()).into_response()
+}
+
+async fn unsay(State(hub): State<Shared>, Path((_, _, id)): Path<(String, String, u32)>) -> StatusCode {
+    hub.lock().unwrap().remarks.retain(|r| r["id"] != id);
+    StatusCode::NO_CONTENT
 }
 
 fn check(hub: &Hub, headers: &HeaderMap) -> Option<Response> {
@@ -131,6 +172,9 @@ async fn world(test: impl FnOnce(World) + Send + 'static) {
         .route("/user/repos", get(repos))
         .route("/repos/{o}/{r}/issues", get(issues).post(create))
         .route("/repos/{o}/{r}/issues/{n}", get(one).patch(patch))
+        .route("/repos/{o}/{r}/issues/comments", get(remarks))
+        .route("/repos/{o}/{r}/issues/comments/{id}", axum::routing::patch(say_again).delete(unsay))
+        .route("/repos/{o}/{r}/issues/{n}/comments", get(remarks_of).post(say))
         .with_state(hub.clone());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
@@ -299,6 +343,65 @@ async fn a_new_repository_is_seen_without_checking_the_connection() {
         assert_eq!((&list(&w)["state"], &list(&w)["refreshing"]), (&json!("ok"), &json!(true)), "it stays usable meanwhile");
         Sync::new(&w.core).look().unwrap();
         assert_eq!((list(&w)["targets"].as_array().unwrap().len(), &list(&w)["refreshing"]), (2, &json!(false)));
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn comments_go_both_ways_if_that_is_wanted() {
+    world(|w| {
+        w.run("account_create", json!({"kind": "person", "name": "Anna", "email": "a@example.org", "password": "ein-langes-passwort"}));
+        let anna = w.core.session(&w.core.login("a@example.org", "ein-langes-passwort").unwrap()).unwrap();
+        w.run("member_set", json!({"board": "P", "account": "Anna", "role": "edit"}));
+        let n = w.run("note_create", json!({"board": "P", "title": "Lampe"}))["id"].clone();
+        w.run("link_create", json!({"note": n, "kind": "issue", "target": "o/r"}));
+        w.run("comment_add", json!({"note": n, "body": "nur unter uns"}));
+        w.round();
+        w.hub.lock().unwrap().say(1, "octo", "vorher");
+        w.round();
+        w.writes();
+        let list = |w: &World| -> Vec<(String, String)> {
+            w.run("note_get", json!({"note": n}))["comment_list"].as_array().unwrap().iter().map(|c| (c["account"].as_str().unwrap().into(), c["body"].as_str().unwrap().into())).collect()
+        };
+        assert_eq!(list(&w).len(), 1, "without the switch everything stays where it is");
+        std::thread::sleep(std::time::Duration::from_millis(1100));
+        let link = w.note("Lampe")["links"][0]["id"].clone();
+        w.run("link_comments", json!({"link": link, "comments": true}));
+        w.round();
+        assert!(w.writes().is_empty(), "what was written before does not go out");
+        assert_eq!(list(&w).len(), 2);
+        // From here, with the name of the one who has written it.
+        w.run("comment_add", json!({"note": n, "body": "an @Anna"}));
+        let hers = w.core.execute(&anna, "comment_add", json!({"note": n, "body": "gut"})).unwrap()["id"].clone();
+        w.round();
+        assert_eq!(w.writes(), vec![json!({"body": "an @\u{200b}Anna"}), json!({"body": "**Anna:**\n\ngut"})], "nobody of that name over there is called");
+        w.round();
+        assert_eq!((list(&w).len(), w.writes().len()), (4, 0), "our own do not come back");
+        // From there, and somebody hears of it.
+        w.hub.lock().unwrap().say(1, "octo", "@Anna neu\r\nhier");
+        w.round();
+        assert_eq!(list(&w).last().unwrap(), &("octo".to_owned(), "@Anna neu\nhier".to_owned()));
+        let told = w.core.execute(&anna, "notification_list", json!({"unread": true})).unwrap()["notifications"][0].clone();
+        assert_eq!((&told["actor"], &told["kind"]), (&json!("octo"), &json!("mention")));
+        // Changed and deleted here.
+        w.core.execute(&anna, "comment_update", json!({"comment": hers, "body": "besser"})).unwrap();
+        w.round();
+        assert_eq!(w.writes(), vec![json!({"body": "**Anna:**\n\nbesser"})]);
+        w.core.execute(&anna, "comment_delete", json!({"comment": hers})).unwrap();
+        w.round();
+        assert_eq!(w.hub.lock().unwrap().remarks.len(), 3);
+        w.core.execute(&anna, "undo", json!({"board": "P"})).unwrap();
+        w.round();
+        assert_eq!((w.writes().len(), w.hub.lock().unwrap().remarks.len()), (1, 4));
+        // A lost answer does not say it twice.
+        w.run("comment_add", json!({"note": n, "body": "einmal"}));
+        w.hub.lock().unwrap().lose_answer = true;
+        w.round();
+        w.round();
+        assert_eq!(w.hub.lock().unwrap().remarks.iter().filter(|r| r["body"] == "einmal").count(), 1);
+        assert_eq!(list(&w).iter().filter(|c| c.1 == "einmal").count(), 1);
+        w.round();
+        assert!(w.note("Lampe")["links"][0]["error"].is_null(), "{}", w.note("Lampe")["links"][0]);
     })
     .await;
 }

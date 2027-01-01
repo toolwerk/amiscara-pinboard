@@ -4,6 +4,24 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unreleased]
 
+## [0.5.0] - 2027-01-01
+
+### Hinzugefügt
+
+- Zuständige Person pro Zettel, mit Gesicht auf der Tafel, und „Meine Zettel“ über alle Boards
+- Kommentare mit Markdown, Diktat und `@Name` für Personen und Gruppen
+- Kommentare gehen auf Wunsch mit GitHub mit, in beide Richtungen, für ein Issue oder ein ganzes Repo
+- Benachrichtigungen: Glocke, Meldungen des Systems, Mail und ntfy. Anlässe sind Zuweisung, Erwähnung, Kommentar und Fälligkeit
+- Sicherung jede Nacht im laufenden Betrieb, mit Verwaltungsseite, „Jetzt sichern“ und `pinboard backup`
+- Export pro Board als ZIP mit Markdown, JSON und Bildern, auf der Command Line als Text
+- Handbuch unter `docs/` mit einer Seite für jede Funktion, Bilder aus `scripts/bilder.py`
+- Neue Vorgänge für API, MCP und Command Line: `assigned_list`, `comment_…`, `notification_…`, `notify_…`, `link_comments`, `board_export`, `backup_…`
+
+### Geändert
+
+- Am Handy bleibt „Schließen“ im geöffneten Zettel immer sichtbar
+- Die Zeitzone ist einstellbar (`PINBOARD_TIMEZONE`, Vorgabe `Europe/Berlin`)
+
 ## [0.4.3] - 2026-12-31
 
 ### Hinzugefügt

@@ -40,6 +40,67 @@ struct OidcArgs {
     oidc_groups: String,
 }
 
+#[derive(Clone, Copy, clap::ValueEnum)]
+enum Security {
+    Starttls,
+    Tls,
+    None,
+}
+
+/// Mail, Zeitzone und Sicherungen
+#[derive(clap::Args)]
+struct HouseArgs {
+    /// Mailserver für Benachrichtigungen. Leer: keine Mails
+    #[arg(long, env = "PINBOARD_SMTP_HOST", default_value = "")]
+    smtp_host: String,
+    #[arg(long, env = "PINBOARD_SMTP_PORT", default_value_t = 587)]
+    smtp_port: u16,
+    /// starttls (meist Port 587), tls (meist Port 465) oder none
+    #[arg(long, env = "PINBOARD_SMTP_SECURITY", value_enum, default_value = "starttls")]
+    smtp_security: Security,
+    #[arg(long, env = "PINBOARD_SMTP_USER", default_value = "")]
+    smtp_user: String,
+    #[arg(long, env = "PINBOARD_SMTP_PASSWORD", default_value = "", hide_env_values = true)]
+    smtp_password: String,
+    /// Absender, zum Beispiel Pinboard <pinboard@example.org>
+    #[arg(long, env = "PINBOARD_SMTP_FROM", default_value = "")]
+    smtp_from: String,
+    /// Danach richtet sich, wann Morgen und wann Nacht ist
+    #[arg(long, env = "PINBOARD_TIMEZONE", default_value = "Europe/Berlin")]
+    timezone: String,
+    /// Ordner für Sicherungen. Leer: sicherungen im Datenordner
+    #[arg(long, env = "PINBOARD_BACKUP_DIR", default_value = "")]
+    backup_dir: String,
+    /// So viele Sicherungen bleiben, 0 schaltet die nächtliche aus
+    #[arg(long, env = "PINBOARD_BACKUP_KEEP", default_value_t = 14)]
+    backup_keep: usize,
+}
+
+impl HouseArgs {
+    fn settings(self, data: &std::path::Path, public_url: &str) -> Result<pinboard_house::Settings, String> {
+        let mail = if self.smtp_host.is_empty() {
+            None
+        } else if self.smtp_from.is_empty() {
+            return Err("Zu PINBOARD_SMTP_HOST gehört PINBOARD_SMTP_FROM, die Adresse des Absenders.".into());
+        } else {
+            let security = match self.smtp_security {
+                Security::Starttls => pinboard_house::Security::Starttls,
+                Security::Tls => pinboard_house::Security::Tls,
+                Security::None => pinboard_house::Security::None,
+            };
+            Some(pinboard_house::Mail { host: self.smtp_host, port: self.smtp_port, user: self.smtp_user, password: self.smtp_password, from: self.smtp_from, security })
+        };
+        Ok(pinboard_house::Settings {
+            database: data.join("pinboard.sqlite"),
+            backups: if self.backup_dir.is_empty() { data.join("sicherungen") } else { self.backup_dir.into() },
+            keep: self.backup_keep,
+            timezone: self.timezone,
+            mail,
+            public_url: public_url.to_owned(),
+        })
+    }
+}
+
 #[derive(Subcommand)]
 enum Top {
     /// Startet den Server
@@ -54,6 +115,8 @@ enum Top {
         public_url: String,
         #[command(flatten)]
         oidc: OidcArgs,
+        #[command(flatten)]
+        house: Box<HouseArgs>,
     },
     /// Prüft, ob der Server antwortet (für Docker)
     Healthcheck {
@@ -65,6 +128,13 @@ enum Top {
         email: String,
         #[arg(long, env = "PINBOARD_DATA", default_value = "data")]
         data: PathBuf,
+    },
+    /// Sichert die Datenbank sofort, direkt auf dem Server, auch im laufenden Betrieb
+    Backup {
+        #[arg(long, env = "PINBOARD_DATA", default_value = "data")]
+        data: PathBuf,
+        /// Zieldatei, sie darf noch nicht da sein
+        file: PathBuf,
     },
     #[command(flatten)]
     Client(Command),
@@ -96,8 +166,9 @@ async fn shutdown() {
     }
 }
 
-fn serve(listen: &str, data: &std::path::Path, public_url: &str, oidc: OidcArgs) -> Result<(), String> {
+fn serve(listen: &str, data: &std::path::Path, public_url: &str, oidc: OidcArgs, house: HouseArgs) -> Result<(), String> {
     logging();
+    let house = house.settings(data, public_url)?;
     let oidc = if oidc.oidc_issuer.is_empty() {
         None
     } else {
@@ -122,7 +193,8 @@ fn serve(listen: &str, data: &std::path::Path, public_url: &str, oidc: OidcArgs)
         }
         let hub = pinboard_web::live::Hub::default();
         let app = pinboard_app::router(core.clone(), public_url.starts_with("https://"), oidc, hub.clone());
-        let sync = pinboard_sync::start(core).map_err(|e| e.to_string())?;
+        let sync = pinboard_sync::start(core.clone()).map_err(|e| e.to_string())?;
+        let house = pinboard_house::start(core, house)?;
         let end = axum::serve(listener, app)
             .with_graceful_shutdown(async move {
                 shutdown().await;
@@ -131,13 +203,22 @@ fn serve(listen: &str, data: &std::path::Path, public_url: &str, oidc: OidcArgs)
             .await
             .map_err(|e| e.to_string());
         sync.stop();
+        house.stop();
         end
     })
 }
 
 fn run() -> Result<(), String> {
     match Args::parse().command {
-        Top::Serve { listen, data, public_url, oidc } => serve(&listen, &data, &public_url, oidc),
+        Top::Serve { listen, data, public_url, oidc, house } => serve(&listen, &data, &public_url, oidc, *house),
+        Top::Backup { data, file } => {
+            if file.exists() {
+                return Err(format!("{} gibt es schon.", file.display()));
+            }
+            pinboard_core::post::copy_database(&data.join("pinboard.sqlite"), &file).map_err(|e| format!("Die Sicherung ist nicht gelungen: {e}"))?;
+            println!("Gesichert in {}", file.display());
+            Ok(())
+        }
         Top::Healthcheck { listen } => {
             let port = listen.rsplit(':').next().unwrap_or("8080");
             ureq::get(format!("http://127.0.0.1:{port}/healthz")).call().map(|_| ()).map_err(|e| e.to_string())

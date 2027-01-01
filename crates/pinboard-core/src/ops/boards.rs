@@ -589,12 +589,12 @@ pub struct HistoryArgs {
 
 pub(super) fn history_rows(ctx: &Ctx, board: &str, note: Option<i64>, limit: i64) -> Result<Vec<Value>> {
     let mut stmt = ctx.tx.prepare(
-        "SELECT c.id, c.created_at, a.name, a.kind, c.channel, c.op, c.summary, c.note_id, c.undoable AND c.undone_at IS NULL, c.undone_at IS NOT NULL
+        "SELECT c.id, c.created_at, a.name, a.kind, c.channel, c.op, c.summary, c.note_id, c.undoable AND c.undone_at IS NULL AND (c.op NOT LIKE 'comment_%' OR c.account_id = ?4), c.undone_at IS NOT NULL
          FROM changes c JOIN accounts a ON a.id = c.account_id
          WHERE c.board_id = ?1 AND (?2 IS NULL OR c.note_id = ?2) ORDER BY c.id DESC LIMIT ?3",
     )?;
     Ok(stmt
-        .query_map(params![board, note, limit.clamp(1, 200)], |r| {
+        .query_map(params![board, note, limit.clamp(1, 200), ctx.who.id], |r| {
             Ok(json!({"id": r.get::<_, i64>(0)?, "at": r.get::<_, String>(1)?, "account": r.get::<_, String>(2)?,
                       "account_kind": r.get::<_, String>(3)?, "channel": r.get::<_, String>(4)?, "op": r.get::<_, String>(5)?,
                       "summary": r.get::<_, String>(6)?, "note": r.get::<_, Option<i64>>(7)?,
@@ -619,16 +619,20 @@ pub struct UndoArgs {
 pub fn undo(ctx: &Ctx, a: UndoArgs) -> Result<Value> {
     let board = find(ctx, &a.board)?;
     ctx.need(&board, Role::Edit)?;
-    let found: Option<(i64, Option<i64>, String, String)> = ctx
+    let found: Option<(i64, Option<i64>, String, String, bool)> = ctx
         .tx
         .query_row(
-            "SELECT id, note_id, summary, rows FROM changes WHERE board_id = ?1 AND undoable AND undone_at IS NULL
+            "SELECT id, note_id, summary, rows, account_id <> ?3 AND op LIKE 'comment_%' FROM changes WHERE board_id = ?1 AND undoable AND undone_at IS NULL
              AND CASE WHEN ?2 IS NULL THEN account_id = ?3 ELSE id = ?2 END ORDER BY id DESC LIMIT 1",
             params![board, a.change, ctx.who.id],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
         )
         .optional()?;
-    let (id, note, summary, rows) = found.ok_or_else(|| CoreError::NotFound("Hier gibt es nichts zurückzunehmen.".into()))?;
+    let (id, note, summary, rows, foreign) = found.ok_or_else(|| CoreError::NotFound("Hier gibt es nichts zurückzunehmen.".into()))?;
+    // Nobody puts words back into the mouth of somebody else.
+    if foreign {
+        return Err(CoreError::Forbidden);
+    }
     ctx.restore(&serde_json::from_str(&rows)?)?;
     ctx.tx.execute("UPDATE changes SET undone_at = ?2 WHERE id = ?1", params![id, util::now()])?;
     ctx.change_final(&board, note, format!("Zurückgenommen: {summary}"));

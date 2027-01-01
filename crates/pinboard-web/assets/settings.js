@@ -2,6 +2,7 @@
 import { h, icon, api, toast, menu, ask, dialog, confirmDialog, timeText, face } from './ui.js';
 import { app, page, loadBoards } from './app.js';
 import { connectionsPage } from './links.js';
+import { noticesPage } from './notices.js';
 
 const card = (title, action, ...rows) => h('section', { class: 'admin-card' }, h('div', { class: 'admin-card-head flex items-center gap-3' }, h('h2', { class: 'pb-card-title flex-1' }, title), action), rows);
 const row = (label, sub, control) => h('div', { class: 'settings-row border-t border-base-300' }, h('div', {}, h('span', { class: 'settings-row-label' }, label), sub ? h('span', { class: 'settings-row-desc' }, sub) : null), h('div', { class: 'settings-row-control' }, control));
@@ -117,4 +118,20 @@ async function trash() {
     h('button', { type: 'button', class: 'btn btn-sm', onclick: async () => { await api('board_restore', { id: b.id }); await loadBoards(); await trash(); toast(`„${b.title}“ ist wieder da`); } }, 'Wiederherstellen'))) : h('p', { class: 'pb-hint' }, 'Der Papierkorb ist leer.'))));
 }
 
-export const settingsPage = (name) => ({ zugaenge: access, verbindungen: () => connectionsPage((...content) => page(crumb('Verbindungen'), ...content), card), papierkorb: trash, ...(app.me.is_admin ? { personen: people, gruppen: groups, dienste: services } : {}) }[name] || look)();
+/** Backups of the whole server. */
+let timer;
+async function backups() {
+  clearTimeout(timer);
+  const now = await api('backup_list');
+  const size = (n) => (n < 1e6 ? `${Math.max(1, Math.round(n / 1e3))} KB` : `${(n / 1e6).toLocaleString('de-DE', { maximumFractionDigits: 1 })} MB`);
+  const when = (name) => { const [, y, m, d, t] = name.match(/(\d{4})-(\d\d)-(\d\d)-(\d{4})/); return `${Number(d)}.${Number(m)}.${y}, ${t.slice(0, 2)}:${t.slice(2)} Uhr`; };
+  page(crumb('Sicherung'), h('div', { class: 'pb-cards' },
+    now.error ? h('div', { role: 'alert', class: 'alert alert-error alert-soft' }, now.error) : null,
+    card('Sicherungen', h('button', { type: 'button', class: 'btn btn-sm', disabled: now.running, onclick: async () => { await api('backup_now'); await backups(); } }, now.running ? 'Wird gesichert' : 'Jetzt sichern'),
+      now.files.length ? now.files.map((f) => h('div', { class: 'pb-row px-5' }, icon('archive', 'size-5'), h('div', {}, when(f.name), h('small', {}, f.name)), h('span', { class: 'pb-hint' }, size(f.size)))) : h('p', { class: 'pb-hint p-5' }, 'Noch keine Sicherung.')),
+    h('p', { class: 'pb-hint' }, now.on ? `Jede Nacht ab 3 Uhr, die letzten ${now.keep} bleiben. Sie liegen auf dem Server in ${now.folder}.` : `Die nächtliche Sicherung ist ausgeschaltet. Von Hand entstandene liegen auf dem Server in ${now.folder}.`),
+    h('p', { class: 'pb-hint' }, 'Eine Sicherung enthält alle Boards, Bilder und Konten. Gegen eine kaputte Festplatte hilft sie erst, wenn der Ordner auch woanders liegt. Die Schlüsseldatei pinboard.key ist nicht dabei, bewahre sie getrennt auf: Ohne sie müssen Verbindungen zu Nextcloud und GitHub neu eingerichtet werden.')));
+  if (now.running) timer = setTimeout(() => { if (location.pathname === '/einstellungen/sicherung') backups(); }, 1500);
+}
+
+export const settingsPage = (name) => ({ zugaenge: access, verbindungen: () => connectionsPage((...content) => page(crumb('Verbindungen'), ...content), card), papierkorb: trash, benachrichtigungen: () => noticesPage((...content) => page(crumb('Benachrichtigungen'), ...content), card, row), ...(app.me.is_admin ? { personen: people, gruppen: groups, dienste: services, sicherung: backups } : {}) }[name] || look)();
