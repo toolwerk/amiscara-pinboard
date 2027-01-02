@@ -6,7 +6,7 @@ Kanban board and sticky notes on one large canvas. Notes hang loose or sit in co
 
 ![Board with three columns, loose notes and a sub-board](docs/en/bilder/board-hell.png)
 
-**Status:** version 0.18.0. The [handbook](docs/en/README.md) explains everything in detail. The interface speaks English and German; each person gets the language of their browser.
+**Status:** version 0.18.1. The [handbook](docs/en/README.md) explains everything in detail. The interface speaks English and German; each person gets the language of their browser.
 
 ## What it can do
 
@@ -146,4 +146,4 @@ Without access to Toolwerk UI the tests run with `PINBOARD_WITHOUT_TOOLWERK=1`. 
 
 ## License
 
-[AGPL-3.0](LICENSE)
+[AGPL-3.0](LICENSE). Toolwerk UI, the basis of the interface, is not part of it and not in the repo.

@@ -6,7 +6,7 @@ Kanban-Board und Notizzettel auf einer großen Tafel. Zettel hängen frei oder s
 
 ![Board mit drei Spalten, freien Zetteln und einem Unterboard](docs/bilder/board-hell.png)
 
-**Stand:** Version 0.18.0. Alles im Einzelnen erklärt das [Handbuch](docs/README.md), was noch kommt, steht im [Umsetzungsplan](docs/umsetzungsplan.md).
+**Stand:** Version 0.18.1. Alles im Einzelnen erklärt das [Handbuch](docs/README.md), was noch kommt, steht im [Umsetzungsplan](docs/umsetzungsplan.md).
 
 ## Was es kann
 
@@ -146,4 +146,4 @@ Ohne Zugriff auf Toolwerk UI laufen die Tests mit `PINBOARD_WITHOUT_TOOLWERK=1`.
 
 ## Lizenz
 
-[AGPL-3.0](LICENSE)
+[AGPL-3.0](LICENSE). Toolwerk UI, die Grundlage der Oberfläche, gehört nicht dazu und liegt nicht im Repo.

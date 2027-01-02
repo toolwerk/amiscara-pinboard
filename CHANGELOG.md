@@ -4,6 +4,13 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unreleased]
 
+## [0.18.1] - 2027-01-02
+
+### Hinzugefügt
+
+- Jedes Versions-Tag baut ein Image für amd64 und arm64 und legt es unter `ghcr.io/toolwerk/amiscara-pinboard` ab (#10)
+- Im Image liegen die Lizenztexte aller enthaltenen Teile unter `/usr/share/licenses/pinboard`
+
 ## [0.18.0] - 2027-01-02
 
 ### Hinzugefügt

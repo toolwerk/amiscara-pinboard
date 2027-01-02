@@ -1,0 +1,58 @@
+# Baut bei jedem Versions-Tag das Image für amd64 und arm64 und legt es unter
+# ghcr.io ab. Toolwerk UI ist nicht öffentlich: TOOLWERK_UI_KEY ist ein
+# Deploy Key, der dort nur lesen darf.
+name: Image
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-latest }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: version
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          test "v$version" = "$GITHUB_REF_NAME" || { echo "Tag $GITHUB_REF_NAME passt nicht zu Version $version in Cargo.toml."; exit 1; }
+          echo "revision=$(sed -n 's/.*"revision": *"\(.*\)".*/\1/p' toolwerk-ui.lock.json)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          repository: toolwerk/toolwerk-ui
+          ref: ${{ steps.version.outputs.revision }}
+          ssh-key: ${{ secrets.TOOLWERK_UI_KEY }}
+          path: .toolwerk/quelle
+          persist-credentials: false
+      - run: TOOLWERK_UI_DIR=.toolwerk/quelle scripts/toolwerk-dist.sh && rm -rf .toolwerk/quelle
+      - run: docker build -t "$IMAGE:${GITHUB_REF_NAME#v}-${{ matrix.arch }}" .
+      - name: Startet es?
+        run: |
+          docker run -d --name probe --read-only --tmpfs /data:uid=65532,gid=65532 "$IMAGE:${GITHUB_REF_NAME#v}-${{ matrix.arch }}"
+          for i in $(seq 20); do docker exec probe /usr/local/bin/pinboard healthcheck && exit 0; sleep 1; done
+          docker logs probe; exit 1
+      - run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - run: docker push "$IMAGE:${GITHUB_REF_NAME#v}-${{ matrix.arch }}"
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+    steps:
+      - run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      # Ein Name für beide Prozessoren
+      - run: |
+          v=${GITHUB_REF_NAME#v}
+          docker buildx imagetools create -t "$IMAGE:$v" -t "$IMAGE:${v%.*}" -t "$IMAGE:latest" "$IMAGE:$v-amd64" "$IMAGE:$v-arm64"
