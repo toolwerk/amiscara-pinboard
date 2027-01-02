@@ -182,6 +182,7 @@ dialog.modal { color: var(--color-base-content); }
 .pb-canvas.is-list .pb-note { position: relative; width: 100%; transform: none; }
 .pb-canvas.is-list .pb-cover { height: auto; aspect-ratio: 16 / 9; }
 .pb-mobile-add { position: absolute; inset-inline: 16px; bottom: 16px; z-index: 20; }
+@media (max-width: 767px) { .settings-row { display: flex; flex-wrap: wrap; } .settings-row > div:first-child { flex: 1 1 10.5rem; } }
 @media (max-width: 860px) {
   .modal-box.pb-note-box { grid-template-columns: 1fr; overflow: auto; max-height: calc(100dvh - 2rem); }
   .pb-note-main > .pb-note-top-close { display: block; position: sticky; top: 8px; z-index: 40; align-self: flex-end; margin: -12px -16px -46px 0; background: var(--color-base-100); border-radius: 10px; } .pb-note-side [aria-label=Schließen] { display: none; }

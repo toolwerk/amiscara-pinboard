@@ -6,6 +6,7 @@ use argon2::Argon2;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 
+use crate::lang::Lang;
 use crate::Core;
 use crate::error::{CoreError, Result};
 use crate::second::Entry;
@@ -51,6 +52,9 @@ pub struct Principal {
     pub is_admin: bool,
     #[serde(skip)]
     pub channel: Channel,
+    /// For the names the server makes up
+    #[serde(skip)]
+    pub lang: Lang,
 }
 
 /// How far a sign-in with a password has come.
@@ -132,18 +136,21 @@ pub(crate) fn insert_person(conn: &Connection, name: &str, email: &str, password
 
 pub(crate) fn principal(conn: &Connection, id: &str, channel: Channel) -> Result<Principal> {
     conn.query_row(
-        "SELECT id, name, kind, is_admin FROM accounts WHERE id = ?1 AND disabled_at IS NULL",
+        "SELECT id, name, kind, is_admin, lang FROM accounts WHERE id = ?1 AND disabled_at IS NULL",
         [id],
-        |r| Ok(Principal { id: r.get(0)?, name: r.get(1)?, kind: r.get(2)?, is_admin: r.get(3)?, channel }),
+        |r| Ok(Principal { id: r.get(0)?, name: r.get(1)?, kind: r.get(2)?, is_admin: r.get(3)?, channel, lang: Lang::from_tag(&r.get::<_, String>(4)?).unwrap_or_default() }),
     )
     .optional()?
     .ok_or(CoreError::Unauthenticated)
 }
 
+const FIRST_BOARD: &str = "Übersicht";
+
 /// Every person starts with a board of their own.
-pub(crate) fn first_board(conn: &Connection, account: &str) -> Result<()> {
+pub(crate) fn first_board(conn: &Connection, account: &str, lang: Lang) -> Result<()> {
+    conn.execute("UPDATE accounts SET lang = ?2 WHERE id = ?1", [account, lang.as_str()])?;
     let who = principal(conn, account, Channel::Web)?;
-    crate::ops::boards::insert(conn, &who, "Übersicht", "mixed", &[])?;
+    crate::ops::boards::insert(conn, &who, &lang.say(FIRST_BOARD), "mixed", &[])?;
     Ok(())
 }
 
@@ -156,6 +163,10 @@ impl Core {
     /// First start: the first person becomes administrator and gets the
     /// overview board. Works exactly once.
     pub fn setup(&self, name: &str, email: &str, password: &str) -> Result<Principal> {
+        self.setup_in(name, email, password, Lang::De)
+    }
+
+    pub fn setup_in(&self, name: &str, email: &str, password: &str, lang: Lang) -> Result<Principal> {
         let mut conn = self.db();
         let tx = conn.transaction()?;
         let empty: bool = tx.query_row("SELECT NOT EXISTS (SELECT 1 FROM accounts)", [], |r| r.get(0))?;
@@ -163,8 +174,8 @@ impl Core {
             return Err(CoreError::Conflict("Pinboard ist schon eingerichtet.".into()));
         }
         let id = insert_person(&tx, name, email, password, true)?;
+        first_board(&tx, &id, lang)?;
         let who = principal(&tx, &id, Channel::Web)?;
-        first_board(&tx, &id)?;
         tx.commit()?;
         Ok(who)
     }
@@ -245,6 +256,10 @@ impl Core {
     /// the session. The first time the account is found by a confirmed
     /// e-mail address or created.
     pub fn login_external(&self, e: &External) -> Result<String> {
+        self.login_external_in(e, Lang::De)
+    }
+
+    pub fn login_external_in(&self, e: &External, lang: Lang) -> Result<String> {
         let account = {
             let mut conn = self.db();
             let tx = conn.transaction()?;
@@ -272,7 +287,7 @@ impl Core {
                                 "INSERT INTO accounts (id, kind, name, email, created_at) VALUES (?1,'person',?2,?3,?4)",
                                 params![id, util::check_text(&name, "Der Name", 80)?, email, util::now()],
                             )?;
-                            first_board(&tx, &id)?;
+                            first_board(&tx, &id, lang)?;
                             id
                         }
                     };
@@ -290,6 +305,23 @@ impl Core {
             id
         };
         self.open_session_for(&account, EXTERNAL_SESSION_SECONDS)
+    }
+
+    /// The language somebody uses in the browser; mails then come in it too.
+    /// Somebody else has made the account: on the first visit its board gets
+    /// its name in the language of the person.
+    pub fn speaks(&self, who: &Principal) -> Result<()> {
+        let conn = self.db();
+        let before: String = conn.query_row("SELECT lang FROM accounts WHERE id = ?1", [&who.id], |r| r.get(0))?;
+        if before == who.lang.as_str() {
+            return Ok(());
+        }
+        if before.is_empty() {
+            let names = [Lang::De, Lang::En].map(|l| l.say(FIRST_BOARD));
+            conn.execute("UPDATE boards SET title = ?2 WHERE created_by = ?1 AND title IN (?3, ?4)", [&who.id, &who.lang.say(FIRST_BOARD), &names[0], &names[1]])?;
+        }
+        conn.execute("UPDATE accounts SET lang = ?2 WHERE id = ?1", [&who.id, who.lang.as_str()])?;
+        Ok(())
     }
 
     /// Whether the account can sign in without an outside service.

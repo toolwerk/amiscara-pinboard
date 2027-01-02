@@ -73,7 +73,7 @@ pub fn start(ctx: &Ctx, a: StartArgs) -> Result<Value> {
         return Err(CoreError::Invalid("Jede Person hat 1 bis 20 Punkte.".into()));
     }
     let title = match a.title.as_deref().map(str::trim) {
-        None | Some("") => "Abstimmung".to_owned(),
+        None | Some("") => ctx.who.lang.say("Abstimmung"),
         Some(t) => util::check_text(t, "Die Frage", 120)?,
     };
     if let Some(old) = current(ctx, &board)? {

@@ -1,0 +1,763 @@
+# English for what the server writes, German and English on one line with a tab
+# between. {} are the places, {0} the first of them; with a star, {0*}, what
+# stands there is translated too. {#} is only a number. A test finds what is
+# missing here.
+# ai/lib.rs
+Die KI antwortet zu langsam.	The AI answers too slowly.
+Die Adresse der KI gibt es nicht.	The address of the AI does not exist.
+Die KI ist nicht erreichbar.	The AI can't be reached.
+Die KI nimmt den API-Schlüssel nicht an.	The AI doesn't accept the API key.
+Das Modell „{}“ oder die Adresse gibt es beim Dienst nicht.	The model “{0}” or the address does not exist at the service.
+Die KI ist gerade überlastet, oder das Kontingent ist aufgebraucht. Versuch es später noch einmal.	The AI is overloaded right now, or the quota is used up. Try again later.
+Die KI leitet auf eine andere Adresse um. Bitte die endgültige Adresse eintragen.	The AI redirects to another address. Please enter the final address.
+Die KI hat gerade eine Störung. Versuch es später noch einmal.	The AI has a problem right now. Try again later.
+Die KI hat die Anfrage abgelehnt (Status {}).	The AI refused the request (status {0}).
+Die KI hat die Anfrage abgelehnt: {}	The AI refused the request: {0}
+Die KI möchte das nicht beantworten.	The AI doesn't want to answer this.
+Die Antwort der KI ist zu lang geworden. Versuch es mit weniger Text.	The answer of the AI got too long. Try it with less text.
+Die Antwort der KI war nicht zu gebrauchen. Versuch es noch einmal.	The answer of the AI was not usable. Try again.
+# core/auth.rs
+Das Passwort braucht mindestens {} Zeichen.	The password needs at least {0} characters.
+Das ist keine gültige E-Mail-Adresse.	This is not a valid email address.
+Der Name	The name
+Für diese E-Mail-Adresse gibt es schon ein Konto.	There is already an account for this email address.
+Übersicht	Overview
+Pinboard ist schon eingerichtet.	Pinboard is already set up.
+Es fehlt der zweite Faktor.	The second factor is missing.
+E-Mail-Adresse oder Passwort stimmt nicht.	Email address or password is wrong.
+Für diese E-Mail-Adresse gibt es schon ein Konto, sie ist aber im Anmeldedienst nicht bestätigt.	There is already an account for this email address, but it is not confirmed in the sign-in service.
+Zu dieser E-Mail-Adresse gibt es kein Konto.	There is no account for this email address.
+# core/ctx.rs
+Dieses Board gibt es nicht.	This board does not exist.
+. Regel: {}	. Rule: {0*}
+{}, auf einem anderen Board	{0*}, on another board
+Das lässt sich nicht mehr zurücknehmen, weil es danach noch einmal geändert wurde.	This can no longer be undone because it has been changed again since.
+# core/error.rs
+Bitte anmelden oder ein gültiges Token mitschicken.	Please sign in or send a valid token.
+Dafür fehlt dir das Recht.	You don't have permission for this.
+Zu viele Fehlversuche. Bitte warte eine Minute.	Too many failed attempts. Please wait a minute.
+# core/lib.rs
+Den Vorgang „{}“ gibt es nicht.	There is no operation “{0}”.
+# core/accounts.rs
+Das Konto „{}“ gibt es nicht.	There is no account “{0}”.
+„{}“ passt auf mehrere Konten. Bitte die Id nehmen.	“{0}” matches several accounts. Please use the id.
+Ein Dienst hat keine E-Mail-Adresse und gehört nicht zur Verwaltung.	A service has no email address and is not part of the administration.
+Die eigene Verwaltung kann nur jemand anderes aus der Verwaltung beenden.	Only somebody else from the administration can end your own administration.
+Ein gesperrtes Konto „{}“ gibt es nicht.	There is no blocked account “{0}”.
+Ein Passwort braucht eine Person mit E-Mail-Adresse.	A password needs a person with an email address.
+Eine Person braucht E-Mail-Adresse und Passwort.	A person needs an email address and a password.
+Ein Dienst kann nicht zur Verwaltung gehören.	A service can't be part of the administration.
+Das eigene Konto lässt sich nicht sperren.	You can't block your own account.
+Das bisherige Passwort stimmt nicht.	The current password is wrong.
+Dieses Token gibt es nicht.	This token does not exist.
+# core/ai.rs
+Die Adresse braucht die Form http://ollama:11434/v1 oder https://…	The address needs the form http://ollama:11434/v1 or https://…
+Welches Modell? Zum Beispiel qwen3 oder llama3.3.	Which model? For example qwen3 or llama3.3.
+Das Modell	The model
+Für Claude fehlt der API-Schlüssel.	Claude needs an API key.
+Auf diesem Server ist keine KI eingerichtet.	No AI is set up on this server.
+Welcher Zettel? Es fehlt note.	Which note? note is missing.
+Welches Board? Es fehlt board.	Which board? board is missing.
+Es fehlt der Text, aus dem Zettel werden sollen.	The text that should become notes is missing.
+Der Text ist zu lang. Möglich sind {} Zeichen.	The text is too long. {0} characters are possible.
+Für dieses Board ist die KI ausgeschaltet. Einschalten kann sie, wer das Board verwaltet.	AI is switched off for this board. Whoever manages the board can switch it on.
+Mehr als {} Anfragen an die KI in einer Stunde gehen nicht. Versuch es später noch einmal.	More than {0} requests to the AI in one hour are not possible. Try again later.
+KI gefragt: „{}“ in Aufgaben zerlegen	Asked the AI: split “{0}” into tasks
+KI gefragt: aus einem Text Zettel machen	Asked the AI: turn a text into notes
+Diese Anfrage gibt es nicht mehr.	This request no longer exists.
+Für dieses Board ist die KI ausgeschaltet.	AI is switched off for this board.
+# core/boards.rs
+Offen	To do
+In Arbeit	In progress
+Erledigt	Done
+Das Board „{}“ gibt es nicht.	There is no board “{0}”.
+„{}“ passt auf mehrere Boards. Bitte die Id nehmen.	“{0}” matches several boards. Please use the id.
+Der Titel	The title
+Der Titel der Spalte	The title of the column
+erledigt	done
+Ein Board hat höchstens 20 Spalten.	A board has at most 20 columns.
+Board „{}“ angelegt	Board “{0}” created
+Board in „{}“ umbenannt	Board renamed to “{0}”
+Anordnung: gemischt	Layout: mixed
+Anordnung: nur Spalten	Layout: columns only
+Anordnung: nur frei	Layout: loose only
+Board ist jetzt eine Vorlage	Board is now a template
+Board ist keine Vorlage mehr	Board is no longer a template
+Möglich sind 0 bis 3650 Tage.	0 to 3650 days are possible.
+Erledigtes geht nach {} Tagen ins Archiv	Finished notes go to the archive after {0} days
+Erledigtes bleibt auf der Tafel	Finished notes stay on the canvas
+Zettel verblassen nicht mehr	Notes no longer fade
+Zettel verblassen nach einem Tag ohne Änderung	Notes fade after one day without a change
+Zettel verblassen nach {} Tagen ohne Änderung	Notes fade after {0} days without a change
+KI für dieses Board eingeschaltet	AI switched on for this board
+KI für dieses Board ausgeschaltet	AI switched off for this board
+Board gelöscht, mit {}	Board deleted, with {0*}
+Board gelöscht	Board deleted
+einem Unterboard	one sub-board
+Dieses Board liegt nicht in deinem Papierkorb.	This board is not in your trash.
+Board wiederhergestellt, mit {}	Board restored, with {0*}
+Board wiederhergestellt	Board restored
+Dieses Board hat keine Spalten. Stell zuerst die Anordnung um.	This board has no columns. Change the layout first.
+Spalte „{}“ angelegt	Column “{0}” created
+Diese Spalte gibt es nicht.	This column does not exist.
+Die Höchstzahl liegt zwischen 1 und 999, 0 hebt sie auf.	The limit is between 1 and 999, 0 removes it.
+Spalte „{}“ geändert	Column “{0}” changed
+Spalte „{}“ gelöscht	Column “{0}” deleted
+Nenne entweder account oder group.	Give either account or group.
+Mindestens eine Person muss das Board verwalten.	At least one person must manage the board.
+Gruppe {}	Group {0}
+Lesen	Read
+Kommentieren	Comment
+Bearbeiten	Edit
+Verwalten	Manage
+Recht für {}: {}	Permission for {0*}: {1*}
+Zugriff für {} entfernt	Access for {0*} removed
+Hier gibt es nichts zurückzunehmen.	There is nothing to undo here.
+Zurückgenommen: {}	Undone: {0*}
+# core/draw.rs
+Die Beschriftung	The label
+Ein Pfeil führt von einem Zettel zu einem anderen.	An arrow leads from one note to another.
+Beide Zettel müssen auf demselben Board liegen.	Both notes must be on the same board.
+Diesen Pfeil gibt es schon.	This arrow already exists.
+Pfeil von „{}“ zu „{}“	Arrow from “{0}” to “{1}”
+Diesen Pfeil gibt es nicht.	This arrow does not exist.
+Pfeil zwischen „{}“ und „{}“ geändert	Arrow between “{0}” and “{1}” changed
+Pfeil von „{}“ zu „{}“ gelöscht	Arrow from “{0}” to “{1}” deleted
+Breite und Höhe liegen zwischen 80 und 20000.	Width and height are between 80 and 20000.
+Bereiche gibt es nur auf Boards mit freier Tafel. Stell zuerst die Anordnung um.	Areas only exist on boards with a canvas. Change the layout first.
+Bereich „{}“ angelegt	Area “{0}” created
+Diesen Bereich gibt es nicht.	This area does not exist.
+Bereich „{}“ {}	Area “{0}” {1*}
+geändert	changed
+Bereich „{}“ gelöscht	Area “{0}” deleted
+Der Dateiname	The file name
+Die Datei ist größer als 25 MB.	The file is larger than 25 MB.
+Der Inhalt ist kein gültiges Base64.	The content is not valid Base64.
+An einem Zettel hängen höchstens {} Dateien.	A note holds at most {0} files.
+„{}“ an „{}“ gehängt	“{0}” attached to “{1}”
+Diese Datei gibt es nicht.	This file does not exist.
+Die Datei ist zu groß dafür. Lade sie unter /anhaenge/ und ihrer Id herunter.	The file is too large for that. Download it at /anhaenge/ and its id.
+„{}“ von „{}“ gelöscht	“{0}” deleted from “{1}”
+# core/entries.rs
+Den Bereich „{}“ gibt es auf diesem Board nicht.	There is no area “{0}” on this board.
+Mehrere Bereiche heißen „{}“. Nimm die Id.	Several areas are called “{0}”. Use the id.
+Möglich sind 0 bis {} Tage.	0 to {0} days are possible.
+Ein Board hat höchstens {} Mitmach-Links. Lösch zuerst einen alten.	A board has at most {0} contribution links. Delete an old one first.
+Entweder eine Spalte oder ein Bereich, nicht beides.	Either a column or an area, not both.
+Der Text darunter hat höchstens 600 Zeichen.	The text below has at most 600 characters.
+Die Überschrift	The heading
+Mitmach-Link „{}“ angelegt	Contribution link “{0}” created
+Diesen Mitmach-Link gibt es nicht.	This contribution link does not exist.
+Mitmach-Link „{}“ gelöscht	Contribution link “{0}” deleted
+Diesen Beitrag gibt es nicht, oder er ist schon entschieden.	This contribution does not exist, or it has already been decided.
+Möglich sind 1 bis {} Beiträge auf einmal.	1 to {0} contributions at once are possible.
+Alle Beiträge müssen vom selben Board sein.	All contributions must be from the same board.
+Beitrag „{}“ freigegeben	Contribution “{0}” approved
+{#} Beiträge freigegeben	{0} contributions approved
+Einen Beitrag abgelehnt	One contribution rejected
+{#} Beiträge abgelehnt	{0} contributions rejected
+Dieser Link gilt nicht mehr.	This link is no longer valid.
+Schreib bitte etwas hinein.	Please write something.
+Das ist zu lang. Möglich sind {} Zeichen, für den Namen 60.	That is too long. {0} characters are possible, 60 for the name.
+# core/feeds.rs
+Mehr als {} Abos gehen nicht. Lösch zuerst ein altes.	More than {0} subscriptions are not possible. Delete an old one first.
+Alle Boards	All boards
+Meine Zettel	My notes
+Dieses Abo gibt es nicht.	This subscription does not exist.
+Dieses Abo gilt nicht mehr.	This subscription is no longer valid.
+# core/fields.rs
+„{}“ ist zu groß.	“{0}” is too large.
+„{}“ braucht eine Zahl, nicht „{}“.	“{0}” needs a number, not “{1}”.
+„{}“ kennt „{}“ nicht. Möglich: {}.	“{0}” doesn't know “{1}”. Possible: {2}.
+Das Feld „{}“ gibt es auf diesem Board nicht.	There is no field “{0}” on this board.
+Die Auswahl	The choice
+Eine Auswahl braucht 1 bis {} Möglichkeiten.	A choice needs 1 to {0} options.
+Ein Feld „{}“ gibt es auf diesem Board schon.	There is already a field “{0}” on this board.
+Ein Board hat höchstens {} eigene Felder.	A board has at most {0} custom fields.
+Die Einheit ist zu lang.	The unit is too long.
+Feld „{}“ angelegt	Field “{0}” created
+Dieses Feld gibt es nicht.	This field does not exist.
+Feld „{}“ geändert	Field “{0}” changed
+Feld „{}“ gelöscht	Field “{0}” deleted
+„{}“ geändert: {}	“{0}” changed: {1*}
+# core/groups.rs
+Die Gruppe „{}“ gibt es nicht.	There is no group “{0}”.
+„{}“ gibt es hier und im Anmeldedienst. Bitte die Id nehmen.	“{0}” exists here and in the sign-in service. Please use the id.
+Die Gruppe „{}“ gibt es schon.	The group “{0}” already exists.
+Diese Gruppe kommt aus dem Anmeldedienst und wird dort umbenannt.	This group comes from the sign-in service and is renamed there.
+Diese Mitgliedschaft kommt aus dem Anmeldedienst und wird dort beendet.	This membership comes from the sign-in service and is ended there.
+# core/hooks.rs
+Die Adresse muss mit https:// beginnen.	The address must begin with https://.
+Ohne Verschlüsselung geht es nur zu Rechnern, die der Server in PINBOARD_WEBHOOK_HOSTS erlaubt. „{}“ steht dort nicht.	Without encryption only computers are possible that the server allows in PINBOARD_WEBHOOK_HOSTS. “{0}” is not listed there.
+„{}“ gibt es nicht. Möglich sind {}.	“{0}” does not exist. Possible are {1}.
+Diesen Webhook gibt es nicht.	This webhook does not exist.
+Wer ihn angelegt hat, verwaltet das Board nicht mehr. Ändere und speichere ihn, dann läuft er unter deinem Namen weiter.	Whoever created it no longer manages the board. Edit and save it, then it continues under your name.
+Ein Board hat höchstens {} Webhooks.	A board has at most {0} webhooks.
+Webhook „{}“ angelegt	Webhook “{0}” created
+Webhook „{}“ {}	Webhook “{0}” {1*}
+eingeschaltet	switched on
+angehalten	paused
+Webhook „{}“ gelöscht	Webhook “{0}” deleted
+Wer diesen Webhook angelegt hat, verwaltet das Board nicht mehr. Ändere und speichere ihn zuerst.	Whoever created this webhook no longer manages the board. Edit and save it first.
+Probe für „{}“	Test for “{0}”
+# core/house.rs
+Fällig	Due
+Zuständig	Assignee
+Eigenes Board	Own board
+Helfer: {}	Helpers: {0}
+Pfeil zu „{}“	Arrow to “{0}”
+Pfeil zu „{}“ ({})	Arrow to “{0}” ({1})
+Freie Zettel	Loose notes
+# core/ink.rs
+Farben für Striche: {}.	Colours for strokes: {0}.
+Die Strichstärke liegt zwischen 1 und 60.	The width of a stroke is between 1 and 60.
+points ist eine Liste x, y, x, y … mit höchstens {} Punkten.	points is a list x, y, x, y … with at most {0} points.
+Mehr als {} Striche gehen auf ein Board nicht.	More than {0} strokes don't fit on one board.
+Zeichnen geht nur auf Boards mit freier Tafel. Stell zuerst die Anordnung um.	Drawing only works on boards with a canvas. Change the layout first.
+Strich gezeichnet	Stroke drawn
+Diesen Strich gibt es nicht.	This stroke does not exist.
+Zeichnung weggewischt	Drawing wiped off
+Strich wegradiert	Stroke erased
+{#} Striche wegradiert	{0} strokes erased
+# core/links.rs
+Aufgabe	Task
+Termin	Event
+Die Adresse der Nextcloud fehlt.	The address of the Nextcloud is missing.
+Der Benutzername fehlt.	The user name is missing.
+Das ist kein Token.	This is not a token.
+Das ist kein App-Passwort.	This is not an app password.
+Diese Verbindung gibt es nicht.	This connection does not exist.
+Das Repo braucht die Form besitzer/name.	The repo needs the form owner/name.
+Du hast noch keine Verbindung zu {}. Lege sie unter Einstellungen, Verbindungen an.	You have no connection to {0} yet. Create one under Settings, Connections.
+Du hast mehrere Verbindungen. Nenne connection.	You have several connections. Give connection.
+Diese Verbindung passt nicht dazu.	This connection doesn't fit.
+Der Zettel ist schon verknüpft ({}).	The note is already linked ({0*}).
+Für einen Termin braucht der Zettel eine Fälligkeit.	For an event the note needs a due date.
+issue gibt es nur bei GitHub.	issue is only for GitHub.
+Nenne das Repo als target, Form besitzer/name.	Give the repo as target, in the form owner/name.
+Diesen Kalender gibt es in der Verbindung nicht, oder er nimmt das nicht auf.	This calendar does not exist in the connection, or it doesn't accept that.
+Nenne den Kalender als target, es gibt mehrere.	Give the calendar as target, there are several.
+Issue {} gehört schon zu Zettel {}.	Issue {0} already belongs to note {1}.
+Issue {} in {}	Issue {0} in {1}
+neues Issue in {}	new issue in {0}
+{} in Nextcloud	{0*} in Nextcloud
+„{}“ verknüpft: {}	“{0}” linked: {1*}
+Dieses Issue gibt es nicht.	This issue does not exist.
+Kommentare von „{}“ {}	Comments of “{0}” {1*}
+gehen jetzt mit GitHub mit	are now synced with GitHub
+bleiben jetzt hier	now stay here
+Diese Verknüpfung gibt es nicht.	This link does not exist.
+Verknüpfung von „{}“ gelöst: {}	Link of “{0}” removed: {1*}
+Board mit {} verbunden{}	Board connected to {0}{1*}
+, neue Zettel werden zu Issues	, new notes become issues
+Dieses Board ist mit keinem Repo verbunden.	This board is not connected to a repo.
+Verbindung mit {} gelöst	Connection to {0} removed
+# core/mail.rs
+Auf diesem Server ist kein Postfach eingerichtet.	No mailbox is set up on this server.
+Adresse für Mails angelegt	Address for emails created
+Neue Adresse für Mails	New address for emails
+Adresse für Mails geändert	Address for emails changed
+{}, für {}	{0*}, for {1*}
+alle, die sie kennen	everybody who knows it
+Leute mit Konto	people with an account
+Adresse für Mails gelöscht	Address for emails deleted
+Ursprüngliche	Ursprüngliche
+Es ist kein Postfach eingerichtet.	No mailbox is set up.
+Zu dieser Adresse gibt es kein Board.	There is no board for this address.
+Das ist eine automatische Antwort.	This is an automatic reply.
+Der Absender ist nicht als echt bestätigt. {}	The sender is not confirmed as genuine. {0*}
+Zu diesem Absender gibt es kein Konto, das dieses Board bearbeiten darf.	This sender has no account that may edit this board.
+Wer die Adresse angelegt hat, verwaltet das Board nicht mehr.	Whoever created the address no longer manages the board.
+Für dieses Board sind in der letzten Stunde zu viele Mails gekommen.	Too many emails have arrived for this board in the last hour.
+{}, Absender nicht bestätigt	{0}, sender not confirmed
+(ohne Text)	(no text)
+Mail ohne Betreff	Email without a subject
+Mail	Mail
+Zettel „{}“ per Mail angelegt	Note “{0}” created by email
+Zettel „{}“ per Mail von {}	Note “{0}” by email from {1*}
+Anhang {}	Attachment {0}
+({} Anhänge waren zu groß oder zu viele und fehlen hier.)	({0} attachments were too large or too many and are missing here.)
+# core/many.rs
+Ein Zettel	One note
+{#} Zettel	{0} notes
+Ein Schlagwort enthält kein Komma.	A tag contains no comma.
+Das Schlagwort	The tag
+Ein Zettel hat höchstens 20 Schlagworte.	A note has at most 20 tags.
+Höchstens {} Zettel auf einmal.	At most {0} notes at once.
+Nenne mindestens einen Zettel.	Give at least one note.
+Die Zettel liegen auf verschiedenen Boards.	The notes are on different boards.
+wieder geöffnet	reopened
+Farbe	colour
+Fälligkeit	due date
+Uhrzeit	time
+Erinnerung	reminder
+Helfer	helpers
+Schlagworte	tags
+aus dem Archiv geholt	taken out of the archive
+Nenne, was sich ändern soll.	Say what should change.
+, mit einem Board	, with one board
+, mit {} Boards	, with {0} boards
+{} gelöscht{}	{0*} deleted{1*}
+„{}“ kopiert	“{0}” copied
+Board „{}“ aus „{}“ angelegt	Board “{0}” created from “{1}”
+Darunter liegen mehr als {} Boards.	There are more than {0} boards below it.
+Das ist kein gültiges Datum.	This is not a valid date.
+Möglich sind day, weekday, week, month und year, auch mit einer Zahl davor, etwa „2 week“.	Possible are day, weekday, week, month and year, also with a number in front, such as “2 week”.
+Zum Wiederholen braucht der Zettel eine Fälligkeit.	To repeat, the note needs a due date.
+„{}“ ist noch offen. Ins Archiv kommen nur erledigte Zettel.	“{0}” is still open. Only finished notes go into the archive.
+# core/mod.rs
+Angaben passen nicht: {}	The arguments don't fit: {0}
+# core/notes.rs
+Diesen Zettel gibt es nicht.	This note does not exist.
+Die Spalte „{}“ gibt es auf diesem Board nicht.	There is no column “{0}” on this board.
+„{}“ passt auf mehrere Spalten. Bitte die Id nehmen.	“{0}” matches several columns. Please use the id.
+Der Zettel aus before liegt nicht in dieser Spalte.	The note given in before is not in this column.
+Der Text ist zu lang.	The text is too long.
+Als Farbe gibt es {}.	Possible colours are {0}.
+Das Icon „{}“ gibt es nicht. Alle Namen zeigt icon_list.	There is no icon “{0}”. icon_list shows all names.
+Solange hier verdeckt geschrieben wird, hat ein neuer Zettel nur Titel, Text und Farbe.	While notes are written face down here, a new note only has a title, text and colour.
+Verdeckten Zettel angelegt	Face-down note created
+Zettel „{}“ angelegt	Note “{0}” created
+Möglich sind 1 bis 100 Zettel auf einmal.	1 to 100 notes at once are possible.
+{#} Zettel angelegt	{0} notes created
+Titel	title
+Der Text wurde inzwischen von jemand anderem geändert.	The text has been changed by somebody else in the meantime.
+Text	text
+Wiederholung	repetition
+Icon	icon
+Dieses Bild gehört nicht zu diesem Zettel.	This image doesn't belong to this note.
+Titelbild	cover image
+Dieses Board hat keine Spalten.	This board has no columns.
+Der Zettel hängt schon auf diesem Board.	The note is already on this board.
+Ein Zettel kann nicht auf dem Board liegen, auf das er zeigt.	A note can't be on the board it points to.
+„{}“ nach „{}“ verschoben	“{0}” moved to “{1}”
+„{}“ verschoben	“{0}” moved
+Nenne column, x und y oder board.	Give column, x and y, or board.
+{}, auf Board „{}“	{0*}, to board “{1}”
+„{}“ erledigt	“{0}” done
+„{}“ wieder geöffnet	“{0}” reopened
+Dieser Zettel zeigt schon auf ein Board.	This note already points to a board.
+Aus „{}“ ein Board gemacht	Turned “{0}” into a board
+Ein Zettel kann nicht auf sein eigenes Board zeigen.	A note can't point to its own board.
+Ein Zettel kann nicht auf ein Board zeigen, auf dem er selbst hängt.	A note can't point to a board it is on itself.
+„{}“ mit einem Board verknüpft	“{0}” linked to a board
+Verweis von „{}“ gelöst	Link of “{0}” removed
+„{}“ gelöscht{}	“{0}” deleted{1*}
+, mit Board	, with its board
+Das Board hinter dem Zettel verwaltet jemand anderes. Lösche nur den Zettel.	Somebody else manages the board behind the note. Delete only the note.
+Das Bild ist größer als 8 MB.	The image is larger than 8 MB.
+Das Bild muss PNG, JPEG, GIF oder WebP sein.	The image must be PNG, JPEG, GIF or WebP.
+„{}“ hat ein neues Titelbild	“{0}” has a new cover image
+Bild an „{}“ gehängt	Image attached to “{0}”
+Dieses Bild gibt es nicht.	This image does not exist.
+Der Suchtext	The search text
+# core/open.rs
+Ein Board hat höchstens {} Lese-Links. Lösch zuerst einen alten.	A board has at most {0} read links. Delete an old one first.
+Lese-Link „{}“ angelegt	Read link “{0}” created
+Diesen Lese-Link gibt es nicht.	This read link does not exist.
+Lese-Link „{}“ gelöscht	Read link “{0}” deleted
+Diesen Zettel gibt es hier nicht.	This note does not exist here.
+# core/plan.rs
+Der Zeitraum geht von früh nach spät und über höchstens {} Tage.	The period goes from early to late and covers at most {0} days.
+utc_offset liegt zwischen -900 und 900 Minuten.	utc_offset is between -900 and 900 minutes.
+# core/poll.rs
+Jede Person hat 1 bis 20 Punkte.	Every person has 1 to 20 dots.
+Abstimmung	Vote
+Die Frage	The question
+Auf diesem Board läuft schon eine Abstimmung: „{}“.	There is already a vote running on this board: “{0}”.
+Abstimmung „{}“ begonnen	Vote “{0}” started
+Auf diesem Board läuft keine Abstimmung.	No vote is running on this board.
+Der Zettel liegt im Archiv.	The note is in the archive.
+Du hast keine Punkte mehr. Nimm erst einen weg.	You have no dots left. Take one away first.
+Für diesen Zettel hast du höchstens einen Punkt.	You have at most one dot for this note.
+Für diesen Zettel hast du höchstens {} Punkte.	You have at most {0} dots for this note.
+Auf diesem Board gibt es keine Abstimmung.	There is no vote on this board.
+Die Abstimmung ist schon beendet.	The vote has already ended.
+Abstimmung „{}“ beendet	Vote “{0}” ended
+Abstimmung „{}“ weggenommen	Vote “{0}” removed
+Die Abstimmung läuft noch. Beende sie zuerst.	The vote is still running. End it first.
+Nach dem Ergebnis der Abstimmung sortiert	Sorted by the result of the vote
+# core/rules.rs
+Nenne die Spalte.	Give the column.
+Nenne das Schlagwort.	Give the tag.
+Nenne die Zahl der Tage, {} bis 365.	Give the number of days, {0} to 365.
+Diese Regel löst die Zeit aus und keine Person. Nenne jemanden.	This rule is triggered by time and not by a person. Name somebody.
+Nenne, wer zuständig wird.	Say who becomes the assignee.
+Fällig in 0 bis 3650 Tagen.	Due in 0 to 3650 days.
+Dort liegt der Zettel dann schon.	The note is already there then.
+Dieses Board hat eine Spalte für Erledigtes. In einer anderen wäre der Zettel wieder offen.	This board has a column for finished notes. In any other the note would be open again.
+gelb	yellow
+rosa	pink
+grün	green
+blau	blue
+weiß	white
+Eine Spalte fehlt.	A column is missing.
+gelöschte Spalte	deleted column
+einem Tag	one day
+Ein Zettel ist neu auf dem Board	A note is new on the board
+Ein Zettel wird erledigt	A note gets done
+Ein Zettel bekommt #{}	A note gets #{0}
+Ein Zettel ist seit {} überfällig	A note has been overdue for {0*}
+Ein Zettel ist heute fällig	A note is due today
+Ein Zettel ist in {} fällig	A note is due in {0*}
+Ein Zettel kommt in {}	A note comes into {0*}
+Ein Zettel liegt seit {} in {}	A note has been in {1*} for {0*}
+verschieben nach {}	move to {0*}
+zuständig wird, wer es tut	assign whoever does it
+niemand ist mehr zuständig	nobody is assigned any more
+zuständig wird {}	assign {0*}
+{} hat keinen Zugriff mehr.	{0*} no longer has access.
+es hilft mit, wer es tut	whoever does it helps
+{} hilft mit	{0*} helps
+fällig heute	due today
+fällig morgen	due tomorrow
+fällig in {} Tagen	due in {0} days
+Farbe {}	colour {0*}
+Ein Board hat höchstens {} Regeln.	A board has at most {0} rules.
+Regel angelegt: {}	Rule created: {0*}
+Diese Regel gibt es nicht.	This rule does not exist.
+Regel {}: {}	Rule {0*}: {1*}
+Regel gelöscht: {}	Rule deleted: {0*}
+Spalte	Column
+Eine Regel	One rule
+{}: {}. Regel: {}	{0*}: {1*}. Rule: {2*}
+# core/take.rs
+Diese Datei stammt aus einer neueren Version des Pinboards.	This file comes from a newer version of Pinboard.
+\n\nAnhänge bei Trello:\n\n{}	\n\nAttachments on Trello:\n\n{0}
+Diese Datei kenne ich nicht. Möglich sind der Export des Pinboards (ZIP oder JSON), von Trello (JSON) und von Nextcloud Deck (JSON).	I don't know this file. Possible are the exports of Pinboard (ZIP or JSON), Trello (JSON) and Nextcloud Deck (JSON).
+Ohne Titel	Untitled
+Auf einmal gehen höchstens {} Zettel.	At most {0} notes at once.
+{}\n\nZuständig beim Import: {}	{0}\n\nAssigned at import: {1}
+Auf einmal gehen höchstens {} Boards.	At most {0} boards at once.
+Board „{}“	Board “{0}”
+Die Datei ist kein lesbares JSON.	The file is not readable JSON.
+In dieser Datei ist kein Board.	There is no board in this file.
+# core/talk.rs
+„{}“ hat keinen Zugriff auf dieses Board. Teil es zuerst.	“{0}” has no access to this board. Share it first.
+An einem Zettel helfen höchstens {} mit.	At most {0} people help with a note.
+Der Kommentar ist leer.	The comment is empty.
+Der Kommentar ist zu lang.	The comment is too long.
+„{}“ kommentiert	Commented on “{0}”
+„{}“ kommentiert, per Mail von {}	Commented on “{0}”, by email from {1}
+Diesen Kommentar gibt es nicht.	This comment does not exist.
+Kommentar zu „{}“ geändert	Comment on “{0}” changed
+Kommentar zu „{}“ gelöscht	Comment on “{0}” deleted
+Ein Dienst liest seine Benachrichtigungen mit notification_list.	A service reads its notifications with notification_list.
+Zur Adresse gehört das Thema, zum Beispiel https://ntfy.sh/mein-thema.	The topic is part of the address, for example https://ntfy.sh/my-topic.
+Möglich sind mine, all oder leer.	Possible are mine, all or empty.
+# core/tidy.rs
+Zettel {} liegt nicht frei auf diesem Board.	Note {0} does not lie loose on this board.
+Tafel aufgeräumt	Canvas tidied up
+Nach Farbe aufgeräumt	Tidied up by colour
+Nach Schlagwort aufgeräumt	Tidied up by tag
+Nach Person aufgeräumt	Tidied up by person
+Nach Fälligkeit aufgeräumt	Tidied up by due date
+# core/twins.rs
+Ein Zettel hängt auf höchstens {} Boards.	A note is on at most {0} boards.
+Der Zettel liegt im Archiv. Hol ihn zuerst zurück.	The note is in the archive. Bring it back first.
+Diese Spalte passt nicht dazu, ob der Zettel erledigt ist.	This column doesn't match whether the note is done.
+„{}“ auch hierher gehängt	“{0}” put here too
+# core/when.rs
+Die Uhrzeit braucht die Form HH:MM, zum Beispiel 15:30.	The time needs the form HH:MM, for example 15:30.
+Eine Uhrzeit braucht auch einen Tag.	A time also needs a day.
+Eine Erinnerung braucht eine Uhrzeit.	A reminder needs a time.
+Erinnert wird höchstens 14 Tage vorher.	Reminders come at most 14 days before.
+# core/workshop.rs
+Verdeckter Zettel	Face-down note
+Solange der Zettel verdeckt ist, lassen sich nur Titel, Text und Farbe ändern.	While the note is face down, only title, text and colour can be changed.
+Der Text wurde inzwischen an anderer Stelle geändert.	The text has been changed in another place in the meantime.
+Der Zettel ist noch verdeckt.	The note is still face down.
+Die Uhr läuft höchstens acht Stunden.	The clock runs for at most eight hours.
+eine Minute	one minute
+Nenne minutes für eine Uhr oder covert, um verdeckt zu schreiben.	Give minutes for a clock or covert to write face down.
+Auf diesem Board läuft schon eine Runde. Beende sie zuerst.	A round is already running on this board. End it first.
+Workshop	Workshop
+Das Thema	The topic
+Runde „{}“ begonnen: {}	Round “{0}” started: {1*}
+Uhr verlängert: {}	Clock extended: {0*}
+Auf diesem Board läuft keine Runde.	No round is running on this board.
+Runde „{}“ beendet{}	Round “{0}” ended{1*}
+, ein Zettel aufgedeckt	, one note turned over
+, {} Zettel aufgedeckt	, {0} notes turned over
+Zeit um{}	Time is up{0*}
+# core/passkey.rs
+Mit diesem Passkey geht es nicht. Bitte versuch es noch einmal oder nimm das Passwort.	It doesn't work with this passkey. Please try again or use the password.
+Diesen Passkey gibt es nicht.	This passkey does not exist.
+Passkeys gibt es nur für Konten mit eigenem Passwort. Dein Konto kommt aus dem Anmeldedienst.	Passkeys are only for accounts with their own password. Your account comes from the sign-in service.
+Das Passwort stimmt nicht.	The password is wrong.
+Der Passkey ließ sich nicht anlegen. Bitte versuch es noch einmal.	The passkey could not be created. Please try again.
+Passkey	Passkey
+Diesen Passkey gibt es schon.	This passkey already exists.
+Ein Konto hat höchstens {} Passkeys.	An account has at most {0} passkeys.
+# core/second.rs
+Zu viele falsche Codes. Versuch es in einer Viertelstunde noch einmal.	Too many wrong codes. Try again in a quarter of an hour.
+Der Code stimmt nicht. Jeder gilt nur einmal und nur kurz.	The code is wrong. Each one works only once and only for a short time.
+Die Schlüsseldatei des Servers passt nicht mehr. Nimm einen Notfallcode oder wende dich an die Verwaltung.	The key file of the server no longer matches. Use a recovery code or contact the administration.
+Einen zweiten Faktor gibt es nur für Konten mit eigenem Passwort. Dein Konto kommt aus dem Anmeldedienst.	A second factor is only for accounts with their own password. Your account comes from the sign-in service.
+Der zweite Faktor ist schon eingerichtet. Schalte ihn zuerst aus.	The second factor is already set up. Switch it off first.
+Der zweite Faktor ist nicht eingerichtet.	The second factor is not set up.
+Dieser Server verlangt einen zweiten Faktor.	This server requires a second factor.
+# core/sync.rs
+Neuer Zettel	New note
+Das Passwort ist nicht lesbar, weil die Datei pinboard.key fehlt oder eine andere ist. Bitte neu verbinden.	The password can't be read because the file pinboard.key is missing or a different one. Please connect again.
+ (auf beiden Seiten geändert: {}; mit „Zurück“ kommt die Fassung von hier wieder)	 (changed on both sides: {0*}; “Undo” brings back the version from here)
+„{}“ aus {} übernommen: {}{}	“{0}” taken over from {1}: {2*}{3*}
+„{}“ wurde in {} gelöscht, der Zettel bleibt	“{0}” was deleted in {1}, the note stays
+Kommentar zu „{}“ bei GitHub geändert	Comment on “{0}” changed on GitHub
+{} hat „{}“ bei GitHub kommentiert	{0} commented on “{1}” on GitHub
+{} Kommentare zu „{}“ von GitHub übernommen	{0} comments on “{1}” taken over from GitHub
+Issue {} aus {} übernommen	Issue {0} taken over from {1}
+{} Issues aus {} übernommen	{0} issues taken over from {1}
+# core/util.rs
+{} darf nicht leer sein.	{0*} must not be empty.
+{} darf höchstens {} Zeichen haben.	{0*} may have at most {1} characters.
+Das Datum braucht die Form JJJJ-MM-TT.	The date needs the form YYYY-MM-DD.
+Die Position ist keine Zahl.	The position is not a number.
+# house/backup.rs
+Der Ordner {} lässt sich nicht anlegen: {}	The folder {0} could not be created: {1}
+Die Sicherung ist nicht gelungen. Ist noch Platz, und darf der Server in den Ordner schreiben?	The backup failed. Is there still space, and may the server write to the folder?
+# house/hooks.rs
+Die Adresse leitet weiter. Trag das Ziel selbst ein.	The address redirects. Enter the target itself.
+Die Gegenseite antwortet mit Status {}.	The other side answers with status {0}.
+Die Adresse liegt im eigenen Netz. Der Server muss sie in PINBOARD_WEBHOOK_HOSTS erlauben.	The address is in your own network. The server must allow it in PINBOARD_WEBHOOK_HOSTS.
+Die Gegenseite antwortet nicht rechtzeitig.	The other side doesn't answer in time.
+Diesen Rechner gibt es nicht.	This computer does not exist.
+Die Gegenseite ist nicht erreichbar.	The other side can't be reached.
+# house/lib.rs
+Die Zeitzone „{}“ gibt es nicht. Gemeint ist etwas wie Europe/Berlin.	There is no time zone “{0}”. It should be something like Europe/Berlin.
+# house/post.rs
+--\nWelche Nachrichten kommen, stellst du im Pinboard unter Einstellungen, Benachrichtigungen ein.\n	--\nYou choose which messages you get in Pinboard under Settings, Notifications.\n
+{} hat dir „{}“ gegeben	{0} gave you “{1}”
+{} hat dich als Helfer bei „{}“ eingetragen	{0} added you as a helper for “{1}”
+{} hat dich bei „{}“ erwähnt	{0} mentioned you in “{1}”
+{} hat „{}“ kommentiert	{0} commented on “{1}”
+Erinnerung: „{}“, {}	Reminder: “{0}”, {1}
+Neue Beiträge auf „{}“	New contributions on “{0}”
+„{}“ ist am {} fällig	“{0}” is due on {1}
+Die Probe ist angekommen.	The test has arrived.
+Board: {}	Board: {0}
+Es ist weder Mail noch ntfy eingestellt.	Neither email nor ntfy is set up.
+Probe vom Pinboard	Test from Pinboard
+{#} Neuigkeiten im Pinboard	{0} updates in Pinboard
+Die Probe ist angekommen.\n	The test has arrived.\n
+Deine Woche im Pinboard, {} bis {}	Your week in Pinboard, {0} to {1}
+Überfällig	Overdue
+In den nächsten sieben Tagen	In the next seven days
+Liegt seit über 30 Tagen	Untouched for more than 30 days
+{#} neue Zettel sind dazugekommen.\n	{0} new notes have been added.\n
+Ein neuer Zettel ist dazugekommen.\n	One new note has been added.\n
+- und {} weitere\n	- and {0} more\n
+Der Server hat keinen Mailversand eingerichtet.	No email sending is set up on the server.
+Deine E-Mail-Adresse ist nicht gültig.	Your email address is not valid.
+Die Absenderadresse des Servers ist nicht gültig.	The sender address of the server is not valid.
+Die Mail ließ sich nicht schreiben.	The email could not be written.
+Der Mailserver hat die Mail nicht angenommen.	The mail server did not accept the email.
+Der ntfy-Server ist nicht erreichbar.	The ntfy server can't be reached.
+ntfy lehnt das ab. Braucht das Thema ein Token?	ntfy refuses this. Does the topic need a token?
+ntfy meldet einen Fehler ({}).	ntfy reports an error ({0}).
+# inbox/imap.rs
+Die verschlüsselte Verbindung zum Postfach kommt nicht zustande: {}	The encrypted connection to the mailbox can't be made: {0}
+Das Postfach hat die Verbindung beendet.	The mailbox has closed the connection.
+Das Postfach {} ist nicht erreichbar: {}	The mailbox {0} can't be reached: {1*}
+Die Adresse gibt es nicht.	The address does not exist.
+Das Postfach antwortet unverständlich.	The mailbox gives an answer that makes no sense.
+Das Postfach kann kein STARTTLS.	The mailbox doesn't support STARTTLS.
+Das Postfach nimmt gerade niemanden an.	The mailbox doesn't accept anybody right now.
+Das Postfach nimmt Name und Passwort nicht an.	The mailbox doesn't accept the name and password.
+Das Postfach schickt mehr als gefragt.	The mailbox sends more than it was asked for.
+Das Postfach meldet: {}	The mailbox reports: {0}
+# inbox/lib.rs
+PINBOARD_MAIL_ADDRESS braucht die Form pinboard@example.org oder *@board.example.org.	PINBOARD_MAIL_ADDRESS needs the form pinboard@example.org or *@board.example.org.
+Die Mail ist nicht lesbar.	The email is not readable.
+Die Mail ist größer als 60 MB.	The email is larger than 60 MB.
+Eine Mail ließ sich nicht übernehmen. Sie bleibt im Postfach, der nächste Abruf versucht es wieder.	An email could not be taken over. It stays in the mailbox, the next check tries again.
+# inbox/read.rs
+Die Mail nennt nicht genau einen Absender.	The email doesn't name exactly one sender.
+Der Mailserver hat kein Ergebnis seiner Prüfung dazugeschrieben (Authentication-Results).	The mail server has not added a result of its check (Authentication-Results).
+In PINBOARD_MAIL_AUTHSERV steht nicht, welchem Mailserver zu glauben ist. Diese Mail nennt „{}“.	PINBOARD_MAIL_AUTHSERV doesn't say which mail server to trust. This email names “{0}”.
+Geprüft hat „{}“, in PINBOARD_MAIL_AUTHSERV steht „{}“.	It was checked by “{0}”, PINBOARD_MAIL_AUTHSERV says “{1}”.
+Der Absender hat keine Adresse.	The sender has no address.
+Der Mailserver konnte nicht bestätigen, dass sie von {} kommt.	The mail server could not confirm that it comes from {0}.
+# sync/github.rs
+Das ist keine gültige Adresse.	This is not a valid address.
+GitHub hat keine lesbare Antwort gegeben.	GitHub gave no readable answer.
+GitHub lehnt das Token ab. Vielleicht ist es abgelaufen.	GitHub refuses the token. Maybe it has expired.
+GitHub nimmt gerade keine weiteren Anfragen an, es geht später weiter.	GitHub accepts no more requests right now, it continues later.
+Das Token darf das in diesem Repo nicht. Es braucht für „Issues“ Lesen und Schreiben.	The token may not do this in this repo. It needs read and write for “Issues”.
+Das Issue wurde bei GitHub gelöscht, oder in diesem Repo sind Issues ausgeschaltet.	The issue was deleted on GitHub, or issues are switched off in this repo.
+GitHub nimmt die Angaben nicht an.	GitHub doesn't accept the details.
+GitHub meldet einen Fehler ({}).	GitHub reports an error ({0}).
+Das ist kein Issue, sondern ein Pull Request.	This is not an issue but a pull request.
+# sync/http.rs
+Dort nicht gefunden.	Not found there.
+Dort wurde gerade etwas geändert, der nächste Abgleich versucht es wieder.	Something was just changed there, the next sync tries again.
+{} antwortet zu langsam.	{0} answers too slowly.
+Die Adresse von {} gibt es nicht.	The address of {0} does not exist.
+{} ist nicht erreichbar.	{0} can't be reached.
+{} leitet auf eine andere Adresse um. Bitte die endgültige Adresse eintragen.	{0} redirects to another address. Please enter the final address.
+{} hat keine lesbare Antwort gegeben.	{0} gave no readable answer.
+# sync/lib.rs
+Unter dieser Adresse antwortet nicht der richtige Dienst.	The right service doesn't answer at this address.
+Das Konto dieser Verbindung darf das Board nicht mehr bearbeiten.	The account of this connection may no longer edit the board.
+Den Kalender gibt es in Nextcloud nicht mehr.	The calendar no longer exists in Nextcloud.
+Der Eintrag in Nextcloud ist nicht lesbar.	The entry in Nextcloud is not readable.
+Das Issue oder das Repo {} gibt es nicht, oder das Token darf es nicht sehen.	The issue or the repo {0} does not exist, or the token may not see it.
+Ein Kommentar ging nicht hinaus. {}	A comment could not be sent. {0*}
+Das Repo {} gibt es nicht, oder das Token darf es nicht sehen.	The repo {0} does not exist, or the token may not see it.
+# sync/nextcloud.rs
+Nextcloud antwortet nicht wie ein Kalender. Stimmt die Adresse?	Nextcloud doesn't answer like a calendar. Is the address right?
+Nextcloud lehnt Benutzername oder App-Passwort ab.	Nextcloud refuses the user name or app password.
+In diesem Kalender darfst du nichts ändern.	You may not change anything in this calendar.
+Nextcloud ist gerade nicht verfügbar.	Nextcloud is not available right now.
+Nextcloud meldet einen Fehler ({}).	Nextcloud reports an error ({0}).
+Nextcloud nimmt den Eintrag nicht an ({}).	Nextcloud doesn't accept the entry ({0}).
+# web/calendar.rs
+Zuständig: {}	Assigned to: {0}
+# web/import.rs
+Die ZIP-Datei lässt sich nicht lesen.	The ZIP file can't be read.
+Ausgepackt ist die Datei größer als 500 MB.	Unpacked, the file is larger than 500 MB.
+Die Datei ist größer als 200 MB.	The file is larger than 200 MB.
+# web/lib.rs
+Das ist kein gültiges JSON: {}	This is not valid JSON: {0}
+Fehler mit error.code und error.message	Error with error.code and error.message
+Diese Anmeldung ist nicht eingerichtet.	This way of signing in is not set up.
+# web/oidc.rs
+PINBOARD_OIDC_CLIENT_ID fehlt.	PINBOARD_OIDC_CLIENT_ID is missing.
+Für die Anmeldung über OpenID Connect muss PINBOARD_PUBLIC_URL gesetzt sein.	Signing in through OpenID Connect needs PINBOARD_PUBLIC_URL.
+PINBOARD_OIDC_ISSUER muss mit https:// beginnen.	PINBOARD_OIDC_ISSUER must begin with https://.
+Ohne Namen	No name
+# web/passkey.rs
+Passkeys gehen nur unter der öffentlichen Adresse des Pinboards und nur mit HTTPS.	Passkeys only work at the public address of Pinboard and only with HTTPS.
+Die Antwort des Browsers ist unvollständig.	The answer of the browser is incomplete.
+# web/share.rs
+Das Geteilte ist nicht mehr da. Teile es bitte noch einmal.	What you shared is no longer there. Please share it again.
+# more
+Das hat nicht geklappt. Details stehen im Log.	That didn't work. The log of the server has the details.
+KI gefragt: Board zusammenfassen	Asked the AI: summarise the board
+{#} Minuten	{0} minutes
+{#} Unterboards	{0} sub-boards
+{#} Tagen	{0} days
+{}. Regel: {}	{0*}. Rule: {1*}
+{#} Zettel verschoben	{0} notes moved
+{} ins Archiv gelegt	{0*} archived
+ins Archiv	to the archive
+KI	AI
+Anmelden	Sign in
+E-Mail-Adresse	Email address
+Passwort	Password
+Pinboard einrichten	Set up Pinboard
+Du legst jetzt das erste Konto an. Es verwaltet diese Installation.	You are now creating the first account. It manages this installation.
+Mindestens 10 Zeichen	At least 10 characters
+Konto anlegen	Create account
+Menü öffnen	Open menu
+Bereiche	Sections
+Pinboard braucht JavaScript.	Pinboard needs JavaScript.
+Aushang	Poster
+Mitmachen	Join in
+Link gilt nicht mehr	Link no longer valid
+Dieser Link gilt nicht mehr	This link is no longer valid
+Er ist abgelaufen oder wurde gelöscht. Frag die Person, von der du ihn hast, nach einem neuen.	It has expired or was deleted. Ask the person who gave it to you for a new one.
+Mit Passkey anmelden	Sign in with a passkey
+Mit {} anmelden	Sign in with {0}
+Welche Nachrichten kommen, stellst du im Pinboard unter Einstellungen, Benachrichtigungen ein.	You choose which messages you get in Pinboard under Settings, Notifications.
+{#} neue Zettel sind dazugekommen.	{0} new notes have been added.
+Ein neuer Zettel ist dazugekommen.	One new note has been added.
+- und {} weitere	- and {0} more
+verschoben	moved
+von selbst	by itself
+Der Webhook wurde angehalten.	The webhook was paused.
+Die Schlüsseldatei des Servers passt nicht mehr. Leg den Webhook neu an.	The key file of the server no longer matches. Create the webhook again.
+Nenne, was dann geschehen soll.	Say what should happen then.
+„{}“	“{0}”
+Der Server wurde gerade neu gestartet. Versuch es noch einmal.	The server has just been restarted. Try again.
+Von {}	From {0}
+# icons
+Ordner	Folder
+Stern	Star
+Herz	Heart
+Flagge	Flag
+Idee	Idea
+Ziel	Target
+Start	Launch
+Neu	New
+Frage	Question
+Achtung	Warning
+Fehler	Bug
+Aufgaben	Tasks
+Kalender	Calendar
+Uhr	Clock
+Post	Mail
+Telefon	Phone
+Gespräch	Conversation
+Werbung	Promotion
+Gruppe	Group
+Person	Person
+Zusammenarbeit	Cooperation
+Kinder	Children
+Haus	House
+Gebäude	Building
+Kirche	Church
+Schule	School
+Laden	Shop
+Bauen	Construction
+Werkstatt	Workshop
+Gestaltung	Design
+Farben	Colours
+Basteln	Crafts
+Paket	Package
+Einkauf	Shopping
+Geld	Money
+Rechnung	Invoice
+Behörde	Public authority
+Recht	Law
+Dokument	Document
+Buch	Book
+Zeitung	Newspaper
+Schreiben	Writing
+Lernen	Learning
+Web	Web
+Code	Code
+Terminal	Terminal
+Server	Server
+Daten	Data
+Cloud	Cloud
+App	App
+Bildschirm	Screen
+Drucker	Printer
+Technik	Technology
+Strom	Power
+Spiel	Game
+Puzzle	Puzzle
+Würfel	Dice
+Film	Film
+Foto	Photo
+Bild	Image
+Musik	Music
+Aufnahme	Recording
+Podcast	Podcast
+Veranstaltung	Show
+Feier	Party
+Geschenk	Gift
+Kaffee	Coffee
+Essen	Food
+Kuchen	Cake
+Getränke	Drinks
+Auto	Car
+Bus	Bus
+Fahrrad	Bicycle
+Bahn	Train
+Reise	Travel
+Ort	Place
+Wald	Forest
+Garten	Garden
+Natur	Nature
+Sommer	Summer
+Winter	Winter
+Hund	Dog
+Katze	Cat
+Sport	Sport
+Erfolg	Success
+Gesundheit	Health
+Sicherheit	Safety
+Schlüssel	Key
+Archiv	Archive

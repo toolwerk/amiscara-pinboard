@@ -875,7 +875,7 @@ fn a_read_link_ends() {
     let alex = core.setup("Alex Beispiel", "alex@example.org", "ein-langes-passwort").unwrap();
     let run = |op: &str, args: Value| core.execute(&alex, op, args).unwrap();
     let berta = run("account_create", json!({"kind": "person", "name": "Berta", "email": "berta@example.org", "password": "ein-langes-passwort"}))["id"].as_str().unwrap().to_owned();
-    let berta = pinboard_core::Principal { id: berta, name: "Berta".into(), kind: "person".into(), is_admin: false, channel: Channel::Web };
+    let berta = pinboard_core::Principal { id: berta, name: "Berta".into(), kind: "person".into(), is_admin: false, channel: Channel::Web, lang: pinboard_core::lang::Lang::De };
     run("board_create", json!({"title": "P"}));
     let share = |role: &str| run("member_set", json!({"board": "P", "account": "Berta", "role": role}));
     let create = |who: &pinboard_core::Principal| core.execute(who, "read_link_create", json!({"board": "P", "name": "N"})).map(|v| v["path"].as_str().unwrap()[7..].to_owned());

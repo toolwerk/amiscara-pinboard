@@ -1,0 +1,169 @@
+de-DE	en-GB
+de_DE	en_GB
+de_DE.UTF-8	en_GB.UTF-8
+--lang=de-DE	--lang=en-GB
+ein-langes-passwort	ein-langes-passwort
+Größe klären: Reichen 120 Plätze?	Check the size: are 120 seats enough?
+Zelt beim Verleih reservieren	Reserve the tent at the rental shop
+Stromanschluss mit dem Bauhof klären	Clear the power supply with the council depot
+Helfer für den Aufbau finden	Find helpers for setting up
+Mindestens sechs, am Freitag ab 16 Uhr	At least six, on Friday from 4 pm
+Untergrund prüfen und Heringe besorgen	Check the ground and get pegs
+Plakate bis 15. Februar drucken lassen	Have the posters printed by 15 February
+Entwurf kommt von Berta.	Berta sends the draft.
+Werbung	Advertising
+Getränke: Angebot der Brauerei einholen	Drinks: get a quote from the brewery
+Musikverein fragt nach einer Bühne	The brass band asks for a stage
+Mindestens 6 mal 4 Meter.	At least 6 by 4 metres.
+Das Board sammelt alles für das **Dorffest**. Die Planung läuft, das meiste ist noch offen.\n\n**Überfällig oder hängt**\n\n- „Bühne aufbauen“ hat noch niemanden, der sich kümmert\n\n**Als Nächstes**\n\n- Strom legen und Bänke holen	This board collects everything for the **village fair**. Planning is under way, most of it is still open.\n\n**Overdue or stuck**\n\n- “Put up the stage” has nobody who takes care of it yet\n\n**What comes next**\n\n- Lay the power cables and fetch the benches
+Alex Beispiel	Alex Example
+Berta Beispiel	Berta Example
+Carl Muster	Carl Sample
+Bauteam	Building team
+Vorstand	Committee
+Gartenhaus	Garden shed
+Dorfkino	Village cinema
+Ideen	Ideas
+Technik	Tech
+Holz bestellen	Order wood
+Holz	Order wood
+holz	wood
+Zuschnitt vorher **ausmessen**.\n\n- [x] Maße aufschreiben\n- [ ] Angebot einholen\n- [ ] Anhänger leihen	**Measure** before having it cut.\n\n- [x] Write down the sizes\n- [ ] Get a quote\n- [ ] Borrow a trailer
+Einkauf	Shopping
+Farbe aussuchen	Choose the paint
+Farbe	Choose the paint
+Zum Zaun passend.	To match the fence.
+Außen	Outside
+Fundament	Foundation
+- [x] Fläche abstecken\n- [x] Aushub\n- [ ] Kies verteilen	- [x] Mark out the area\n- [x] Dig\n- [ ] Spread the gravel
+Skizze zeichnen	Draw a sketch
+Rasen mähen	Mow the lawn
+Rasen	Mow the lawn
+Idee: Regenrinne	Idea: gutter
+Regenrinne	gutter
+Wasser in die Tonne leiten	Lead the water into the barrel
+Einweihung	Opening party
+Einladung	Invitation
+Grill	Barbecue
+Musik	Music
+Programm Februar	February programme
+Plakat drucken	Print the poster
+Popcorn einkaufen	Buy popcorn
+Leinwand prüfen	Check the screen
+Lesekreis	Reading group
+Repair-Café im Frühjahr	Repair café in spring
+Bücherschrank am Bahnhof	Book exchange at the station
+Spieleabend	Games night
+Kleidertausch	Clothes swap
+Sommerfest	Summer party
+Platz anfragen	Ask for the square
+Strom und Wasser	Power and water
+Programm festlegen	Decide on the programme
+Plakat gestalten	Design the poster
+Kuchenliste	Cake list
+nach Zusage	once confirmed
+bis 1. Mai	by 1 May
+Vorbereitung	Preparation
+Lageplan.pdf	Site plan.pdf
+Nutzungsvertrag.docx	User agreement.docx
+Nachbarn	Neighbours
+Bauausschuss	Planning committee
+neu Popcorn kaufen in Dorfkino morgen #Technik	new Buy more popcorn in Village cinema tomorrow #Tech
+say('dachpappe besorgen')	say('get roofing felt')
+Zelt abholen	Pick up the tent
+Ideen fürs Dorf	Ideas for the village
+Bank am Weiher	Bench by the pond
+Bücherzelle	Book box
+Flohmarkt im Mai	Flea market in May
+Obstbäume schneiden	Prune the fruit trees
+Chronik digital	Digital chronicle
+Wegweiser erneuern	Renew the signposts
+Backofen mauern	Build a bread oven
+Boule-Bahn	Boules court
+Wer kümmert sich?	Who takes care of it?
+document.querySelector('.pb-secret').textContent = 'https://pinboard.example.org/kalender/3f9c1e7ab2d84c60.ics'	document.querySelector('.pb-secret').textContent = 'https://pinboard.example.org/kalender/3f9c1e7ab2d84c60.ics'
+Repair-Café: so fängt man an	Repair café: how to get started
+Werkbank.png	Workbench.png
+Dorffest	Village fair
+Bühne aufbauen	Put up the stage
+Strom legen	Lay the power cables
+Bänke holen	Fetch the benches
+Wer kann helfen?	Who can help?
+Wünsche	Wishes
+Was fehlt euch beim Dorffest?	What is missing at the village fair?
+Essen, Musik, Spiele: Schreibt auf, was euch einfällt.	Food, music, games: write down whatever comes to mind.
+Mehr Sitzplätze im Schatten	More seats in the shade
+Eine Hüpfburg für die Kleinen	A bouncy castle for the little ones
+Kann die Band dieses Jahr früher anfangen? Mit Kindern ist es um neun schon spät.	Can the band start earlier this year? With children nine o'clock is late.
+Familie Beispiel	The Example family
+Ein Flohmarkt für Kinder, gleich neben der Bühne	A flea market for children, right next to the stage
+Meine Woche	My week
+Betrag	Amount
+Stunden	Hours
+Ort	Place
+Halle	Hall
+Festplatz	Fairground
+Zelt leihen	Hire a tent
+Plakate drucken	Print the posters
+Genehmigung	Permit
+Der Verleih hält es bis Freitag frei.	The rental shop keeps it for us until Friday.
+Ideensammlung	Collection of ideas
+Waffeln	Waffles
+Grillstand	Barbecue stand
+Kinderchor	Children's choir
+Tombola	Raffle
+Hüpfburg	Bouncy castle
+Flohmarkt	Flea market
+Kuchen	Cake
+Rückschau	Looking back
+Was lief gut?	What went well?
+Idee	Idea
+Das Wetter hat gepasst	The weather was just right
+Und die Stimmung auch	And so was the mood
+Zelt organisieren	Organise a tent
+Muss am Freitag stehen, mit Strom und Platz für alle.	Has to be up on Friday, with power and room for everybody.
+WG: Angebot Zeltverleih	Fwd: Quote for the tent
+Angebot Zeltverleih	Quote for the tent
+Guten Tag,\n\n120 Plätze kosten 380 Euro, Aufbau inklusive.	Hello,\n\n120 seats cost 380 euros, including set-up.
+Sie haben gewonnen	You have won
+Jetzt zugreifen	Act now
+Glück	Lucky
+Reparaturen	Repairs
+Eilig	Urgent
+Neu	New
+Dachrinne tropft	Gutter is dripping
+Schloss klemmt	Lock is stuck
+Regel ändern	Edit rule
+Lampe im Flur	Lamp in the hall
+Aufbau	Setting up
+Zelt aufbauen	Put up the tent
+Kabel verlegen	Lay the cables
+Getränke kühlen	Chill the drinks
+Was wir anschaffen	What we want to buy
+Beamer	Projector
+Bierbänke	Beer benches
+Kaffeemaschine	Coffee machine
+Lastenrad	Cargo bike
+Was kaufen wir zuerst?	What do we buy first?
+@Berta Beispiel, reicht uns der kleine Anhänger?	@Berta Example, is the small trailer enough for us?
+Für die Bretter ja, für die **Balken** nicht. Ich frage beim Nachbarn.	For the boards yes, for the **beams** no. I'll ask the neighbour.
+Danke! Dann gebe ich @b	Thanks! Then I'll tell @b
+say('die Bretter liegen beim Händler bereit Punkt neue Zeile abholen am Samstag Komma mit Anhänger')	say('the boards are ready at the shop full stop new line pick them up on Saturday comma with the trailer')
+Zum Zaun passend. Am liebsten Grün.	To match the fence. Green would be best.
+Zum Zaun passend. Der Nachbar hat noch Rot übrig.	To match the fence. The neighbour has some red left.
+@Alex Beispiel, entscheidest du?	@Alex Example, will you decide?
+Webseite	Website
+Öffnungszeiten stimmen nicht	Opening hours are wrong
+Im Winter schließen wir früher.	In winter we close earlier.
+Dunkelmodus für die Startseite	Dark mode for the home page
+Öffnung	Opening
+octo-gast	octo-guest
+Mir ist das auch aufgefallen, im Dezember stand ich vor der Tür.	I noticed that too, in December I stood in front of a closed door.
+Danke für den Hinweis, ich ändere es heute.	Thanks for the hint, I'll change it today.
+Fläche vermessen	Measure the area
+Genehmigung geprüft	Check the permit
+Nachbarn gefragt	Ask the neighbours
+Planung	Planning
+Einweihung Spielplatz	Playground opening
+Abendroutine	Evening routine
+/repos/verein/webseite	/repos/verein/webseite

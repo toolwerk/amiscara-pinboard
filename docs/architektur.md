@@ -67,6 +67,17 @@ Jede Quelle wird zuerst in dieselbe schlichte Form gelesen, erst danach schreibt
 
 Punkte sind die Ausnahme von der Regel, dass jeder schreibende Vorgang im Verlauf steht: Dort wäre zu lesen, wer wofür gestimmt hat. Rückgängig heißt hier, den Punkt wieder wegzunehmen. Alle offenen Boards erfahren nur, dass sich etwas geändert hat. Summen einer verdeckten Abstimmung verlassen den Kern nicht, bevor sie beendet ist.
 
+## Zwei Sprachen
+
+Deutsch steht im Code, Englisch in zwei Wörterbüchern, deren Schlüssel der deutsche Text ist.
+
+- **Oberfläche:** ``T`Spalte „${titel}“ gelöscht` `` sucht `Spalte „{0}“ gelöscht` in `assets/en.js`. Geladen wird die Datei nur auf englischen Seiten. Eingesetzte Werte bleiben unberührt, so wird nie übersetzt, was Leute geschrieben haben.
+- **Server:** Meldungen und Verlaufszeilen entstehen und liegen auf Deutsch. Erst an der Grenze zum Browser übersetzt `lang.rs` die Felder, in die nur der Server schreibt. Dazu vergleicht es den fertigen Satz mit den Mustern aus `en.txt`. Deshalb liest jede Person denselben Verlauf in ihrer Sprache, auch alte Einträge.
+- **Welche Sprache:** Cookie `pinboard_lang`, sonst `Accept-Language`, sonst Deutsch. Das Konto merkt sich die zuletzt benutzte für Mails und für Namen, die der Server vergibt.
+- **Tests** lesen den Quelltext und nennen jeden Text, dem Englisch fehlt, und jeden im Wörterbuch, den es nicht mehr gibt.
+
+Command Line, MCP und OpenAPI sind deutsch.
+
 ## Abgleich mit Nextcloud und GitHub
 
 Die Vorgänge schreiben nur auf, was verknüpft sein soll. Mit den Diensten spricht ein eigener Thread: kurz nach einer Änderung im Pinboard und einmal pro Minute für Änderungen dort. Das Pinboard muss dafür nicht aus dem Internet erreichbar sein.

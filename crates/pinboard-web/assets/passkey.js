@@ -1,3 +1,4 @@
+import { T } from './i18n.js';
 // Passkeys: the browser and the device do the work, here the bytes only
 // change their form.
 const text = (buffer) => btoa(String.fromCharCode(...new Uint8Array(buffer))).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
@@ -10,7 +11,7 @@ async function post(path, body = {}) {
   try {
     r = await fetch(`/api/passkey/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   } catch {
-    throw new Error('Der Server antwortet nicht. Bitte versuch es noch einmal.');
+    throw new Error(T`Der Server antwortet nicht. Bitte versuch es noch einmal.`);
   }
   const out = await r.json();
   if (!r.ok) throw new Error(out.error.message);
@@ -28,7 +29,7 @@ export async function signIn() {
     made = await navigator.credentials.get({ publicKey: { challenge: bytes(ask.challenge), rpId: ask.rp_id, userVerification: 'required', timeout: 240000 } });
   } catch (e) {
     if (stopped(e)) return false;
-    throw new Error('Dieses Gerät kann hier keinen Passkey benutzen.');
+    throw new Error(T`Dieses Gerät kann hier keinen Passkey benutzen.`);
   }
   const a = made.response;
   await post('login', { id: made.id, client_data: text(a.clientDataJSON), authenticator_data: text(a.authenticatorData), signature: text(a.signature) });
@@ -47,10 +48,10 @@ export async function newPasskey(name, password) {
     } });
   } catch (e) {
     if (stopped(e)) return false;
-    throw new Error(e.name === 'InvalidStateError' ? 'Auf diesem Gerät gibt es schon einen Passkey für dein Konto.' : 'Dieses Gerät kann hier keinen Passkey anlegen.');
+    throw new Error(e.name === 'InvalidStateError' ? T`Auf diesem Gerät gibt es schon einen Passkey für dein Konto.` : T`Dieses Gerät kann hier keinen Passkey anlegen.`);
   }
   const a = made.response, key = a.getPublicKey?.();
-  if (!key) throw new Error('Dieser Browser ist zu alt für Passkeys.');
+  if (!key) throw new Error(T`Dieser Browser ist zu alt für Passkeys.`);
   await post('create', { id: made.id, name, client_data: text(a.clientDataJSON), authenticator_data: text(a.getAuthenticatorData()), public_key: text(key), algorithm: a.getPublicKeyAlgorithm() });
   return true;
 }

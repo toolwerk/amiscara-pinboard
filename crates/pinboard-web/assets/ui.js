@@ -1,3 +1,4 @@
+import { T, LOCALE } from './i18n.js';
 // Small helpers: elements, API, menus, dialogs, texts.
 const sprite = document.body.dataset.sprite;
 const SVG = 'http://www.w3.org/2000/svg';
@@ -40,7 +41,7 @@ export const guest = document.body.dataset.guest ? location.pathname.split('/').
 async function guestApi(op, args) {
   const path = op === 'board_get' ? `board${args.known_version === undefined ? '' : `?known=${args.known_version}`}` : op === 'note_get' ? `zettel/${args.note}` : null;
   if (!path) return {};
-  const r = await fetch(`${guest}/${path}`).catch(() => { throw new Error('Der Server antwortet nicht. Bitte versuch es noch einmal.'); });
+  const r = await fetch(`${guest}/${path}`).catch(() => { throw new Error(T`Der Server antwortet nicht. Bitte versuch es noch einmal.`); });
   // The link has ended: the page says so.
   if (r.status === 404 && op === 'board_get') location.reload();
   const body = await r.json();
@@ -62,7 +63,7 @@ export async function api(op, args = {}) {
     body = await r.json();
   } catch {
     if (Date.now() - leaving < 3000) return new Promise(() => {});
-    throw new Error('Der Server antwortet nicht. Bitte versuch es noch einmal.');
+    throw new Error(T`Der Server antwortet nicht. Bitte versuch es noch einmal.`);
   }
   if (r.status === 401) { location.href = '/anmelden'; }
   if (!r.ok) throw Object.assign(new Error(body.error.message), { code: body.error.code });
@@ -77,7 +78,7 @@ export function toast(text, error = false, action = null) {
   document.getElementById('toasts').append(el);
   setTimeout(() => el.remove(), error || action ? 7000 : 3500);
 }
-addEventListener('unhandledrejection', (e) => { toast(e.reason?.message || 'Das hat nicht geklappt.', true); });
+addEventListener('unhandledrejection', (e) => { toast(e.reason?.message || T`Das hat nicht geklappt.`, true); });
 
 let open = null;
 /** A button that was drawn anew while its menu was open is still the same. */
@@ -113,14 +114,14 @@ export function menu(anchor, entries) {
 document.addEventListener('pointerdown', (e) => { if (open && !open.el.contains(e.target) && !open.anchor.contains(e.target) && !(e.target.closest('[data-menu]') && sameAnchor(e.target.closest('[data-menu]')))) closeMenu(); });
 
 export function modal(box, onclose) {
-  const d = h('dialog', { class: 'modal' }, box, h('form', { method: 'dialog', class: 'modal-backdrop' }, h('button', { 'aria-label': 'Schließen' })));
+  const d = h('dialog', { class: 'modal' }, box, h('form', { method: 'dialog', class: 'modal-backdrop' }, h('button', { 'aria-label': T`Schließen` })));
   d.addEventListener('close', () => { closeMenu(); d.remove(); onclose?.(); });
   document.body.append(d);
   d.showModal();
   return d;
 }
 
-export const closeButton = () => h('button', { type: 'button', class: 'btn btn-ghost btn-square btn-sm', 'aria-label': 'Schließen', onclick: (e) => e.currentTarget.closest('dialog').close() }, icon('x', 'size-5'));
+export const closeButton = () => h('button', { type: 'button', class: 'btn btn-ghost btn-square btn-sm', 'aria-label': T`Schließen`, onclick: (e) => e.currentTarget.closest('dialog').close() }, icon('x', 'size-5'));
 
 export function dialog(title, ...content) {
   return modal(h('div', { class: 'modal-box' }, h('div', { class: 'pb-dialog-head' }, h('h2', {}, title), closeButton()), content));
@@ -128,7 +129,7 @@ export function dialog(title, ...content) {
 
 export function confirmDialog(title, text, button, run) {
   const d = dialog(title, h('p', {}, text), h('div', { class: 'pb-actions mt-4' }, h('span', { class: 'flex-1' }),
-    h('button', { type: 'button', class: 'btn', onclick: () => d.close() }, 'Abbrechen'),
+    h('button', { type: 'button', class: 'btn', onclick: () => d.close() }, T`Abbrechen`),
     h('button', { type: 'button', class: 'btn btn-error', onclick: async () => { await run(); d.close(); } }, button)));
 }
 
@@ -142,12 +143,12 @@ export function ask(title, label, value, button, run) {
 }
 
 export const initials = (name) => { const p = name.trim().split(/\s+/); return (p.length > 1 ? p[0][0] + p.at(-1)[0] : name.slice(0, 2)).toUpperCase(); };
-export const face = (who, single) => h('span', { class: `pb-face${single ? ' is-single' : ''}`, 'data-kind': who.kind, title: who.name, 'aria-hidden': 'true' }, who.kind === 'service' ? 'KI' : initials(who.name));
+export const face = (who, single) => h('span', { class: `pb-face${single ? ' is-single' : ''}`, 'data-kind': who.kind, title: who.name, 'aria-hidden': 'true' }, who.kind === 'service' ? T`KI` : initials(who.name));
 
 // Made once: the browser takes longer for a format than for a date.
-const DAY = new Intl.DateTimeFormat('de-DE', { weekday: 'short', day: 'numeric', month: 'short' });
-const DAY_AND_YEAR = new Intl.DateTimeFormat('de-DE', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
-const TIME = new Intl.DateTimeFormat('de-DE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const DAY = new Intl.DateTimeFormat(LOCALE, { weekday: 'short', day: 'numeric', month: 'short' });
+const DAY_AND_YEAR = new Intl.DateTimeFormat(LOCALE, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+const TIME = new Intl.DateTimeFormat(LOCALE, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 /** Date of the calendar here, not in UTC. */
 export function today(plus = 0) {
@@ -156,8 +157,8 @@ export function today(plus = 0) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 export function dateText(iso) {
-  if (iso === today()) return 'Heute';
-  if (iso === today(1)) return 'Morgen';
+  if (iso === today()) return T`Heute`;
+  if (iso === today(1)) return T`Morgen`;
   const d = new Date(`${iso}T12:00:00`);
   return (d.getFullYear() === new Date().getFullYear() ? DAY : DAY_AND_YEAR).format(d);
 }
@@ -166,10 +167,10 @@ const clock = () => { const d = new Date(); return `${String(d.getHours()).padSt
 export const dueText = (n) => (n.due_time ? `${dateText(n.due)}, ${n.due_time}` : dateText(n.due));
 export const isLate = (n) => Boolean(n.due) && !n.done && (n.due < today() || (n.due === today() && Boolean(n.due_time) && n.due_time < clock()));
 export const timeText = (iso) => TIME.format(new Date(iso));
-export const CHANNELS = { web: 'im Browser', api: 'über die API', cli: 'über die Command Line', mcp: 'per MCP', nextcloud: 'aus Nextcloud', github: 'von GitHub', mail: 'per Mail', auto: 'von selbst' };
-export const COLORS = { yellow: 'Gelb', blue: 'Blau', green: 'Grün', pink: 'Rosa', white: 'Weiß' };
+export const CHANNELS = { web: T`im Browser`, api: T`über die API`, cli: T`über die Command Line`, mcp: T`per MCP`, nextcloud: T`aus Nextcloud`, github: T`von GitHub`, mail: T`per Mail`, auto: T`von selbst` };
+export const COLORS = { yellow: T`Gelb`, blue: T`Blau`, green: T`Grün`, pink: T`Rosa`, white: T`Weiß` };
 /** What one may do with a board, or with a note that says its board's right. */
 export const mayEdit = (b) => b?.role === 'edit' || b?.role === 'manage';
-export const ROLES = { read: 'Lesen', comment: 'Kommentieren', edit: 'Bearbeiten', manage: 'Verwalten' };
+export const ROLES = { read: T`Lesen`, comment: T`Kommentieren`, edit: T`Bearbeiten`, manage: T`Verwalten` };
 export const roleSelect = (value, label, change) => h('select', { class: 'select w-auto', 'aria-label': label, onchange: (e) => change(e.target.value) },
   Object.entries(ROLES).map(([v, t]) => h('option', { value: v, selected: v === value }, t)));

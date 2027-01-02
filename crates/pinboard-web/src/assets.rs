@@ -20,7 +20,7 @@ pub fn find(path: &str) -> Option<&'static Asset> {
 
 /// Replaces `{{name}}` in a page with the versioned address of the file.
 pub fn page(html: &str) -> String {
-    let mut out = html.replace("{{version}}", env!("CARGO_PKG_VERSION"));
+    let mut out = crate::lang::page(html, crate::lang::now()).replace("{{version}}", env!("CARGO_PKG_VERSION"));
     while let Some(start) = out.find("{{") {
         let Some(len) = out[start..].find("}}") else { break };
         let name = out[start + 2..start + len].to_owned();

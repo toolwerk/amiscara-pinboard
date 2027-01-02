@@ -11,6 +11,7 @@ pub mod live;
 pub mod oidc;
 mod calendar;
 mod join;
+mod lang;
 mod pack;
 pub mod share;
 pub mod passkey;
@@ -68,7 +69,7 @@ impl IntoResponse for ApiError {
                 StatusCode::INTERNAL_SERVER_ERROR
             }
         };
-        (status, Json(json!({"error": {"code": self.0.code(), "message": self.0.text()}}))).into_response()
+        (status, Json(json!({"error": {"code": self.0.code(), "message": lang::now().say(&self.0.text())}}))).into_response()
     }
 }
 
@@ -82,7 +83,8 @@ type ApiResult = Result<Response, ApiError>;
 
 /// SQLite and password hashes work outside of the async threads.
 async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, CoreError> + Send + 'static) -> Result<T, ApiError> {
-    tokio::task::spawn_blocking(f).await.map_err(|e| CoreError::Internal(e.to_string()))?.map_err(ApiError)
+    let lang = lang::now();
+    tokio::task::spawn_blocking(move || lang::with(lang, f)).await.map_err(|e| CoreError::Internal(e.to_string()))?.map_err(ApiError)
 }
 
 fn cookie(headers: &HeaderMap, name: &str) -> Option<String> {
@@ -115,13 +117,16 @@ fn authenticate(core: &Core, headers: &HeaderMap) -> Result<Principal, CoreError
         let cli = headers.get("x-pinboard-client").is_some_and(|v| v == "cli");
         return core.token(token.trim(), if cli { Channel::Cli } else { Channel::Api });
     }
-    core.session(&cookie(headers, COOKIE).ok_or(CoreError::Unauthenticated)?)
+    let who = core.session(&cookie(headers, COOKIE).ok_or(CoreError::Unauthenticated)?)?;
+    // What the page shows is what the person reads right now.
+    Ok(Principal { lang: lang::now(), ..who })
 }
 
 async fn call(State(web): State<Web>, Path(op): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
     if !headers.contains_key(header::AUTHORIZATION) && !same_origin(&headers) {
         return Err(CoreError::Forbidden.into());
     }
+    let lang = lang::now();
     let out = blocking(move || {
         let who = authenticate(&web.core, &headers)?;
         let args: Value = if body.is_empty() {
@@ -129,7 +134,8 @@ async fn call(State(web): State<Web>, Path(op): Path<String>, headers: HeaderMap
         } else {
             serde_json::from_slice(&body).map_err(|e| CoreError::Invalid(format!("Das ist kein gültiges JSON: {e}")))?
         };
-        let out = web.core.execute(&who, &op, args)?;
+        let mut out = web.core.execute(&who, &op, args)?;
+        lang.answer(&op, &mut out);
         Ok(if op == "board_get" { pack::json(&headers, &out) } else { Json(out).into_response() })
     })
     .await?;
@@ -149,9 +155,9 @@ async fn setup(State(web): State<Web>, headers: HeaderMap, Json(body): Json<Valu
     if !same_origin(&headers) {
         return Err(CoreError::Forbidden.into());
     }
-    let core = web.core.clone();
+    let (core, lang) = (web.core.clone(), lang::now());
     let secret = blocking(move || {
-        let who = core.setup(&text(&body, "name"), &text(&body, "email"), &text(&body, "password"))?;
+        let who = core.setup_in(&text(&body, "name"), &text(&body, "email"), &text(&body, "password"), lang)?;
         // The first sign-in then sets up the second factor.
         if core.policy().second_required { Ok(None) } else { core.open_session(&who.id).map(Some) }
     })
@@ -284,7 +290,15 @@ async fn openapi() -> Json<Value> {
 /// The page for the state of the installation: set up, sign in or work.
 async fn app(State(web): State<Web>, headers: HeaderMap) -> ApiResult {
     let core = web.core.clone();
-    let (empty, signed_in) = blocking(move || Ok((core.needs_setup()?, authenticate(&core, &headers).is_ok()))).await?;
+    let (empty, signed_in) = blocking(move || {
+        let who = authenticate(&core, &headers).ok().filter(|w| w.channel == Channel::Web);
+        // Mails then come in the language of the page.
+        if let Some(who) = &who {
+            core.speaks(who)?;
+        }
+        Ok((core.needs_setup()?, who.is_some()))
+    })
+    .await?;
     Ok(match (empty, signed_in) {
         (true, _) => Redirect::to("/einrichten").into_response(),
         (_, false) => Redirect::to("/anmelden").into_response(),
@@ -303,7 +317,7 @@ async fn access(State(web): State<Web>, request: Request) -> ApiResult {
         (true, true) => Html(assets::page(include_str!("../pages/einrichten.html"))).into_response(),
         (false, false) => {
             let button = web.oidc.as_ref().map_or(String::new(), |o| {
-                format!(r#"<div class="pb-form"><a class="btn w-full" href="/oidc/start">Mit {} anmelden</a></div>"#, escape(o.name()))
+                format!(r#"<div class="pb-form"><a class="btn w-full" href="/oidc/start">{}</a></div>"#, escape(&lang::now().say(&format!("Mit {} anmelden", o.name()))))
             });
             Html(assets::page(&include_str!("../pages/anmelden.html").replace("<!--oidc-->", &button).replace("<!--passkey-->", if passkeys { passkey::BUTTON } else { "" }))).into_response()
         }
@@ -356,9 +370,10 @@ async fn oidc_callback(State(web): State<Web>, Query(q): Query<HashMap<String, S
     let Some(service) = web.oidc.clone() else { return Err(CoreError::NotFound("Diese Anmeldung ist nicht eingerichtet.".into()).into()) };
     let core = web.core.clone();
     let kept = cookie(&headers, OIDC_COOKIE).unwrap_or_default();
+    let lang = lang::now();
     let done = blocking(move || {
         let part = |name: &str| q.get(name).cloned().unwrap_or_default();
-        Ok(service.finish(&kept, &part("state"), &part("code")).and_then(|person| core.login_external(&person).map_err(oidc::Failure::Core)))
+        Ok(service.finish(&kept, &part("state"), &part("code")).and_then(|person| core.login_external_in(&person, lang).map_err(oidc::Failure::Core)))
     })
     .await?;
     Ok(match done {
@@ -441,6 +456,7 @@ pub fn router(web: Web) -> Router {
         .route("/api/live", get(live::stream).post(live::signal))
         .route("/api/v1/{op}", post(call))
         .layer(DefaultBodyLimit::max(MAX_BODY))
+        .layer(middleware::from_fn(lang::choose))
         .with_state(web)
 }
 

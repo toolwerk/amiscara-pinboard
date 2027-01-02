@@ -1,4 +1,5 @@
 // Set-up and sign-in: one form each, sent as JSON.
+import { T } from './i18n.js';
 import { knowsPasskeys, signIn } from './passkey.js';
 import { codeField, offerView, codesView } from './second.js';
 
@@ -6,11 +7,11 @@ const form = document.getElementById('access');
 const error = document.getElementById('error');
 // Why the outside sign-in service did not work out.
 const reasons = {
-  abgebrochen: 'Die Anmeldung wurde abgebrochen oder hat zu lange gedauert. Bitte versuch es noch einmal.',
-  rolle: 'Dein Konto hat keine Berechtigung für dieses Pinboard. Bitte wende dich an die Verwaltung.',
-  adresse: 'Für deine E-Mail-Adresse gibt es hier schon ein Konto. Bestätige die Adresse im Anmeldedienst, dann werden beide verbunden.',
-  gesperrt: 'Dieses Konto ist gesperrt.',
-  dienst: 'Der Anmeldedienst antwortet nicht richtig. Der Grund steht im Protokoll des Servers.',
+  abgebrochen: T`Die Anmeldung wurde abgebrochen oder hat zu lange gedauert. Bitte versuch es noch einmal.`,
+  rolle: T`Dein Konto hat keine Berechtigung für dieses Pinboard. Bitte wende dich an die Verwaltung.`,
+  adresse: T`Für deine E-Mail-Adresse gibt es hier schon ein Konto. Bestätige die Adresse im Anmeldedienst, dann werden beide verbunden.`,
+  gesperrt: T`Dieses Konto ist gesperrt.`,
+  dienst: T`Der Anmeldedienst antwortet nicht richtig. Der Grund steht im Protokoll des Servers.`,
 };
 const reason = reasons[new URLSearchParams(location.search).get('fehler')];
 if (reason) { error.textContent = reason; error.hidden = false; }
@@ -32,8 +33,8 @@ function second({ second: what, offer }) {
   const fields = form.querySelector('.pb-form');
   for (const f of fields.querySelectorAll('.fieldset')) f.hidden = true;
   form.querySelectorAll('.form-foot ~ *').forEach((e) => e.remove());
-  form.querySelector('h1').textContent = what === 'code' ? 'Zweiter Faktor' : 'Zweiten Faktor einrichten';
-  fields.append(what === 'code' ? codeField('Die sechs Ziffern aus deiner Authenticator-App oder ein Notfallcode') : offerView(offer));
+  form.querySelector('h1').textContent = what === 'code' ? T`Zweiter Faktor` : T`Zweiten Faktor einrichten`;
+  fields.append(what === 'code' ? codeField(T`Die sechs Ziffern aus deiner Authenticator-App oder ein Notfallcode`) : offerView(offer));
   document.getElementById('code').focus();
 }
 
@@ -56,15 +57,15 @@ form.addEventListener('submit', async (e) => {
       return;
     }
     if (r.ok && answer.codes?.length) {
-      form.querySelector('h1').textContent = 'Notfallcodes';
+      form.querySelector('h1').textContent = T`Notfallcodes`;
       form.querySelector('.form-foot').remove();
-      form.querySelector('.pb-form').replaceChildren(codesView(answer.codes, 'Zum Pinboard', () => { location.href = '/'; }));
+      form.querySelector('.pb-form').replaceChildren(codesView(answer.codes, T`Zum Pinboard`, () => { location.href = '/'; }));
       return;
     }
     if (r.ok) { location.href = '/'; return; }
     error.textContent = answer.error.message;
   } catch {
-    error.textContent = 'Der Server antwortet nicht. Bitte versuch es noch einmal.';
+    error.textContent = T`Der Server antwortet nicht. Bitte versuch es noch einmal.`;
   }
   error.hidden = false;
   button.disabled = false;

@@ -1,10 +1,12 @@
 # Amiscara Pinboard
 
+**Deutsch** · [English](README.en.md)
+
 Kanban-Board und Notizzettel auf einer großen Tafel. Zettel hängen frei oder stecken in Spalten, und jeder Zettel kann selbst wieder ein Board sein. Läuft als ein Docker-Container auf dem eigenen Server. Alles, was mit der Maus geht, geht auch per Command Line und MCP.
 
 ![Board mit drei Spalten, freien Zetteln und einem Unterboard](docs/bilder/board-hell.png)
 
-**Stand:** Version 0.17.0. Alles im Einzelnen erklärt das [Handbuch](docs/README.md), was noch kommt, steht im [Umsetzungsplan](docs/umsetzungsplan.md).
+**Stand:** Version 0.18.0. Alles im Einzelnen erklärt das [Handbuch](docs/README.md), was noch kommt, steht im [Umsetzungsplan](docs/umsetzungsplan.md).
 
 ## Was es kann
 
@@ -56,7 +58,7 @@ Kanban-Board und Notizzettel auf einer großen Tafel. Zettel hängen frei oder s
 
 - [Personen, Gruppen und Dienste](docs/verwaltung.md) im Browser verwalten, Anmeldung mit Passwort und [zweitem Faktor](docs/zweiter-faktor.md), [Passkey](docs/passkey.md) oder über [Keycloak](docs/keycloak.md)
 - [Sicherung jede Nacht](docs/sicherung-und-export.md), Export pro Board als Markdown und JSON
-- [Hell und dunkel](docs/darstellung.md), Akzentfarbe, Untergrund und Muster wählbar, [als App installierbar](docs/als-app.md)
+- [Hell und dunkel](docs/darstellung.md), Akzentfarbe, Untergrund und Muster wählbar, [Deutsch und Englisch](docs/darstellung.md#sprache) je Person, [als App installierbar](docs/als-app.md)
 
 | Ein Zettel mit Kommentaren und Verknüpfungen | Meine Zettel |
 |---|---|
@@ -140,7 +142,7 @@ cargo run -p pinboard-app -- serve
 
 Ohne Zugriff auf Toolwerk UI laufen die Tests mit `PINBOARD_WITHOUT_TOOLWERK=1`. Die Oberfläche hat dann kein Aussehen und lässt sich nicht durchspielen.
 
-[Architektur](docs/architektur.md), [Konzept](docs/konzept.md) und alles andere listet das [Handbuch](docs/README.md). Die Bilder macht `scripts/bilder.py` neu.
+[Architektur](docs/architektur.md), [Konzept](docs/konzept.md) und alles andere listet das [Handbuch](docs/README.md). Die Bilder macht `scripts/bilder.py` neu, die englischen `scripts/bilder_en.py`.
 
 ## Lizenz
 

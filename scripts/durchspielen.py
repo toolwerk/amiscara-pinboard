@@ -11,7 +11,7 @@ WebKit ist der Unterbau von Safari, ersetzt aber keinen Test auf einem Mac.
 Jeder Schritt prüft, was danach wirklich auf dem Board steht. Auch ein Fehler
 in der Konsole des Browsers gilt als Fehler.
 """
-import argparse, datetime, os, sqlite3, subprocess, sys, tempfile, time, traceback
+import argparse, datetime, os, re, sqlite3, subprocess, sys, tempfile, time, traceback
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
@@ -50,8 +50,8 @@ class Play:
         g.on("pageerror", lambda e: say(str(e)))
         return g
 
-    def api(self, op, who=None, **a):
-        r = (who or self.c).request.post(f"{B}/api/v1/{op}", data=a, headers={"Origin": B})
+    def api(self, op, who=None, lang="de", **a):
+        r = (who or self.c).request.post(f"{B}/api/v1/{op}", data=a, headers={"Origin": B, "Accept-Language": lang})
         assert r.ok, (op, r.text())
         return r.json()
 
@@ -402,7 +402,7 @@ def zettel_auf_zwei_boards(p):
     n = p.note(a, "Geteilt", column="Offen"); p.open(a); p.el("Geteilt").click(); g.click("button:has-text('Auf ein weiteres Board')")
     g.get_by_role("button", name="Hierhin: Wochenplan").click()
     p.until(lambda: p.see(n)["also"], "Hängt nicht auf dem anderen Board"); w = p.see(n)["also"][0]["note"]
-    p.api("note_update", note=w, body="Von drüben"); g.wait_for_selector(".pb-note-box :text('Von drüben')"); g.keyboard.press("Escape")
+    p.api("note_update", note=w, body="Von drüben"); g.keyboard.press("Escape"); p.open(a); p.el("Geteilt").click(); g.wait_for_selector(".pb-note-box :text('Von drüben')"); g.keyboard.press("Escape")
     p.open(b); p.el("Geteilt").locator(".pb-check").click(); p.until(lambda: p.see(n)["done"], "Haken kommt nicht an")
 
 
@@ -422,6 +422,38 @@ def runde_mit_verdeckten_zetteln(p):
     p.options("Runde mit Uhr"); g.fill("#ws-title", "Ideen"); g.check("[name=covert]"); g.click("dialog button[type=submit]"); q.wait_for_selector(".pb-clock:has-text('4:')")
     p.api("note_create", who=c, board=b, title="Bertas Idee", x=300, y=200); g.wait_for_selector(".pb-note.is-other"); q.wait_for_selector("h3:has-text('Bertas Idee')")
     assert "Bertas" not in g.content(); g.click("button:has-text('Beenden und aufdecken')"); g.wait_for_selector("h3:has-text('Bertas Idee')"); g.wait_for_selector(".pb-round", state="detached"); q.wait_for_selector(".pb-round", state="detached"); c.close()
+
+
+# Woran ein deutscher Text auf einer englischen Seite auffällt
+GERMAN = re.compile(r"[äöüÄÖÜß„]|\b(der|die|das|dem|den|ein|eine|einen|kein|keine|nicht|ist|wird|und|oder|mit|von|zu|nach|auf|aus|im|es|gibt|noch|Zettel|Spalte|Bereich|Tafel|Heute|Morgen|Alle|Neue|Neuer|Uhr|Gruppe|Tage|Woche|erledigt)\b")
+TEXTS = """() => { const all = new Set([document.title]), w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (w.nextNode()) if (!w.currentNode.parentElement.closest('script, [lang=de]')) all.add(w.currentNode.textContent.trim());
+  document.querySelectorAll('*').forEach((e) => { for (const a of ['aria-label', 'title', 'placeholder', 'alt', 'label']) if (e.getAttribute(a) && !e.closest('[lang=de]')) all.add(e.getAttribute(a)); });
+  return [...all]; }"""
+
+
+@step
+def englisch(p):
+    p.api("account_create", kind="person", name="Emma Example", email="emma@example.org", password=PW)
+    c = p.context(locale="en-GB"); g = p.page(c)
+    clean = lambda where: [t for t in g.evaluate(TEXTS) if GERMAN.search(t)] == [] or (_ for _ in ()).throw(AssertionError((where, [t for t in g.evaluate(TEXTS) if GERMAN.search(t)][:5])))
+    g.goto(f"{B}/anmelden"); g.wait_for_selector("h1:has-text('Sign in')"); clean("Anmelden")
+    g.fill("#email", "emma@example.org"); g.fill("#password", "falsch-falsch"); g.click("button[type=submit]"); g.wait_for_selector("#error:has-text('Email address or password is wrong.')")
+    p.problems.clear()  # Die Antwort 422 steht in der Konsole.
+    g.fill("#password", PW); g.click("button[type=submit]"); g.wait_for_selector("#stage > *"); g.wait_for_load_state("networkidle" if p.name != "webkit" else "load"); g.wait_for_timeout(300)
+    new = lambda op, **a: p.api(op, who=c, lang="en", **a)
+    b = new("board_create", title="Village fair")["id"]; n = new("note_create", board=b, title="Buy lamps", column="To do", due=day(1), tags=["Tech"])["id"]
+    new("note_done", note=n); g.goto(f"{B}/board/{b}"); g.wait_for_selector(".pb-note"); g.wait_for_selector("text=1 of 1 done"); clean("Board")
+    g.get_by_role("button", name="History").click(); g.wait_for_selector("text=“Buy lamps” done"); clean("Verlauf"); g.keyboard.press("Escape")
+    g.get_by_label("Board options").click(); clean("Menü"); g.keyboard.press("Escape")
+    g.locator(".pb-note").click(); g.wait_for_selector(".pb-note-box"); clean("Zettel"); g.keyboard.press("Escape")
+    g.fill("#gsearch input", "new Call Bert on Friday at 3 pm @me"); g.locator("#results [role=option]:has-text('Create “Call Bert”')").click()
+    p.until(lambda: any(x["title"] == "Call Bert" and x["due_time"] == "15:00" for x in new("board_get", board=b)["notes"]), "Nicht angelegt")
+    for page in ["", "meine", "faellig", "kalender", "rueckblick", "teilen", *(f"einstellungen/{x}" for x in ("darstellung", "zugaenge", "benachrichtigungen", "verbindungen", "papierkorb"))]:
+        g.goto(f"{B}/{page}"); g.wait_for_selector("#stage > *"); g.wait_for_timeout(200); clean(page)
+    # Die Wahl in den Einstellungen gilt vor dem, was der Browser möchte.
+    g.goto(f"{B}/einstellungen/darstellung"); g.get_by_label("Deutsch").click(force=True); g.wait_for_selector("html[lang=de]"); g.wait_for_selector("text=Hell und Dunkel")
+    g.get_by_label("Wie der Browser").click(force=True); g.wait_for_selector("html[lang=en]"); c.close()
 
 
 def main():

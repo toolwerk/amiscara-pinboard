@@ -13,7 +13,7 @@ use crate::ctx::{Ctx, Role};
 use crate::error::{CoreError, Result};
 use crate::{Core, util};
 
-pub(super) const STANDIN: &str = "Verdeckter Zettel";
+pub(crate) const STANDIN: &str = "Verdeckter Zettel";
 const MAX_MINUTES: f64 = 8.0 * 60.0;
 
 struct Workshop {

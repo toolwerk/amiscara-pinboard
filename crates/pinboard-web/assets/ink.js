@@ -1,10 +1,11 @@
 // Drawing by hand on the free surface: pens, a marker and a rubber.
+import { T } from './i18n.js';
 import { h, icon, api, toast } from './ui.js';
 import { zoom, boardPoint } from './view.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
-const COLORS = { ink: 'Schwarz', red: 'Rot', blue: 'Blau', green: 'Grün', orange: 'Orange' };
-const WIDTHS = [[2.5, 'Dünn'], [5, 'Mittel'], [10, 'Dick']];
+const COLORS = { ink: T`Schwarz`, red: T`Rot`, blue: T`Blau`, green: T`Grün`, orange: T`Orange` };
+const WIDTHS = [[2.5, T`Dünn`], [5, T`Mittel`], [10, T`Dick`]];
 const KEY = 'pinboard.ink';
 let pen = { tool: 'pen', color: 'ink', width: 2.5 };
 try { pen = { ...pen, ...JSON.parse(localStorage.getItem(KEY)) }; } catch { /* starts with a thin pen */ }
@@ -199,13 +200,13 @@ addEventListener('keydown', (e) => {
 export function inkBar(extra) {
   const set = (change) => { pen = { ...pen, ...change }; try { localStorage.setItem(KEY, JSON.stringify(pen)); } catch { /* lasts for this page */ } run.redraw(); };
   const tool = (name, text, what) => h('button', { type: 'button', class: `btn btn-ghost btn-square btn-sm${pen.tool === what ? ' is-on' : ''}`, 'aria-label': text, title: text, 'aria-pressed': String(pen.tool === what), onclick: () => set({ tool: what }) }, icon(name));
-  return h('div', { class: 'pb-tools pb-ink-bar', role: 'toolbar', 'aria-label': 'Zeichnen' },
-    tool('pencil', 'Stift', 'pen'), tool('highlighter', 'Textmarker', 'marker'), h('button', { type: 'button', class: `btn btn-ghost btn-sm${pen.tool === 'rubber' ? ' is-on' : ''}`, 'aria-pressed': String(pen.tool === 'rubber'), onclick: () => set({ tool: 'rubber' }) }, 'Radierer'),
+  return h('div', { class: 'pb-tools pb-ink-bar', role: 'toolbar', 'aria-label': T`Zeichnen` },
+    tool('pencil', T`Stift`, 'pen'), tool('highlighter', T`Textmarker`, 'marker'), h('button', { type: 'button', class: `btn btn-ghost btn-sm${pen.tool === 'rubber' ? ' is-on' : ''}`, 'aria-pressed': String(pen.tool === 'rubber'), onclick: () => set({ tool: 'rubber' }) }, T`Radierer`),
     h('span', { class: 'pb-tools-line', 'aria-hidden': 'true' }),
     Object.entries(COLORS).map(([c, text]) => h('button', { type: 'button', class: 'pb-ink-color', 'data-ink': c, 'aria-label': text, title: text, 'aria-pressed': String(pen.tool !== 'rubber' && pen.color === c), onclick: () => set({ color: c, ...(pen.tool === 'rubber' ? { tool: 'pen' } : {}) }) })),
     h('span', { class: 'pb-tools-line', 'aria-hidden': 'true' }),
     WIDTHS.map(([w, text], i) => h('button', { type: 'button', class: `btn btn-ghost btn-square btn-sm pb-ink-width${pen.tool === 'pen' && pen.width === w ? ' is-on' : ''}`, 'data-size': i, 'aria-label': text, title: text, disabled: pen.tool !== 'pen', 'aria-pressed': String(pen.tool === 'pen' && pen.width === w), onclick: () => set({ width: w }) }, h('i'))),
     h('span', { class: 'pb-tools-line', 'aria-hidden': 'true' }),
-    h('button', { type: 'button', class: 'btn btn-ghost btn-square btn-sm', 'aria-label': 'Rückgängig', title: 'Rückgängig', onclick: () => sending.then(() => run.undo()) }, icon('undo-2')), extra,
-    h('button', { type: 'button', class: 'btn btn-primary btn-sm', onclick: () => stopInk() }, icon('check'), 'Fertig'));
+    h('button', { type: 'button', class: 'btn btn-ghost btn-square btn-sm', 'aria-label': T`Rückgängig`, title: T`Rückgängig`, onclick: () => sending.then(() => run.undo()) }, icon('undo-2')), extra,
+    h('button', { type: 'button', class: 'btn btn-primary btn-sm', onclick: () => stopInk() }, icon('check'), T`Fertig`));
 }

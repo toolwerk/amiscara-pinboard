@@ -20,7 +20,7 @@ use crate::util;
 
 /// Seconds a new note rests before it becomes an issue by itself.
 const REST: i64 = 60;
-const NEW_TITLE: &str = "Neuer Zettel";
+const NEW_TITLES: [&str; 2] = ["Neuer Zettel", "New note"];
 
 /// What both sides know of a note.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -323,10 +323,10 @@ impl Core {
         let ready: Vec<(i64, String, String)> = {
             let mut stmt = tx.prepare(
                 "SELECT n.id, r.connection_id, r.repo FROM board_repos r JOIN notes n ON n.board_id = r.board_id JOIN boards b ON b.id = r.board_id AND b.deleted_at IS NULL
-                 WHERE r.create_issues AND r.imported AND n.deleted_at IS NULL AND NOT n.done AND n.child_board_id IS NULL AND n.title <> ?1
+                 WHERE r.create_issues AND r.imported AND n.deleted_at IS NULL AND NOT n.done AND n.child_board_id IS NULL AND n.title NOT IN (?1, ?3)
                    AND n.created_at >= r.created_at AND n.updated_at <= ?2 AND NOT EXISTS (SELECT 1 FROM links l WHERE l.note_id = n.id AND l.kind = 'issue')",
             )?;
-            stmt.query_map(params![NEW_TITLE, rested], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<rusqlite::Result<_>>()?
+            stmt.query_map(params![NEW_TITLES[0], rested, NEW_TITLES[1]], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<rusqlite::Result<_>>()?
         };
         for (note, connection, repo) in ready {
             tx.execute(

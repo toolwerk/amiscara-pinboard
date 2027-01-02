@@ -1,4 +1,5 @@
 // A new note without leaving the board: type the title, or say it.
+import { T } from './i18n.js';
 import { h, icon, noteIcon, dialog, toast } from './ui.js';
 import { canDictate, listen, NOTHING } from './speech.js';
 
@@ -11,8 +12,8 @@ const asTitle = (text) => { const t = text.trim().replace(/[.。]+$/, ''); retur
 export function quickNote({ speak, make, open }) {
   let ear = null, spoken = false, busy = false, count = 0;
   const more = h('input', { type: 'checkbox', class: 'checkbox checkbox-sm', checked: window.pinboardLook.get().dictateMore === true, onchange: (e) => window.pinboardLook.set({ dictateMore: e.target.checked }) });
-  const made = h('ol', { class: 'pb-said', 'aria-label': 'Angelegt', hidden: true });
-  const input = h('input', { class: 'input w-full', id: 'quick', maxlength: 200, required: true, autocomplete: 'off', placeholder: 'Titel', oninput: () => stop() });
+  const made = h('ol', { class: 'pb-said', 'aria-label': T`Angelegt`, hidden: true });
+  const input = h('input', { class: 'input w-full', id: 'quick', maxlength: 200, required: true, autocomplete: 'off', placeholder: T`Titel`, oninput: () => stop() });
   const status = h('p', { class: 'pb-hint', role: 'status' }), privacy = h('p', { class: 'pb-hint' });
   const mic = canDictate ? h('button', { type: 'button', class: 'btn btn-square pb-mic', onclick: () => (ear ? stop() : hear()) }, noteIcon('mic', 'size-5')) : null;
 
@@ -20,8 +21,8 @@ export function quickNote({ speak, make, open }) {
     status.textContent = text;
     if (!mic) return;
     mic.setAttribute('aria-pressed', String(Boolean(ear)));
-    mic.setAttribute('aria-label', ear ? 'Diktat beenden' : 'Titel diktieren');
-    mic.title = ear ? 'Diktat beenden' : 'Titel diktieren';
+    mic.setAttribute('aria-label', ear ? T`Diktat beenden` : T`Titel diktieren`);
+    mic.title = ear ? T`Diktat beenden` : T`Titel diktieren`;
   }
   /** Ends listening without creating anything. */
   function stop() {
@@ -47,7 +48,7 @@ export function quickNote({ speak, make, open }) {
         return;
       }
       d.close();
-      toast(`„${title}“ angelegt`, false, { text: 'Öffnen', run: () => open(note) });
+      toast(T`„${title}“ angelegt`, false, { text: T`Öffnen`, run: () => open(note) });
     } finally { busy = false; }
   }
   function hear() {
@@ -63,15 +64,15 @@ export function quickNote({ speak, make, open }) {
         ear = null;
         show(trouble || (input.value ? '' : NOTHING));
         if (spoken && !trouble) create(true);
-        else if (count && !input.value && (!trouble || trouble === NOTHING)) { d.close(); toast(count === 1 ? 'Ein Zettel angelegt' : `${count} Zettel angelegt`); }
+        else if (count && !input.value && (!trouble || trouble === NOTHING)) { d.close(); toast(count === 1 ? T`Ein Zettel angelegt` : T`${count} Zettel angelegt`); }
       } });
-    show('Ich höre zu. Sag den Titel, nach der Pause wird der Zettel angelegt.');
+    show(T`Ich höre zu. Sag den Titel, nach der Pause wird der Zettel angelegt.`);
   }
 
-  const d = dialog('Neuer Zettel', h('form', { class: 'pb-cards', onsubmit: (e) => { e.preventDefault(); stop(); create(); } },
-    h('div', { class: 'pb-quick' }, h('label', { class: 'sr-only', for: 'quick' }, 'Titel'), input, mic), status, made,
-    mic ? h('label', { class: 'pb-filter-row' }, more, h('span', {}, 'Mehrere nacheinander diktieren')) : null,
-    h('div', { class: 'pb-actions' }, h('span', { class: 'flex-1' }), h('button', { type: 'submit', class: 'btn btn-primary' }, icon('plus'), 'Anlegen')), privacy));
+  const d = dialog(T`Neuer Zettel`, h('form', { class: 'pb-cards', onsubmit: (e) => { e.preventDefault(); stop(); create(); } },
+    h('div', { class: 'pb-quick' }, h('label', { class: 'sr-only', for: 'quick' }, T`Titel`), input, mic), status, made,
+    mic ? h('label', { class: 'pb-filter-row' }, more, h('span', {}, T`Mehrere nacheinander diktieren`)) : null,
+    h('div', { class: 'pb-actions' }, h('span', { class: 'flex-1' }), h('button', { type: 'submit', class: 'btn btn-primary' }, icon('plus'), T`Anlegen`)), privacy));
   d.addEventListener('close', stop);
   show('');
   input.focus();

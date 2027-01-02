@@ -1,4 +1,5 @@
 // Boards as a tree: a board lies below the board that has a note for it.
+import { T } from './i18n.js';
 import { h, icon, noteIcon } from './ui.js';
 
 const KEY = 'pinboard.closed';
@@ -33,7 +34,7 @@ export function reveal(boards, id) {
 }
 
 function twist(title, open, flip) {
-  return h('button', { type: 'button', class: 'pb-twist', 'aria-expanded': String(open), 'aria-label': `Unterboards von „${title}“ ${open ? 'zuklappen' : 'aufklappen'}`, onclick: (e) => { e.stopPropagation(); flip(); } }, icon(open ? 'chevron-down' : 'chevron-right', 'size-4'));
+  return h('button', { type: 'button', class: 'pb-twist', 'aria-expanded': String(open), 'aria-label': T`Unterboards von „${title}“ ${open ? T`zuklappen` : T`aufklappen`}`, onclick: (e) => { e.stopPropagation(); flip(); } }, icon(open ? 'chevron-down' : 'chevron-right', 'size-4'));
 }
 
 /** The tree of the navigation. `link` makes the entry of one board. */
@@ -59,15 +60,15 @@ export function boardPicker(boards, { allowed, button, pick, none }) {
       return h('li', {}, h('div', { class: 'pb-pick-row', 'data-branch': b.id },
         below ? twist(b.title, open, () => { if (open) shut.add(b.id); else shut.delete(b.id); draw(b.id); }) : h('span', { class: 'pb-twist' }),
         b.icon ? noteIcon(b.icon, 'size-4') : icon('square-kanban', 'size-4'),
-        h('div', { class: 'pb-pick-text' }, b.title, h('small', {}, `${b.done} von ${b.total} erledigt`)),
+        h('div', { class: 'pb-pick-text' }, b.title, h('small', {}, T`${b.done} von ${b.total} erledigt`)),
         test(b) ? h('button', { type: 'button', class: 'btn btn-sm', 'aria-label': `${button}: ${b.title}`, onclick: () => pick(b) }, button) : null),
       below && open ? h('ul', {}, rows(n.children)) : null);
     });
     const all = rows(forest(boards));
-    list.replaceChildren(...(all.length ? all : [h('li', { class: 'pb-hint' }, 'Kein Board mit diesem Namen.')]));
+    list.replaceChildren(...(all.length ? all : [h('li', { class: 'pb-hint' }, T`Kein Board mit diesem Namen.`)]));
     if (focus) list.querySelector(`[data-branch="${focus}"] .pb-twist`)?.focus();
   };
-  const find = h('input', { type: 'search', class: 'input w-full', placeholder: 'Boards filtern', 'aria-label': 'Boards filtern', autocomplete: 'off', oninput: () => draw() });
+  const find = h('input', { type: 'search', class: 'input w-full', placeholder: T`Boards filtern`, 'aria-label': T`Boards filtern`, autocomplete: 'off', oninput: () => draw() });
   draw();
   return h('div', { class: 'pb-cards' }, boards.length > 7 ? find : null, list);
 }

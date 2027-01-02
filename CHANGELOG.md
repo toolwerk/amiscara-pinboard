@@ -4,6 +4,19 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unreleased]
 
+## [0.18.0] - 2027-01-02
+
+### Hinzugefügt
+
+- Oberfläche auf Englisch: Seiten, Meldungen des Servers, Verlauf, Datum und Zahlen, dazu Mails, ntfy und der Wochenrückblick. Die Sprache folgt dem Browser und lässt sich unter Einstellungen, Darstellung festlegen (#12)
+- Suchfeld und Diktat verstehen Englisch, wenn die Oberfläche englisch ist
+- README und Handbuch auf Englisch, mit eigenen Bildern
+- Die API antwortet mit `Accept-Language: en` auf Englisch
+
+### Geändert
+
+- Neue Boards bekommen ihre ersten Spalten in der Sprache der Person, die sie anlegt
+
 ## [0.17.0] - 2027-01-02
 
 ### Hinzugefügt

@@ -1,4 +1,5 @@
 // One note, open: text, checklist, images, links and history.
+import { T, LOCALE } from './i18n.js';
 import { h, icon, noteIcon, api, toast, modal, closeButton, dateText, dueText, today, guest, mayEdit } from './ui.js';
 import { facePicker, readImage } from './face.js';
 import { ageOf, idleDays, current, changeRow, swatches, setOpened, split, alsoOn } from './board.js';
@@ -35,7 +36,7 @@ export async function openNote(id, { reload, fresh = false }) {
     let any = false;
     const show = (text) => {
       button.setAttribute('aria-pressed', String(Boolean(voice)));
-      button.lastChild.textContent = voice ? 'Diktat beenden' : 'Diktieren';
+      button.lastChild.textContent = voice ? T`Diktat beenden` : T`Diktieren`;
       status.textContent = text;
     };
     voice = listen({ long: true, privacy: box.querySelector('.pb-privacy'),
@@ -47,7 +48,7 @@ export async function openNote(id, { reload, fresh = false }) {
         if (!after) area.scrollTop = area.scrollHeight;
       },
       ended: (trouble) => { voice = null; show(trouble || (any ? '' : NOTHING)); area.focus(); } });
-    show('Ich höre zu. „Neue Zeile“, „neuer Absatz“, „Punkt“ und „Komma“ verstehe ich als Zeichen.');
+    show(T`Ich höre zu. „Neue Zeile“, „neuer Absatz“, „Punkt“ und „Komma“ verstehe ich als Zeichen.`);
     area.focus();
   }
   /** Ends it at once; what is in the field stays. */
@@ -58,7 +59,7 @@ export async function openNote(id, { reload, fresh = false }) {
     const button = box.querySelector('.pb-dictate');
     if (!button) return;
     button.setAttribute('aria-pressed', 'false');
-    button.lastChild.textContent = 'Diktieren';
+    button.lastChild.textContent = T`Diktieren`;
     box.querySelector('.pb-voice').textContent = '';
   }
   /** From the finished text: a new paragraph at its end. */
@@ -87,16 +88,20 @@ export async function openNote(id, { reload, fresh = false }) {
   }
   /** Both texts, and a choice. Nothing is lost: the other one stays in the history. */
   function clashBox() {
-    return h('div', { class: 'pb-conflict', role: 'alert' }, h('p', {}, h('strong', {}, 'Der Text wurde inzwischen geändert.'), ' Deiner steht noch im Feld und ist nicht gespeichert. So lautet der andere:'),
+    return h('div', { class: 'pb-conflict', role: 'alert' }, h('p', {}, h('strong', {}, T`Der Text wurde inzwischen geändert.`), T` Deiner steht noch im Feld und ist nicht gespeichert. So lautet der andere:`),
       h('pre', {}, clash || '(leer)'),
       h('div', { class: 'pb-actions' },
-        h('button', { type: 'button', class: 'btn btn-sm', onclick: () => { draft = `${draft}\n\n${clash}`; base = clash; clash = null; render(); } }, 'Beide untereinander'),
-        h('button', { type: 'button', class: 'btn btn-sm', onclick: () => { base = clash; save(); } }, 'Meinen speichern'),
-        h('button', { type: 'button', class: 'btn btn-sm', onclick: () => edit(false) }, 'Den anderen behalten')));
+        h('button', { type: 'button', class: 'btn btn-sm', onclick: () => { draft = `${draft}\n\n${clash}`; base = clash; clash = null; render(); } }, T`Beide untereinander`),
+        h('button', { type: 'button', class: 'btn btn-sm', onclick: () => { base = clash; save(); } }, T`Meinen speichern`),
+        h('button', { type: 'button', class: 'btn btn-sm', onclick: () => edit(false) }, T`Den anderen behalten`)));
   }
 
+  let asked = 0;
   async function load() {
-    note = await api('note_get', { note: id });
+    const mine = ++asked, fresh = await api('note_get', { note: id });
+    // An older answer may come after a newer one.
+    if (mine !== asked) return;
+    note = fresh;
     render();
   }
 
@@ -124,18 +129,18 @@ export async function openNote(id, { reload, fresh = false }) {
   async function addFiles(files) {
     for (const file of files) {
       if (file.type.match(/^image\/(png|jpeg|gif|webp)$/)) { await addImage(file); continue; }
-      if (file.size > 25 * 1024 * 1024) throw new Error(`„${file.name}“ ist größer als 25 MB.`);
-      if (file.size > 1024 * 1024) toast(`„${file.name}“ wird hochgeladen`);
+      if (file.size > 25 * 1024 * 1024) throw new Error(T`„${file.name}“ ist größer als 25 MB.`);
+      if (file.size > 1024 * 1024) toast(T`„${file.name}“ wird hochgeladen`);
       const r = await fetch(`/anhaenge/${id}?name=${encodeURIComponent(file.name)}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file });
-      if (!r.ok) throw new Error((await r.json().catch(() => null))?.error?.message || 'Die Datei ließ sich nicht hochladen.');
+      if (!r.ok) throw new Error((await r.json().catch(() => null))?.error?.message || T`Die Datei ließ sich nicht hochladen.`);
       if (editing) note = await api('note_get', { note: id });
       else await load();
     }
     if (editing) render();
   }
-  const size = (n) => (n < 1e6 ? `${Math.max(1, Math.round(n / 1e3))} KB` : `${(n / 1e6).toLocaleString('de-DE', { maximumFractionDigits: 1 })} MB`);
-  const fileRows = (may) => note.file_list.map((f) => h('div', { class: 'pb-row' }, icon('paperclip'), h('div', {}, h('a', { class: 'pb-link', href: `${guest}/anhaenge/${f.id}`, download: f.name }, f.name), h('small', {}, [size(f.size), f.account ? `von ${f.account}` : null].filter(Boolean).join(', '))),
-    may ? h('button', { type: 'button', class: 'btn btn-ghost btn-square btn-sm', 'aria-label': `„${f.name}“ löschen`, onclick: async () => { await api('file_delete', { file: f.id }); await load(); toast(`„${f.name}“ gelöscht`, false, { text: 'Rückgängig', run: async () => { await api('undo', { board: note.board_id }); await load().catch(() => {}); } }); } }, icon('x')) : null));
+  const size = (n) => (n < 1e6 ? T`${Math.max(1, Math.round(n / 1e3))} KB` : T`${(n / 1e6).toLocaleString(LOCALE, { maximumFractionDigits: 1 })} MB`);
+  const fileRows = (may) => note.file_list.map((f) => h('div', { class: 'pb-row' }, icon('paperclip'), h('div', {}, h('a', { class: 'pb-link', href: `${guest}/anhaenge/${f.id}`, download: f.name }, f.name), h('small', {}, [size(f.size), f.account ? T`von ${f.account}` : null].filter(Boolean).join(', '))),
+    may ? h('button', { type: 'button', class: 'btn btn-ghost btn-square btn-sm', 'aria-label': T`„${f.name}“ löschen`, onclick: async () => { await api('file_delete', { file: f.id }); await load(); toast(T`„${f.name}“ gelöscht`, false, { text: T`Rückgängig`, run: async () => { await api('undo', { board: note.board_id }); await load().catch(() => {}); } }); } }, icon('x')) : null));
 
   function render() {
     hush();
@@ -145,23 +150,23 @@ export async function openNote(id, { reload, fresh = false }) {
     const places = [box, ...box.children].map((el) => el.scrollTop);
     const board = current(), may = mayEdit(board), lying = note.veiled === 'mine', say = !guest && !lying && board && board.role !== 'read';
     box.style.setProperty('--paper', `var(--n-${note.color})`);
-    const title = h('textarea', { class: 'pb-title', 'aria-label': 'Titel', rows: 1, maxlength: 200, onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } }, onchange: (e) => e.target.value.trim() && change({ title: e.target.value }) }, note.title);
+    const title = h('textarea', { class: 'pb-title', 'aria-label': T`Titel`, rows: 1, maxlength: 200, onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } }, onchange: (e) => e.target.value.trim() && change({ title: e.target.value }) }, note.title);
     title.readOnly = !may;
     if (!may) title.tabIndex = -1;
     const text = h('div', { class: 'pb-body' });
     if (editing) {
-      const area = h('textarea', { class: 'textarea w-full pb-area', 'aria-label': 'Text in Markdown', value: draft, oninput: (e) => { hush(); draft = e.target.value; } });
+      const area = h('textarea', { class: 'textarea w-full pb-area', 'aria-label': T`Text in Markdown`, value: draft, oninput: (e) => { hush(); draft = e.target.value; } });
       if (clash !== null) text.append(clashBox());
       area.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) save(); });
-      text.append(area, h('p', { class: 'pb-hint' }, 'Markdown. „- [ ] Text“ wird zur Checkliste. Bilder kannst du einfügen oder hineinziehen.'),
-        h('div', { class: 'pb-actions' }, h('button', { type: 'button', class: 'btn btn-primary btn-sm', onclick: save }, 'Speichern'),
-          canDictate ? h('button', { type: 'button', class: 'btn btn-sm pb-mic pb-dictate', 'aria-pressed': 'false', onclick: () => (voice ? voice.stop() : dictate()) }, noteIcon('mic', 'size-4'), h('span', {}, 'Diktieren')) : null, h('button', { type: 'button', class: 'btn btn-sm', onclick: () => edit(false) }, 'Abbrechen')), ...(canDictate ? [h('p', { class: 'pb-hint pb-voice', role: 'status' }), h('p', { class: 'pb-hint pb-privacy' })] : []));
+      text.append(area, h('p', { class: 'pb-hint' }, T`Markdown. „- [ ] Text“ wird zur Checkliste. Bilder kannst du einfügen oder hineinziehen.`),
+        h('div', { class: 'pb-actions' }, h('button', { type: 'button', class: 'btn btn-primary btn-sm', onclick: save }, T`Speichern`),
+          canDictate ? h('button', { type: 'button', class: 'btn btn-sm pb-mic pb-dictate', 'aria-pressed': 'false', onclick: () => (voice ? voice.stop() : dictate()) }, noteIcon('mic', 'size-4'), h('span', {}, T`Diktieren`)) : null, h('button', { type: 'button', class: 'btn btn-sm', onclick: () => edit(false) }, T`Abbrechen`)), ...(canDictate ? [h('p', { class: 'pb-hint pb-voice', role: 'status' }), h('p', { class: 'pb-hint pb-privacy' })] : []));
     } else if (note.body) {
       // The only HTML from outside; the server has cleaned it.
       text.innerHTML = note.body_html;
       text.querySelectorAll('input[type=checkbox]').forEach((c, i) => { c.disabled = !may; c.addEventListener('change', () => toggleItem(i)); });
       text.querySelectorAll('a[href^="http"]').forEach((a) => { a.target = '_blank'; a.rel = 'noopener noreferrer'; });
-    } else text.append(h('p', { class: 'pb-hint' }, may ? 'Noch kein Text.' : 'Kein Text.'));
+    } else text.append(h('p', { class: 'pb-hint' }, may ? T`Noch kein Text.` : T`Kein Text.`));
 
     const file = h('input', { type: 'file', multiple: true, hidden: true, onchange: (e) => addFiles([...e.target.files]) });
     const column = board?.columns.find((c) => c.id === note.column_id);
@@ -169,42 +174,42 @@ export async function openNote(id, { reload, fresh = false }) {
     const done = async () => { await api('note_done', { note: id, done: !note.done }); await load(); };
     const arrows = arrowRows(id, may, (other) => { d.close(); openNote(other, { reload }); }, async () => { await reload(); await load(); });
     box.replaceChildren(
-      h('div', { class: 'pb-note-main' }, h('div', { class: 'pb-note-top-close' }, closeButton()), h('div', { class: 'pb-hint' }, `Zettel ${note.id}, ${board?.title || ''}${column && board.arrangement !== 'free' ? ` / ${column.title}` : ''}${note.archived ? ', im Archiv' : note.done ? ', erledigt' : ''}${board && ageOf(note) ? `, seit ${idleDays(note)} Tagen nichts passiert` : ''}`), note.cover ? h('img', { class: 'pb-cover-large', src: `${guest}/bilder/${note.cover}`, alt: 'Titelbild' }) : null, title, h('p', { class: 'pb-hint pb-others', role: 'status', hidden: true }), text, file,
-        lying ? h('p', { class: 'pb-hint' }, 'Der Zettel liegt verdeckt. Bis jemand aufdeckt, siehst nur du, was darauf steht.') : null,
-        may && lying && !editing ? h('div', { class: 'pb-actions' }, h('button', { type: 'button', class: 'btn btn-primary btn-sm', onclick: () => { edit(true); box.querySelector('.pb-area').focus(); } }, icon('pencil'), 'Text bearbeiten')) : null,
+      h('div', { class: 'pb-note-main' }, h('div', { class: 'pb-note-top-close' }, closeButton()), h('div', { class: 'pb-hint' }, T`Zettel ${note.id}, ${board?.title || ''}${column && board.arrangement !== 'free' ? ` / ${column.title}` : ''}${note.archived ? T`, im Archiv` : note.done ? T`, erledigt` : ''}${board && ageOf(note) ? T`, seit ${idleDays(note)} Tagen nichts passiert` : ''}`), note.cover ? h('img', { class: 'pb-cover-large', src: `${guest}/bilder/${note.cover}`, alt: T`Titelbild` }) : null, title, h('p', { class: 'pb-hint pb-others', role: 'status', hidden: true }), text, file,
+        lying ? h('p', { class: 'pb-hint' }, T`Der Zettel liegt verdeckt. Bis jemand aufdeckt, siehst nur du, was darauf steht.`) : null,
+        may && lying && !editing ? h('div', { class: 'pb-actions' }, h('button', { type: 'button', class: 'btn btn-primary btn-sm', onclick: () => { edit(true); box.querySelector('.pb-area').focus(); } }, icon('pencil'), T`Text bearbeiten`)) : null,
         may && !lying && !editing ? h('div', { class: 'pb-actions' },
-          note.archived ? h('button', { type: 'button', class: 'btn btn-sm', onclick: async () => { await api('notes_change', { notes: [id], archived: false }); await load(); } }, icon('archive'), 'Aus dem Archiv holen') : null,
-          h('button', { type: 'button', class: `btn btn-sm${note.done ? '' : ' btn-primary'}`, onclick: done }, icon(note.done ? 'rotate-ccw' : 'check'), note.done ? 'Wieder öffnen' : 'Auf erledigt setzen'),
-          h('button', { type: 'button', class: 'btn btn-sm', onclick: () => { edit(true); box.querySelector('.pb-area').focus(); } }, icon('pencil'), 'Text bearbeiten'),
-          canDictate ? h('button', { type: 'button', class: 'btn btn-sm', title: 'Text diktieren (D)', onclick: dictateMore }, noteIcon('mic', 'size-4'), 'Text diktieren') : null,
-          h('button', { type: 'button', class: 'btn btn-sm', onclick: () => file.click() }, icon('paperclip'), 'Bild oder Datei'),
-          canAsk(board) && !note.archived ? h('button', { type: 'button', class: 'btn btn-sm', onclick: () => { const n = note; d.close(); split(n); } }, icon('sparkles'), 'In Aufgaben zerlegen') : null,
-          note.child ? null : h('button', { type: 'button', class: 'btn btn-sm', onclick: async () => { await api('note_to_board', { note: id }); await load(); } }, icon('square-kanban'), 'In Board verwandeln')) : null,
-        note.file_list.length ? h('section', { class: 'pb-files' }, h('h2', { class: 'pb-side-title' }, 'Dateien'), fileRows(may)) : null, lying ? null : comments.el),
-      h('aside', { class: 'pb-note-side' }, h('div', { class: 'pb-actions' }, h('h2', { class: 'pb-side-title flex-1' }, 'Eigenschaften'), closeButton()),
-        lying ? h('div', {}, row('Farbe', swatches(note.color, (color) => change({ color })))) : h('div', {},
-          guest && !note.assignee ? null : row('Zuständig', may ? assigneeSelect(note, (assignee) => change({ assignee })) : note.assignee?.name || 'niemand'),
-          may || note.helpers.length ? row('Helfer', may ? helperPicker(note.helpers, (board?.members || []).filter((m) => m.id !== note.assignee?.id), (helpers) => change({ helpers })) : h('span', { class: 'pb-side-value' }, note.helpers.map((p) => p.name).join(', '))) : null,
-          row('Fällig', may ? h('input', { type: 'date', class: 'input w-auto', 'aria-label': 'Fällig', value: note.due || '', onchange: (e) => change({ due: e.target.value }) }) : note.due ? dueText(note) : 'kein Datum'),
-          note.due && may ? row('Uhrzeit', h('input', { type: 'time', class: 'input w-auto', 'aria-label': 'Uhrzeit', value: note.due_time || '', onchange: (e) => change({ time: e.target.value }) })) : null,
-          note.due_time && !guest ? row('Erinnern', may ? remindSelect(note, change) : remindText(note.remind ?? -1)) : null,
-          note.due ? row('Wiederholen', may ? repeatSelect(note, change) : note.repeat ? ruleText(note.repeat) : 'nicht') : null,
-          may && board && board.arrangement !== 'free' && board.columns.length ? row('Spalte', h('select', { class: 'select w-auto', 'aria-label': 'Spalte', onchange: async (e) => {
+          note.archived ? h('button', { type: 'button', class: 'btn btn-sm', onclick: async () => { await api('notes_change', { notes: [id], archived: false }); await load(); } }, icon('archive'), T`Aus dem Archiv holen`) : null,
+          h('button', { type: 'button', class: `btn btn-sm${note.done ? '' : ' btn-primary'}`, onclick: done }, icon(note.done ? 'rotate-ccw' : 'check'), note.done ? T`Wieder öffnen` : T`Auf erledigt setzen`),
+          h('button', { type: 'button', class: 'btn btn-sm', onclick: () => { edit(true); box.querySelector('.pb-area').focus(); } }, icon('pencil'), T`Text bearbeiten`),
+          canDictate ? h('button', { type: 'button', class: 'btn btn-sm', title: T`Text diktieren (D)`, onclick: dictateMore }, noteIcon('mic', 'size-4'), T`Text diktieren`) : null,
+          h('button', { type: 'button', class: 'btn btn-sm', onclick: () => file.click() }, icon('paperclip'), T`Bild oder Datei`),
+          canAsk(board) && !note.archived ? h('button', { type: 'button', class: 'btn btn-sm', onclick: () => { const n = note; d.close(); split(n); } }, icon('sparkles'), T`In Aufgaben zerlegen`) : null,
+          note.child ? null : h('button', { type: 'button', class: 'btn btn-sm', onclick: async () => { await api('note_to_board', { note: id }); await load(); } }, icon('square-kanban'), T`In Board verwandeln`)) : null,
+        note.file_list.length ? h('section', { class: 'pb-files' }, h('h2', { class: 'pb-side-title' }, T`Dateien`), fileRows(may)) : null, lying ? null : comments.el),
+      h('aside', { class: 'pb-note-side' }, h('div', { class: 'pb-actions' }, h('h2', { class: 'pb-side-title flex-1' }, T`Eigenschaften`), closeButton()),
+        lying ? h('div', {}, row(T`Farbe`, swatches(note.color, (color) => change({ color })))) : h('div', {},
+          guest && !note.assignee ? null : row(T`Zuständig`, may ? assigneeSelect(note, (assignee) => change({ assignee })) : note.assignee?.name || T`niemand`),
+          may || note.helpers.length ? row(T`Helfer`, may ? helperPicker(note.helpers, (board?.members || []).filter((m) => m.id !== note.assignee?.id), (helpers) => change({ helpers })) : h('span', { class: 'pb-side-value' }, note.helpers.map((p) => p.name).join(', '))) : null,
+          row(T`Fällig`, may ? h('input', { type: 'date', class: 'input w-auto', 'aria-label': T`Fällig`, value: note.due || '', onchange: (e) => change({ due: e.target.value }) }) : note.due ? dueText(note) : T`kein Datum`),
+          note.due && may ? row(T`Uhrzeit`, h('input', { type: 'time', class: 'input w-auto', 'aria-label': T`Uhrzeit`, value: note.due_time || '', onchange: (e) => change({ time: e.target.value }) })) : null,
+          note.due_time && !guest ? row(T`Erinnern`, may ? remindSelect(note, change) : remindText(note.remind ?? -1)) : null,
+          note.due ? row(T`Wiederholen`, may ? repeatSelect(note, change) : note.repeat ? ruleText(note.repeat) : T`nicht`) : null,
+          may && board && board.arrangement !== 'free' && board.columns.length ? row(T`Spalte`, h('select', { class: 'select w-auto', 'aria-label': T`Spalte`, onchange: async (e) => {
             const c = board.columns.find((x) => x.id === note.column_id);
             await api('note_move', e.target.value ? { note: id, column: e.target.value } : { note: id, x: (c?.x || 0) + 290, y: (c?.y || 0) + 60 });
             await load();
-          } }, h('option', { value: '', selected: !note.column_id }, board.arrangement === 'columns' ? 'Ohne Spalte' : 'Frei auf der Tafel'), board.columns.map((c) => h('option', { value: c.id, selected: c.id === note.column_id }, c.title)))) : null,
-          may || note.tags.length ? row('Schlagworte', may ? tagEditor(note, board, change) : note.tags.join(', ')) : null,
+          } }, h('option', { value: '', selected: !note.column_id }, board.arrangement === 'columns' ? T`Ohne Spalte` : T`Frei auf der Tafel`), board.columns.map((c) => h('option', { value: c.id, selected: c.id === note.column_id }, c.title)))) : null,
+          may || note.tags.length ? row(T`Schlagworte`, may ? tagEditor(note, board, change) : note.tags.join(', ')) : null,
           ...fieldRows(board, note, may, load),
-          may ? row('Farbe', swatches(note.color, (color) => change({ color }))) : null,
-          may ? row('Icon oder Bild', h('button', { type: 'button', class: 'btn btn-sm', onclick: () => facePicker(note, load) }, note.icon ? noteIcon(note.icon) : icon('image'), note.icon || note.cover ? 'Ändern' : 'Wählen')) : null,
-          note.child?.accessible ? row(h('span', {}, 'Board', h('small', {}, `${note.child.done} von ${note.child.total} erledigt`)), h('a', { class: 'btn btn-sm', href: `/board/${note.child.id}` }, 'Öffnen')) : null),
-        !guest && !lying && (may || note.also.length) ? h('div', {}, h('h2', { class: 'pb-side-title' }, 'Hängt auch auf'), note.also.map((b) => h('div', { class: 'pb-row' }, icon('pin'), h('div', {}, h('a', { class: 'pb-link', href: `/board/${b.board_id}?zettel=${b.note}` }, b.board)))),
-          may ? h('button', { type: 'button', class: 'btn btn-sm', onclick: () => alsoOn(note, load) }, icon('plus'), 'Auf ein weiteres Board') : null) : null,
-        (may && !lying) || note.links.length ? h('div', {}, h('h2', { class: 'pb-side-title' }, 'Verknüpft'), linkRows({ ...note, repo: board?.repo?.repo }, may, load)) : null,
-        arrows.length ? h('div', {}, h('h2', { class: 'pb-side-title' }, 'Pfeile'), arrows) : null,
-        guest ? null : h('div', {}, h('h2', { class: 'pb-side-title' }, 'Verlauf'), h('ul', { class: 'pb-changes' }, note.history.map((c) => changeRow(c, () => load().catch(() => d.close()))))),
-        may && !lying ? h('div', { class: 'pb-actions' }, h('button', { type: 'button', class: 'btn btn-sm', onclick: () => deleteNotes([note], `„${note.title}“`, async (op, args, say) => { await api(op, args); d.close(); toast(say, false, { text: 'Rückgängig', run: async () => { await api('undo', { board: note.board_id }); reload(); } }); }) }, icon('trash-2'), note.also?.length ? 'Von diesem Board nehmen' : 'Zettel löschen')) : null));
+          may ? row(T`Farbe`, swatches(note.color, (color) => change({ color }))) : null,
+          may ? row(T`Icon oder Bild`, h('button', { type: 'button', class: 'btn btn-sm', onclick: () => facePicker(note, load) }, note.icon ? noteIcon(note.icon) : icon('image'), note.icon || note.cover ? T`Ändern` : T`Wählen`)) : null,
+          note.child?.accessible ? row(h('span', {}, T`Board`, h('small', {}, T`${note.child.done} von ${note.child.total} erledigt`)), h('a', { class: 'btn btn-sm', href: `/board/${note.child.id}` }, T`Öffnen`)) : null),
+        !guest && !lying && (may || note.also.length) ? h('div', {}, h('h2', { class: 'pb-side-title' }, T`Hängt auch auf`), note.also.map((b) => h('div', { class: 'pb-row' }, icon('pin'), h('div', {}, h('a', { class: 'pb-link', href: `/board/${b.board_id}?zettel=${b.note}` }, b.board)))),
+          may ? h('button', { type: 'button', class: 'btn btn-sm', onclick: () => alsoOn(note, load) }, icon('plus'), T`Auf ein weiteres Board`) : null) : null,
+        (may && !lying) || note.links.length ? h('div', {}, h('h2', { class: 'pb-side-title' }, T`Verknüpft`), linkRows({ ...note, repo: board?.repo?.repo }, may, load)) : null,
+        arrows.length ? h('div', {}, h('h2', { class: 'pb-side-title' }, T`Pfeile`), arrows) : null,
+        guest ? null : h('div', {}, h('h2', { class: 'pb-side-title' }, T`Verlauf`), h('ul', { class: 'pb-changes' }, note.history.map((c) => changeRow(c, () => load().catch(() => d.close()))))),
+        may && !lying ? h('div', { class: 'pb-actions' }, h('button', { type: 'button', class: 'btn btn-sm', onclick: () => deleteNotes([note], T`„${note.title}“`, async (op, args, say) => { await api(op, args); d.close(); toast(say, false, { text: T`Rückgängig`, run: async () => { await api('undo', { board: note.board_id }); reload(); } }); }) }, icon('trash-2'), note.also?.length ? T`Von diesem Board nehmen` : T`Zettel löschen`)) : null));
     comments.show(note.comment_list, say, note.links);
     [box, ...box.children].forEach((el, i) => { el.scrollTop = places[i] || 0; });
     if (marked) { field.focus({ preventScroll: true }); field.setSelectionRange(...marked); }
@@ -216,14 +221,14 @@ export async function openNote(id, { reload, fresh = false }) {
     const names = writers(id), el = box.querySelector('.pb-others');
     if (!el) return;
     el.hidden = !names.length;
-    el.textContent = names.length ? `${names.join(', ')} schreibt gerade an diesem Text.` : '';
+    el.textContent = names.length ? T`${names.join(', ')} schreibt gerade an diesem Text.` : '';
   }
   async function changed(e) {
     if (e.note ? e.note !== id : !note.links.length || editing) return;
     if (box.contains(document.activeElement) && document.activeElement.matches('.pb-title, input, select')) return;
     const fresh = await api('note_get', { note: id }).catch(() => null);
     if (!fresh) { if (!editing) d?.close(); return; }
-    if (editing) { if (fresh.body !== base && clash === null) hint('Der Text wurde gerade von jemand anderem geändert. Beim Speichern siehst du beide.'); return; }
+    if (editing) { if (fresh.body !== base && clash === null) hint(T`Der Text wurde gerade von jemand anderem geändert. Beim Speichern siehst du beide.`); return; }
     note = fresh;
     render();
     if (!document.hidden) seen();

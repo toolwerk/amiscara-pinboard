@@ -292,7 +292,7 @@ impl Core {
             } else {
                 let first = text.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or_default();
                 let title = if subject.is_empty() { first.chars().take(80).collect() } else { subject };
-                let title = if title.is_empty() { "Mail ohne Betreff".to_owned() } else { title };
+                let title = if title.is_empty() { ctx.who.lang.say("Mail ohne Betreff") } else { title };
                 let mut body = text.trim().to_owned();
                 if !known {
                     body = format!("{}\n\nVon {by}", talk::quiet(ctx, &board, &body)?).trim().to_owned();

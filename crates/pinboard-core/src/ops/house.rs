@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use super::{Nothing, accounts, boards, draw, ink, notes, rules, talk};
 use crate::ctx::{Ctx, Role};
 use crate::error::Result;
+use crate::lang::Lang;
 use crate::util;
 
 pub(crate) fn value(conn: &Connection, key: &str) -> Result<Option<String>> {
@@ -61,7 +62,7 @@ pub fn board_export(ctx: &Ctx, a: ExportArgs) -> Result<Value> {
     let board = boards::find(ctx, &a.board)?;
     let data = collect(ctx, &board)?;
     Ok(json!({"title": data["board"]["title"], "content": match a.format {
-        Format::Markdown => markdown(&data),
+        Format::Markdown => markdown(&data, ctx.who.lang),
         Format::Json => serde_json::to_string_pretty(&data)?,
     }}))
 }
@@ -89,7 +90,7 @@ fn collect(ctx: &Ctx, board: &str) -> Result<Value> {
     Ok(json!({"format": "amiscara-pinboard", "version": 1, "exported_at": util::now(), "board": {"id": board, "title": title, "arrangement": arrangement}, "columns": columns, "notes": all, "arrows": draw::arrows_of(ctx, board)?, "areas": draw::areas_of(ctx, board)?, "strokes": ink::of_board(ctx, board)?, "rules": rules::plain(ctx, board)?, "fields": super::fields::plain(ctx, board)?}))
 }
 
-fn markdown(data: &Value) -> String {
+fn markdown(data: &Value, lang: Lang) -> String {
     let word = |v: &Value| v.as_str().unwrap_or_default().to_owned();
     let empty = Vec::new();
     let all = data["notes"].as_array().unwrap_or(&empty);
@@ -100,20 +101,20 @@ fn markdown(data: &Value) -> String {
         }
         out += &format!("\n## {title}\n");
         for n in rows {
-            out += &format!("\n### {}{}\n", word(&n["title"]), if n["done"] == true { " (erledigt)" } else { "" });
+            out += &format!("\n### {}{}\n", word(&n["title"]), if n["done"] == true { format!(" ({})", lang.say("erledigt")) } else { String::new() });
             let mut facts = Vec::new();
             for (key, name) in [("due", "Fällig"), ("assignee", "Zuständig"), ("child_board", "Eigenes Board")] {
-                let time = if key == "due" && n["due_time"].is_string() { format!(", {} Uhr", word(&n["due_time"])) } else { String::new() };
-                if n[key].is_string() { facts.push(format!("{name}: {}{time}", word(&n[key]))); }
+                let time = if key == "due" && n["due_time"].is_string() { if lang == Lang::De { format!(", {} Uhr", word(&n["due_time"])) } else { format!(", {}", word(&n["due_time"])) } } else { String::new() };
+                if n[key].is_string() { facts.push(format!("{}: {}{time}", lang.say(name), word(&n[key]))); }
             }
             let helpers: Vec<String> = n["helpers"].as_array().into_iter().flatten().map(&word).collect();
-            if !helpers.is_empty() { facts.push(format!("Helfer: {}", helpers.join(", "))); }
+            if !helpers.is_empty() { facts.push(lang.say(&format!("Helfer: {}", helpers.join(", ")))); }
             let tags: Vec<String> = n["tags"].as_array().into_iter().flatten().filter_map(Value::as_str).map(|t| format!("#{}", t.replace(' ', "-"))).collect();
             if !tags.is_empty() { facts.push(tags.join(" ")); }
             for f in data["fields"].as_array().into_iter().flatten() {
                 let v = &n["fields"][f["id"].as_str().unwrap_or_default()];
                 match (v.as_f64(), v.as_str()) {
-                    (Some(x), _) => facts.push(format!("{}: {} {}", word(&f["name"]), x.to_string().replace('.', ","), word(&f["unit"])).trim_end().to_owned()),
+                    (Some(x), _) => facts.push(format!("{}: {} {}", word(&f["name"]), if lang == Lang::De { x.to_string().replace('.', ",") } else { x.to_string() }, word(&f["unit"])).trim_end().to_owned()),
                     (_, Some(t)) => facts.push(format!("{}: {t}", word(&f["name"]))),
                     _ => {}
                 }
@@ -121,10 +122,10 @@ fn markdown(data: &Value) -> String {
             facts.extend(n["urls"].as_array().into_iter().flatten().map(&word));
             for a in data["arrows"].as_array().into_iter().flatten().filter(|a| a["from"] == n["id"]) {
                 let to = all.iter().find(|t| t["id"] == a["to"]).map(|t| word(&t["title"])).unwrap_or_default();
-                facts.push(if a["label"] == "" { format!("Pfeil zu „{to}“") } else { format!("Pfeil zu „{to}“ ({})", word(&a["label"])) });
+                facts.push(lang.say(&if a["label"] == "" { format!("Pfeil zu „{to}“") } else { format!("Pfeil zu „{to}“ ({})", word(&a["label"])) }));
             }
             if !facts.is_empty() { out += &format!("\n{}\n", facts.join(", ")); }
-            if n["cover"].is_string() { out += &format!("\n![Titelbild](/bilder/{})\n", word(&n["cover"])); }
+            if n["cover"].is_string() { out += &format!("\n![{}](/bilder/{})\n", lang.say("Titelbild"), word(&n["cover"])); }
             if !word(&n["body"]).is_empty() { out += &format!("\n{}\n", word(&n["body"])); }
             for f in n["files"].as_array().into_iter().flatten() {
                 out += &format!("\n[{}](/anhaenge/{})\n", word(&f["name"]).replace(['[', ']'], ""), word(&f["id"]));
@@ -140,8 +141,8 @@ fn markdown(data: &Value) -> String {
     for c in columns.iter().filter(|_| !free) {
         part(&word(&c["title"]), all.iter().filter(|n| n["column_id"] == c["id"] && n["archived"] != true).collect());
     }
-    part("Freie Zettel", all.iter().filter(|n| n["archived"] != true && (free || !n["column_id"].is_string())).collect());
-    part("Archiv", all.iter().filter(|n| n["archived"] == true).collect());
+    part(&lang.say("Freie Zettel"), all.iter().filter(|n| n["archived"] != true && (free || !n["column_id"].is_string())).collect());
+    part(&lang.say("Archiv"), all.iter().filter(|n| n["archived"] == true).collect());
     out
 }
 
@@ -185,7 +186,7 @@ pub(crate) fn files(ctx: &Ctx, board: &str) -> Result<Export> {
             let file = format!("{image}.{}", match mime.as_str() { "image/png" => "png", "image/gif" => "gif", "image/webp" => "webp", _ => "jpg" });
             pictures.push((image, file, bytes));
         }
-        let mut text = markdown(&data);
+        let mut text = markdown(&data, ctx.who.lang);
         for (image, file, bytes) in pictures {
             text = text.replace(&format!("/bilder/{image}"), &format!("bilder/{file}"));
             out.push((format!("bilder/{file}"), bytes));

@@ -22,13 +22,13 @@ Im offenen Zettel schreibt `D` oder „Text diktieren“ mit, bis du es beendest
 | „neuer Absatz“ | Leerzeile |
 | „Punkt“, „Komma“, „Fragezeichen“, „Ausrufezeichen“, „Doppelpunkt“ | das Zeichen |
 
-„Der Punkt“ oder „Punkt 3“ bleiben Wörter.
+„Der Punkt“ oder „Punkt 3“ bleiben Wörter. Mit englischer Oberfläche hört das Pinboard Englisch, mit „new line“, „new paragraph“, „full stop“ oder „period“, „comma“ und so weiter.
 
 ## Was der Browser braucht
 
 - **Spracherkennung:** Sie kommt vom Browser. Chrome, Edge und Safari bringen eine mit. Browser ohne, etwa Firefox, zeigen das Mikrofon nicht.
 - **HTTPS:** Das Mikrofon gibt es nur unter `https://` oder `localhost`.
-- **Wohin die Aufnahme geht:** Chrome und Edge können auf dem Gerät erkennen, wenn das deutsche Sprachpaket geladen ist. Das Pinboard bietet das an und sagt beim Diktieren, welcher Fall gerade gilt. Sonst kann der Browser die Aufnahme an seinen Hersteller schicken. Der Server des Pinboards bekommt nur den fertigen Text.
+- **Wohin die Aufnahme geht:** Chrome und Edge können auf dem Gerät erkennen, wenn das Sprachpaket geladen ist. Das Pinboard bietet das an und sagt beim Diktieren, welcher Fall gerade gilt. Sonst kann der Browser die Aufnahme an seinen Hersteller schicken. Der Server des Pinboards bekommt nur den fertigen Text.
 
 Getestet ist das Diktat mit Chromium und einer nachgebauten Spracherkennung, noch nicht mit jedem Browser.
 

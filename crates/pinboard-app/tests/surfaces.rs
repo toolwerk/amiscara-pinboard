@@ -386,3 +386,37 @@ async fn passkeys_only_from_an_own_page_at_the_right_address() {
     assert_eq!(ask("192.168.1.5:8080", "http://192.168.1.5:8080").await.unwrap().status(), StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(ask("localhost:8080", "http://localhost:8080").await.unwrap().status(), StatusCode::UNPROCESSABLE_ENTITY);
 }
+
+#[tokio::test]
+async fn everybody_reads_their_own_language() {
+    let core = Arc::new(Core::in_memory().unwrap());
+    let read = async |r: axum::response::Response| String::from_utf8(axum::body::to_bytes(r.into_body(), 1 << 20).await.unwrap().to_vec()).unwrap();
+    let page = |lang: &str| Request::get("/einrichten").header("accept-language", lang).body(Body::empty()).unwrap();
+    assert!(read(send(&core, page("en-GB,en;q=0.9")).await).await.contains("<html lang=\"en\">"));
+    assert!(read(send(&core, page("de")).await).await.contains("Konto anlegen"));
+
+    let english = ("accept-language", "en");
+    let r = send(&core, post("/api/setup", &[english], json!({"name": "Alex", "email": "alex@example.org", "password": PW}))).await;
+    let cookie = r.headers()["set-cookie"].to_str().unwrap().split(';').next().unwrap().to_owned();
+    let call = async |op: &str, lang: &str, args: Value| {
+        let r = send(&core, post(&format!("/api/v1/{op}"), &[("cookie", &cookie), ("accept-language", lang)], args)).await;
+        serde_json::from_str::<Value>(&read(r).await).unwrap()
+    };
+    let board = call("board_create", "en", json!({"title": "Spalte"})).await["id"].clone();
+    assert_eq!(call("board_get", "de", json!({"board": board})).await["columns"][0]["title"], "To do", "a name stays what it is");
+    call("note_create", "en", json!({"board": board, "title": "Titel", "column": "To do"})).await;
+    let first = |v: Value| v["changes"][0]["summary"].clone();
+    assert_eq!(first(call("history", "en", json!({"board": board})).await), "Note “Titel” created");
+    assert_eq!(first(call("history", "de", json!({"board": board})).await), "Zettel „Titel“ angelegt");
+    assert_eq!(call("note_get", "en", json!({"note": 99})).await["error"]["message"], "This note does not exist.");
+    assert_eq!(call("note_get", "de", json!({"note": 99})).await["error"]["message"], "Diesen Zettel gibt es nicht.");
+
+    // An account made by somebody else gets its board in the language of its owner.
+    call("account_create", "de", json!({"kind": "person", "name": "Emma", "email": "emma@example.org", "password": PW})).await;
+    let emma = core.login("emma@example.org", PW).unwrap();
+    for (lang, title) in [("en", "Overview"), ("de", "Overview")] {
+        send(&core, Request::get("/").header("cookie", format!("pinboard_session={emma}")).header("accept-language", lang).body(Body::empty()).unwrap()).await;
+        let who = core.session(&emma).unwrap();
+        assert_eq!(core.execute(&who, "board_list", json!({})).unwrap()["boards"][0]["title"], title);
+    }
+}

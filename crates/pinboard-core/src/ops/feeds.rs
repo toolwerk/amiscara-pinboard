@@ -10,6 +10,7 @@ use super::{Nothing, boards};
 use crate::auth::{self, Channel};
 use crate::ctx::Ctx;
 use crate::error::{CoreError, Result};
+use crate::lang::Lang;
 use crate::{Core, util};
 
 const MAX_FEEDS: i64 = 20;
@@ -60,8 +61,8 @@ pub fn create(ctx: &Ctx, a: CreateArgs) -> Result<Value> {
     let board = a.board.as_deref().map(|b| boards::find(ctx, b)).transpose()?;
     let (scope, name) = match (&board, a.scope) {
         (Some(b), _) => ("board", ctx.tx.query_row("SELECT title FROM boards WHERE id = ?1", [b], |r| r.get::<_, String>(0))?),
-        (None, Some(Scope::All)) => ("all", "Alle Boards".into()),
-        (None, _) => ("mine", "Meine Zettel".into()),
+        (None, Some(Scope::All)) => ("all", ctx.who.lang.say("Alle Boards")),
+        (None, _) => ("mine", ctx.who.lang.say("Meine Zettel")),
     };
     let (id, token) = (util::new_id(), util::random_secret()?);
     ctx.tx.execute(
@@ -100,6 +101,8 @@ pub struct Entry {
 
 pub struct Feed {
     pub name: String,
+    /// Of the person it belongs to
+    pub lang: Lang,
     pub entries: Vec<Entry>,
 }
 
@@ -137,6 +140,6 @@ impl Core {
         // Calendars ask often; the hour is enough to know that it is in use.
         tx.execute("UPDATE feeds SET last_used_at = ?2 WHERE id = ?1 AND (last_used_at IS NULL OR substr(last_used_at, 1, 13) <> substr(?2, 1, 13))", params![id, util::now()])?;
         tx.commit()?;
-        Ok(Feed { name, entries })
+        Ok(Feed { lang: who.lang, name, entries })
     }
 }

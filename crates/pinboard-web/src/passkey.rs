@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use super::{ApiResult, Web, authenticate, blocking, same_origin, session_cookie, text};
 
 /// Shown by the script, if the browser knows passkeys.
-pub(super) const BUTTON: &str = r#"<div class="pb-form"><button type="button" class="btn w-full" id="passkey" hidden>Mit Passkey anmelden</button></div>"#;
+pub(super) const BUTTON: &str = r#"<div class="pb-form"><button type="button" class="btn w-full" id="passkey" hidden>[[Mit Passkey anmelden]]</button></div>"#;
 
 /// The site the browser is on, if passkeys work there. Without a public
 /// address only on localhost, to try things out.

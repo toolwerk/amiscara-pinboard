@@ -120,7 +120,7 @@
 
 ### Bis 1.0
 
-- [ ] Oberfläche auf Englisch (#12)
+- [x] Oberfläche auf Englisch (#12), 0.18
 - [ ] Fertiges Image veröffentlichen (#10)
 
 ### Danach (1.2)

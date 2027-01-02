@@ -4,6 +4,8 @@
 
 Strg oder Cmd und `K` springt in das Feld oben, von überall. Es sucht wie bisher in Titeln, Texten und Schlagworten aller Boards, und es führt auch etwas aus. Was passieren wird, steht vorher in der Liste. Eingabe nimmt den markierten Eintrag, die Pfeiltasten wählen einen anderen.
 
+Die Beispiele gelten für die deutsche Oberfläche. Auf Englisch versteht das Feld Englisch, siehe die [englische Seite](en/befehlsleiste.md).
+
 ## Zettel anlegen
 
 Mit `neu` oder `+` am Anfang:

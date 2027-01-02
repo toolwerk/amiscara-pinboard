@@ -628,7 +628,7 @@ pub fn to_board(ctx: &Ctx, a: ToBoardArgs) -> Result<Value> {
     }
     let title: String = title_of(ctx, a.note)?.chars().take(120).collect();
     let arrangement = a.arrangement.unwrap_or(Arrangement::Mixed);
-    let columns = boards::default_columns(a.columns, arrangement)?;
+    let columns = boards::default_columns(a.columns, arrangement, ctx.who.lang)?;
     let (id, ids) = boards::insert(ctx.tx, ctx.who, &title, arrangement.as_str(), &columns)?;
     ctx.created("boards", id.clone());
     for c in ids {

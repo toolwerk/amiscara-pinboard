@@ -18,7 +18,7 @@ Name, Einheit und Möglichkeiten lassen sich später ändern, die Art nicht. Ein
 
 ## Ausfüllen
 
-Im offenen Zettel stehen die Felder rechts bei den Eigenschaften. Beträge kannst du schreiben wie gewohnt: `1.250,50`, `1250.5` und `1.250,50 €` sind dasselbe. `1.200` gilt als eintausendzweihundert.
+Im offenen Zettel stehen die Felder rechts bei den Eigenschaften. Beträge kannst du schreiben wie gewohnt: `1.250,50`, `1250.5` und `1.250,50 €` sind dasselbe. `1.200` gilt als eintausendzweihundert. Mit englischer Oberfläche schreibst du `1,250.50`.
 
 Was ausgefüllt ist, steht auf dem Zettel an der Tafel.
 

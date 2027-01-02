@@ -53,7 +53,7 @@ fn text(feed: &Feed, zone: &TimeZone, public_url: &str) -> String {
         let Some([start, end]) = span(e, zone) else { continue };
         let stamp = e.updated_at.parse::<Timestamp>().unwrap_or_default().strftime("%Y%m%dT%H%M%SZ").to_string();
         let mut about = vec![format!("Board: {}", e.board)];
-        about.extend(e.assignee.as_ref().map(|a| format!("Zuständig: {a}")));
+        about.extend(e.assignee.as_ref().map(|a| feed.lang.say(&format!("Zuständig: {a}"))));
         let mut lines = vec!["BEGIN:VEVENT".to_owned(), format!("UID:zettel-{}-{}@pinboard", e.id, e.board_id), format!("DTSTAMP:{stamp}"), format!("LAST-MODIFIED:{stamp}"), start, end,
             format!("SUMMARY:{}", escape(&e.title)), format!("DESCRIPTION:{}", about.iter().map(|l| escape(l)).collect::<Vec<_>>().join("\\n")), "TRANSP:TRANSPARENT".into()];
         if !e.tags.is_empty() {
@@ -90,7 +90,7 @@ mod tests {
     #[test]
     fn days_and_times() {
         let one = |id, title: &str, day: &str, time: Option<&str>| Entry { id, title: title.into(), day: day.into(), time: time.map(Into::into), board_id: "b".into(), board: "Kino, Saal 1".into(), assignee: Some("Berta".into()), tags: vec!["Technik".into()], updated_at: "2027-01-01T10:00:00Z".into() };
-        let feed = Feed { name: "Meine Zettel".into(), entries: vec![one(1, "Ganzer Tag; überall", "2026-12-31", None), one(2, "Abend", "2027-07-08", Some("23:45"))] };
+        let feed = Feed { name: "Meine Zettel".into(), lang: pinboard_core::lang::Lang::De, entries: vec![one(1, "Ganzer Tag; überall", "2026-12-31", None), one(2, "Abend", "2027-07-08", Some("23:45"))] };
         let t = text(&feed, &TimeZone::get("Europe/Berlin").unwrap(), "https://pin.example/");
         for part in ["DTSTART;VALUE=DATE:20261231\r\nDTEND;VALUE=DATE:20270101", "DTSTART:20270708T214500Z\r\nDTEND:20270708T221500Z", "SUMMARY:Ganzer Tag\\; überall", "DESCRIPTION:Board: Kino\\, Saal 1\\nZuständig: Berta", "URL:https://pin.example/board/b?zettel=2", "DTSTAMP:20270101T100000Z"] {
             assert!(t.contains(part), "{part} in {t}");

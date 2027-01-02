@@ -9,6 +9,7 @@ use super::{ai, fields, workshop, Nothing, accounts, draw, entries, groups, ink,
 use crate::auth::Principal;
 use crate::ctx::{Ctx, Role};
 use crate::error::{CoreError, Result};
+use crate::lang::Lang;
 use crate::util;
 
 pub const DEFAULT_COLUMNS: [&str; 3] = ["Offen", "In Arbeit", "Erledigt"];
@@ -76,9 +77,9 @@ pub(crate) fn insert(conn: &Connection, who: &Principal, title: &str, arrangemen
     Ok((id, ids))
 }
 
-pub(super) fn default_columns(columns: Option<Vec<String>>, arrangement: Arrangement) -> Result<Vec<String>> {
+pub(super) fn default_columns(columns: Option<Vec<String>>, arrangement: Arrangement, lang: Lang) -> Result<Vec<String>> {
     let columns = columns.unwrap_or_else(|| {
-        if arrangement == Arrangement::Free { Vec::new() } else { DEFAULT_COLUMNS.map(String::from).to_vec() }
+        if arrangement == Arrangement::Free { Vec::new() } else { DEFAULT_COLUMNS.map(|c| lang.say(c)).to_vec() }
     });
     if columns.len() > 20 {
         return Err(CoreError::Invalid("Ein Board hat höchstens 20 Spalten.".into()));
@@ -176,7 +177,7 @@ pub struct CreateArgs {
 
 pub fn create(ctx: &Ctx, a: CreateArgs) -> Result<Value> {
     let arrangement = a.arrangement.unwrap_or(Arrangement::Mixed);
-    let columns = default_columns(a.columns, arrangement)?;
+    let columns = default_columns(a.columns, arrangement, ctx.who.lang)?;
     let parent = a.parent.as_deref().map(|p| find(ctx, p)).transpose()?;
     if let Some(p) = &parent {
         ctx.need(p, Role::Edit)?;

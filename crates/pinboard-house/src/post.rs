@@ -8,6 +8,7 @@ use lettre::transport::smtp::authentication::Credentials;
 use lettre::transport::smtp::client::{Tls, TlsParameters};
 use lettre::{Message, SmtpTransport, Transport};
 use pinboard_core::Core;
+use pinboard_core::lang::Lang;
 use pinboard_core::post::{Item, Letter, Weekly};
 use serde_json::json;
 
@@ -35,7 +36,6 @@ pub struct Mail {
 const REST: Duration = Duration::from_secs(300);
 /// So many notes of a kind stand in the look back; the page shows all.
 const MAX_LINES: usize = 25;
-const FOOT: &str = "--\nWelche Nachrichten kommen, stellst du im Pinboard unter Einstellungen, Benachrichtigungen ein.\n";
 
 pub struct Post {
     mail: Option<Mail>,
@@ -44,29 +44,37 @@ pub struct Post {
     rest: HashMap<(String, bool), Instant>,
 }
 
-/// „8.1.2027“, with a time „8.1.2027 um 15:30 Uhr“.
-fn moment(iso: &str) -> String {
-    match iso.split_once('T') {
-        Some((d, t)) => format!("{} um {t} Uhr", day(d)),
-        None => day(iso),
+fn foot(lang: Lang) -> String {
+    format!("--\n{}\n", lang.say("Welche Nachrichten kommen, stellst du im Pinboard unter Einstellungen, Benachrichtigungen ein."))
+}
+
+/// „8.1.2027“, with a time „8.1.2027 um 15:30 Uhr“, or „8 Jan 2027 at 15:30“.
+fn moment(iso: &str, lang: Lang) -> String {
+    match (iso.split_once('T'), lang) {
+        (Some((d, t)), Lang::De) => format!("{} um {t} Uhr", day(d, lang)),
+        (Some((d, t)), Lang::En) => format!("{} at {t}", day(d, lang)),
+        (None, _) => day(iso, lang),
     }
 }
 
-fn day(iso: &str) -> String {
+fn day(iso: &str, lang: Lang) -> String {
+    if lang == Lang::En && let Ok(d) = iso.parse::<jiff::civil::Date>() {
+        return d.strftime("%-d %b %Y").to_string();
+    }
     let p: Vec<&str> = iso.split('-').collect();
     if let [y, m, d] = p.as_slice() { format!("{}.{}.{y}", d.trim_start_matches('0'), m.trim_start_matches('0')) } else { iso.to_owned() }
 }
 
-fn line(i: &Item) -> String {
-    match i.kind.as_str() {
+fn line(i: &Item, lang: Lang) -> String {
+    lang.say(&match i.kind.as_str() {
         "assigned" => format!("{} hat dir „{}“ gegeben", i.actor, i.title),
         "helper" => format!("{} hat dich als Helfer bei „{}“ eingetragen", i.actor, i.title),
         "mention" => format!("{} hat dich bei „{}“ erwähnt", i.actor, i.title),
         "comment" => format!("{} hat „{}“ kommentiert", i.actor, i.title),
-        "remind" => format!("Erinnerung: „{}“, {}", i.title, i.due.as_deref().map(moment).unwrap_or_default()),
+        "remind" => format!("Erinnerung: „{}“, {}", i.title, i.due.as_deref().map(|d| moment(d, lang)).unwrap_or_default()),
         "entry" => format!("Neue Beiträge auf „{}“", i.board),
-        _ => format!("„{}“ ist am {} fällig", i.title, i.due.as_deref().map(moment).unwrap_or_default()),
-    }
+        _ => format!("„{}“ ist am {} fällig", i.title, i.due.as_deref().map(|d| moment(d, lang)).unwrap_or_default()),
+    })
 }
 
 fn excerpt(text: &str) -> String {
@@ -100,11 +108,11 @@ impl Post {
                 }
             }
             if !letter.ntfy_url.is_empty() && (letter.test || (!letter.by_ntfy.is_empty() && !self.rest.contains_key(&(letter.account.clone(), false)))) {
-                if letter.test && let Err(e) = self.by_ntfy(&letter, "Pinboard", "Die Probe ist angekommen.", "") {
+                if letter.test && let Err(e) = self.by_ntfy(&letter, "Pinboard", &letter.lang.say("Die Probe ist angekommen."), "") {
                     trouble = Some(e);
                 }
                 for i in &letter.by_ntfy {
-                    match self.by_ntfy(&letter, &line(i), &i.text.as_deref().map_or_else(|| format!("Board: {}", i.board), excerpt), &self.link(i)) {
+                    match self.by_ntfy(&letter, &line(i, letter.lang), &i.text.as_deref().map_or_else(|| format!("Board: {}", i.board), excerpt), &self.link(i)) {
                         Ok(()) => core.notify_sent(std::slice::from_ref(i), false)?,
                         Err(e) => {
                             self.rest.insert((letter.account.clone(), false), Instant::now() + REST);
@@ -125,21 +133,22 @@ impl Post {
     }
 
     fn by_mail(&self, letter: &Letter) -> Result<(), String> {
+        let lang = letter.lang;
         let subject = match letter.by_mail.as_slice() {
-            [] => "Probe vom Pinboard".to_owned(),
-            [one] => line(one),
-            many => format!("{} Neuigkeiten im Pinboard", many.len()),
+            [] => lang.say("Probe vom Pinboard"),
+            [one] => line(one, lang),
+            many => lang.say(&format!("{} Neuigkeiten im Pinboard", many.len())),
         };
-        let mut text = if letter.by_mail.is_empty() { "Die Probe ist angekommen.\n".to_owned() } else { String::new() };
+        let mut text = if letter.by_mail.is_empty() { lang.say("Die Probe ist angekommen.") + "\n" } else { String::new() };
         for i in &letter.by_mail {
-            text += &format!("{}\nBoard: {}\n", line(i), i.board);
+            text += &format!("{}\nBoard: {}\n", line(i, lang), i.board);
             if let Some(t) = &i.text {
                 text += &format!("\n  {}\n", excerpt(t));
             }
             let link = self.link(i);
             text += &if link.is_empty() { "\n".to_owned() } else { format!("\n{link}\n\n") };
         }
-        text += FOOT;
+        text += &foot(lang);
         self.send(&letter.name, &letter.email, subject, text)
     }
 
@@ -160,7 +169,7 @@ impl Post {
                 core.weekly_sent(&w.account, &monday)?;
                 continue;
             };
-            match self.send(&w.name, &w.email, format!("Deine Woche im Pinboard, {} bis {}", self::day(&from), self::day(&to)), text) {
+            match self.send(&w.name, &w.email, w.lang.say(&format!("Deine Woche im Pinboard, {} bis {}", self::day(&from, w.lang), self::day(&to, w.lang))), text) {
                 Ok(()) => core.weekly_sent(&w.account, &monday)?,
                 Err(e) => {
                     self.rest.insert((w.account.clone(), true), Instant::now() + REST);
@@ -176,29 +185,29 @@ impl Post {
         if parts.iter().all(|(key, _)| w.review[key]["total"] == 0) {
             return None;
         }
-        let mut text = format!("{} neue Zettel sind dazugekommen.\n", w.review["created"]["total"]);
+        let mut text = w.lang.say(&format!("{} neue Zettel sind dazugekommen.", w.review["created"]["total"])) + "\n";
         if w.review["created"]["total"] == 1 {
-            text = "Ein neuer Zettel ist dazugekommen.\n".into();
+            text = w.lang.say("Ein neuer Zettel ist dazugekommen.") + "\n";
         }
         for (key, title) in parts {
             let (all, total) = (w.review[key]["notes"].as_array()?, w.review[key]["total"].as_u64()?);
             if total == 0 {
                 continue;
             }
-            text += &format!("\n{title} ({total})\n");
+            text += &format!("\n{} ({total})\n", w.lang.say(title));
             for n in all.iter().take(MAX_LINES) {
                 let word = |k: &str| n[k].as_str().unwrap_or_default();
-                let due = if key == "done" || word("due").is_empty() { String::new() } else { format!(", {}", day(word("due"))) };
+                let due = if key == "done" || word("due").is_empty() { String::new() } else { format!(", {}", day(word("due"), w.lang)) };
                 text += &format!("- {} ({}{due})\n", word("title"), word("board"));
             }
             if total > MAX_LINES as u64 {
-                text += &format!("- und {} weitere\n", total - MAX_LINES as u64);
+                text += &(w.lang.say(&format!("- und {} weitere", total - MAX_LINES as u64)) + "\n");
             }
         }
         if !self.public_url.is_empty() {
             text += &format!("\n{}/rueckblick\n", self.public_url);
         }
-        Some(text + "\n" + FOOT)
+        Some(text + "\n" + &foot(w.lang))
     }
 
     fn send(&self, name: &str, email: &str, subject: String, text: String) -> Result<(), String> {
@@ -294,10 +303,21 @@ mod tests {
         let text = inbox.try_recv().unwrap();
         assert!(text.contains("To: \"Alex Beispiel\" <alex@example.org>") && text.contains("Erledigt (1)") && text.contains("- Lampe (") && text.contains("https://pinboard.example.org/rueckblick"), "{text}");
         assert!(inbox.try_recv().is_err(), "once, and not this week");
+        // Whoever uses the page in English gets the next one in English.
+        core.speaks(&pinboard_core::Principal { lang: Lang::En, ..who }).unwrap();
+        post.weekly(&core, &monday.saturating_add(jiff::Span::new().days(7))).unwrap();
+        assert!(inbox.try_recv().is_err(), "nothing happened");
+        let test = core.login("alex@example.org", "ein-langes-passwort").and_then(|s| core.session(&s)).unwrap();
+        core.execute(&test, "notify_set", json!({"mail": true, "test": true})).unwrap();
+        post.deliver(&core).unwrap();
+        let text = inbox.try_recv().unwrap();
+        assert!(text.contains("Test from Pinboard") && text.contains("The test has arrived."), "{text}");
     }
 
     #[test]
     fn dates_read_as_here() {
-        assert_eq!(day("2027-01-08"), "8.1.2027");
+        assert_eq!(day("2027-01-08", Lang::De), "8.1.2027");
+        assert_eq!(moment("2027-01-08T15:30", Lang::De), "8.1.2027 um 15:30 Uhr");
+        assert_eq!(moment("2027-01-08T15:30", Lang::En), "8 Jan 2027 at 15:30");
     }
 }

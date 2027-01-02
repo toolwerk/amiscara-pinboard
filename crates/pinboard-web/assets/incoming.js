@@ -1,5 +1,6 @@
 // A note from elsewhere: what was shared from a phone, or an address with
 // ?title=, ?text= and ?url=. Nothing is written before somebody says so.
+import { T } from './i18n.js';
 import { h, icon, api, toast, mayEdit } from './ui.js';
 import { app, go, home, page } from './app.js';
 import { readImage } from './face.js';
@@ -27,16 +28,16 @@ export function sortOut({ title = '', text = '', url = '' }) {
 export async function sharePage() {
   const q = new URLSearchParams(location.search), draft = q.get('entwurf');
   let got = { title: q.get('title') || '', text: q.get('text') || '', url: q.get('url') || '', files: [] }, trouble = null;
-  if (draft === 'voll') trouble = 'Das war zu groß oder gerade zu viel auf einmal. Versuch es gleich noch einmal, am besten mit weniger Bildern.';
+  if (draft === 'voll') trouble = T`Das war zu groß oder gerade zu viel auf einmal. Versuch es gleich noch einmal, am besten mit weniger Bildern.`;
   else if (draft) {
     const r = await fetch(`/api/share/${encodeURIComponent(draft)}`).then((x) => x.json()).catch(() => null);
-    if (r?.files) got = r; else trouble = r?.error?.message || 'Der Server antwortet nicht. Bitte versuch es noch einmal.';
+    if (r?.files) got = r; else trouble = r?.error?.message || T`Der Server antwortet nicht. Bitte versuch es noch einmal.`;
   }
   const boards = app.boards.filter((b) => mayEdit(b) && !b.template), want = sortOut(got);
-  if (!boards.length) return page([{ text: 'Neuer Zettel', icon: 'sticky-note' }], h('p', { class: 'pb-hint' }, 'Es gibt kein Board, das du bearbeiten darfst.'));
+  if (!boards.length) return page([{ text: T`Neuer Zettel`, icon: 'sticky-note' }], h('p', { class: 'pb-hint' }, T`Es gibt kein Board, das du bearbeiten darfst.`));
   const files = await Promise.all(got.files.map(async (f, i) => new File([await (await fetch(`/api/share/${encodeURIComponent(draft)}/${i}`)).blob()], f.name, { type: kind(f.name) })));
   const first = boards.find((b) => b.id === last()) || home() || boards[0];
-  const title = h('input', { class: 'input w-full', id: 'in-title', maxlength: 200, required: true, autocomplete: 'off', value: want.title || (files.length ? (files.length === 1 ? files[0].name.replace(/\.[^.]*$/, '') : `${files.length} Dateien`) : '') });
+  const title = h('input', { class: 'input w-full', id: 'in-title', maxlength: 200, required: true, autocomplete: 'off', value: want.title || (files.length ? (files.length === 1 ? files[0].name.replace(/\.[^.]*$/, '') : T`${files.length} Dateien`) : '') });
   const body = h('textarea', { class: 'textarea w-full', id: 'in-body', rows: Math.min(10, Math.max(3, want.body.split('\n').length + 1)), value: want.body });
   const due = h('input', { class: 'input w-auto', id: 'in-due', type: 'date' });
   const board = h('select', { class: 'select w-full', id: 'in-board' }, boards.map((b) => h('option', { value: b.id, selected: b.id === first.id }, b.title)));
@@ -68,16 +69,16 @@ export async function sharePage() {
         } catch { failed.push(f.name); }
       }
       go(`/board/${board.value}`);
-      toast(failed.length ? `Angelegt, aber nicht hochgeladen: ${failed.join(', ')}` : `„${title.value}“ angelegt`, failed.length > 0, { text: 'Öffnen', run: () => go(`/board/${board.value}?zettel=${made.id}`) });
+      toast(failed.length ? T`Angelegt, aber nicht hochgeladen: ${failed.join(', ')}` : T`„${title.value}“ angelegt`, failed.length > 0, { text: T`Öffnen`, run: () => go(`/board/${board.value}?zettel=${made.id}`) });
     } finally { busy = false; }
   };
   const field = (id, label, control) => h('div', { class: 'fieldset' }, h('label', { class: 'fieldset-legend', for: id }, label), control);
-  page([{ text: 'Neuer Zettel', icon: 'sticky-note' }], h('section', { class: 'admin-card' }, h('form', { class: 'pb-form', onsubmit: save },
+  page([{ text: T`Neuer Zettel`, icon: 'sticky-note' }], h('section', { class: 'admin-card' }, h('form', { class: 'pb-form', onsubmit: save },
     trouble ? h('div', { role: 'alert', class: 'alert alert-error alert-soft' }, trouble) : null,
     shown.length ? h('div', { class: 'pb-shared-list' }, shown) : null,
-    field('in-title', 'Titel', title), field('in-board', 'Board', board), field('in-body', 'Text', body), field('in-due', 'Fällig', due),
-    h('label', { class: 'pb-filter-row' }, mine, h('span', {}, 'Ich bin zuständig')),
-    h('div', { class: 'pb-actions' }, h('span', { class: 'flex-1' }), h('button', { type: 'submit', class: 'btn btn-primary' }, icon('plus'), 'Zettel anlegen')))));
+    field('in-title', T`Titel`, title), field('in-board', T`Board`, board), field('in-body', T`Text`, body), field('in-due', T`Fällig`, due),
+    h('label', { class: 'pb-filter-row' }, mine, h('span', {}, T`Ich bin zuständig`)),
+    h('div', { class: 'pb-actions' }, h('span', { class: 'flex-1' }), h('button', { type: 'submit', class: 'btn btn-primary' }, icon('plus'), T`Zettel anlegen`)))));
   if (!title.value) title.focus();
 }
 const kind = (name) => ({ png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' })[name.split('.').pop().toLowerCase()] || '';

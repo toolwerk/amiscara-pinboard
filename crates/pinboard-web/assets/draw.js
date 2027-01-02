@@ -1,4 +1,5 @@
 // What lies between and around the notes: arrows and areas.
+import { T } from './i18n.js';
 import { ways } from './tidy.js';
 import { h, icon, api, menu, closeMenu, ask } from './ui.js';
 import { zoom, boardPoint } from './view.js';
@@ -115,8 +116,8 @@ const strokes = new Map();
 const strokeKey = (a) => JSON.stringify([a, edit, title(a.from), title(a.to)]);
 function stroke(a) {
   const path = svg('path', { class: 'pb-line', 'marker-end': 'url(#pb-head)' }), hit = svg('path', { class: 'pb-line-hit' });
-  const say = `Pfeil von „${title(a.from)}“ zu „${title(a.to)}“${a.label ? `, ${a.label}` : ''}`;
-  const dot = h('button', { type: 'button', class: `pb-arrow${a.label ? ' has-label' : ''}`, 'data-arrow': a.id, 'aria-label': say, title: edit ? 'Pfeil ändern' : null, disabled: !edit, onpointerdown: (e) => e.stopPropagation(), onclick: () => arrowMenu(dot, a) }, a.label);
+  const say = T`Pfeil von „${title(a.from)}“ zu „${title(a.to)}“${a.label ? `, ${a.label}` : ''}`;
+  const dot = h('button', { type: 'button', class: `pb-arrow${a.label ? ' has-label' : ''}`, 'data-arrow': a.id, 'aria-label': say, title: edit ? T`Pfeil ändern` : null, disabled: !edit, onpointerdown: (e) => e.stopPropagation(), onclick: () => arrowMenu(dot, a) }, a.label);
   if (edit) {
     hit.addEventListener('pointerdown', (e) => e.stopPropagation());
     hit.addEventListener('click', () => arrowMenu(dot, a));
@@ -131,13 +132,13 @@ const title = (id) => titles.get(id) || '';
 function arrowMenu(anchor, a) {
   menu(anchor, [
     { title: `${title(a.from)} → ${title(a.to)}` },
-    { icon: 'pencil', text: a.label ? 'Beschriftung ändern' : 'Beschriften', run: () => labelDialog(a) },
-    { icon: 'refresh-cw', text: 'Richtung umdrehen', run: () => act('arrow_update', { arrow: a.id, flip: true }) },
-    { icon: 'trash-2', text: 'Pfeil löschen', run: () => act('arrow_delete', { arrow: a.id }, 'Pfeil gelöscht') },
+    { icon: 'pencil', text: a.label ? T`Beschriftung ändern` : T`Beschriften`, run: () => labelDialog(a) },
+    { icon: 'refresh-cw', text: T`Richtung umdrehen`, run: () => act('arrow_update', { arrow: a.id, flip: true }) },
+    { icon: 'trash-2', text: T`Pfeil löschen`, run: () => act('arrow_delete', { arrow: a.id }, T`Pfeil gelöscht`) },
   ]);
 }
 function labelDialog(a) {
-  ask('Pfeil beschriften', 'Beschriftung, leer nimmt sie weg', a.label, 'Speichern', (label) => act('arrow_update', { arrow: a.id, label }));
+  ask(T`Pfeil beschriften`, T`Beschriftung, leer nimmt sie weg`, a.label, T`Speichern`, (label) => act('arrow_update', { arrow: a.id, label }));
   const input = document.getElementById('ask');
   input.required = false; input.maxLength = 60;
 }
@@ -187,21 +188,21 @@ export function startArrow(id, e) {
   stopDrawing();
   line = { from: id, held: Boolean(e), moved: false, sx: e?.clientX ?? 0, sy: e?.clientY ?? 0 };
   stage.classList.add('is-drawing');
-  stage.querySelector('.pb-page').append(h('p', { class: 'pb-draw-hint', role: 'status' }, 'Auf welchen Zettel soll der Pfeil zeigen? Esc bricht ab.'));
+  stage.querySelector('.pb-page').append(h('p', { class: 'pb-draw-hint', role: 'status' }, T`Auf welchen Zettel soll der Pfeil zeigen? Esc bricht ab.`));
   addEventListener('pointermove', follow);
   addEventListener('pointerup', release, true);
   addEventListener('pointerdown', press, true);
   addEventListener('keydown', escape, true);
 }
-export const port = (id) => h('button', { type: 'button', class: 'pb-port', tabindex: -1, 'aria-label': 'Pfeil zeichnen', title: 'Pfeil zu einem anderen Zettel ziehen', onpointerdown: (e) => { if (e.button) return; e.preventDefault(); e.stopPropagation(); startArrow(id, e); } });
+export const port = (id) => h('button', { type: 'button', class: 'pb-port', tabindex: -1, 'aria-label': T`Pfeil zeichnen`, title: T`Pfeil zu einem anderen Zettel ziehen`, onpointerdown: (e) => { if (e.button) return; e.preventDefault(); e.stopPropagation(); startArrow(id, e); } });
 
 /** In the open note: the arrows as a list, also for small screens. */
 export function arrowRows(note, may, go, again) {
   if (!board) return [];
   return board.arrows.filter((a) => a.from === note || a.to === note).map((a) => {
     const other = a.from === note ? a.to : a.from;
-    return h('div', { class: 'pb-row' }, icon(a.from === note ? 'arrow-right' : 'arrow-left'), h('div', {}, h('button', { type: 'button', class: 'pb-link', onclick: () => go(other) }, title(other)), h('small', {}, [a.from === note ? 'zeigt dorthin' : 'zeigt hierher', a.label].filter(Boolean).join(', '))),
-      may ? h('button', { type: 'button', class: 'btn btn-ghost btn-square btn-sm', 'aria-label': `Pfeil zwischen diesem Zettel und „${title(other)}“ löschen`, onclick: async () => { await api('arrow_delete', { arrow: a.id }); await again(); } }, icon('x')) : null);
+    return h('div', { class: 'pb-row' }, icon(a.from === note ? 'arrow-right' : 'arrow-left'), h('div', {}, h('button', { type: 'button', class: 'pb-link', onclick: () => go(other) }, title(other)), h('small', {}, [a.from === note ? T`zeigt dorthin` : T`zeigt hierher`, a.label].filter(Boolean).join(', '))),
+      may ? h('button', { type: 'button', class: 'btn btn-ghost btn-square btn-sm', 'aria-label': T`Pfeil zwischen diesem Zettel und „${title(other)}“ löschen`, onclick: async () => { await api('arrow_delete', { arrow: a.id }); await again(); } }, icon('x')) : null);
   });
 }
 
@@ -209,14 +210,14 @@ export function arrowRows(note, may, go, again) {
 const MIN_W = 160, MIN_H = 120;
 /** One area. `swatches` is the row of colours of the board. */
 export function zoneEl(a, { board, edit: may, act: run, swatches }) {
-  const el = h('section', { class: 'pb-zone', 'data-zone': a.id, 'data-swatch': a.color, 'aria-label': `Bereich ${a.title}` });
+  const el = h('section', { class: 'pb-zone', 'data-zone': a.id, 'data-swatch': a.color, 'aria-label': T`Bereich ${a.title}` });
   Object.assign(el.style, { left: `${a.x}px`, top: `${a.y}px`, width: `${a.w}px`, height: `${a.h}px` });
   const change = (args, text) => run('area_update', { area: a.id, ...args }, text);
-  const head = h('header', { class: 'pb-zone-head' }, h('h2', {}, a.title), may ? h('button', { type: 'button', class: 'pb-more', 'aria-label': `Bereich „${a.title}“`, 'aria-haspopup': 'menu', onclick: (e) => menu(e.currentTarget, [
-    { icon: 'pencil', text: 'Umbenennen', run: () => ask('Bereich umbenennen', 'Titel', a.title, 'Speichern', (title) => change({ title })) },
+  const head = h('header', { class: 'pb-zone-head' }, h('h2', {}, a.title), may ? h('button', { type: 'button', class: 'pb-more', 'aria-label': T`Bereich „${a.title}“`, 'aria-haspopup': 'menu', onclick: (e) => menu(e.currentTarget, [
+    { icon: 'pencil', text: T`Umbenennen`, run: () => ask(T`Bereich umbenennen`, T`Titel`, a.title, T`Speichern`, (title) => change({ title })) },
     { node: swatches(a.color, (color) => { closeMenu(); change({ color }); }) }, { line: true },
-    { title: 'Zettel darin aufräumen' }, ...ways(board, run, { area: a.id }), { line: true },
-    { icon: 'trash-2', text: 'Bereich löschen', sub: 'Was darin liegt, bleibt', run: () => run('area_delete', { area: a.id }, `Bereich „${a.title}“ gelöscht`) },
+    { title: T`Zettel darin aufräumen` }, ...ways(board, run, { area: a.id }), { line: true },
+    { icon: 'trash-2', text: T`Bereich löschen`, sub: T`Was darin liegt, bleibt`, run: () => run('area_delete', { area: a.id }, T`Bereich „${a.title}“ gelöscht`) },
   ]) }, icon('ellipsis')) : null);
   el.append(head);
   if (!may) return el;

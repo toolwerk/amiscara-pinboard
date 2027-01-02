@@ -4,6 +4,7 @@
 // one screen on every side, so the board can be pushed in all directions and
 // never gets lost. The canvas in it has its corner at the point (0, 0) of the
 // board; places left of and above it are negative.
+import { T } from './i18n.js';
 import { h, icon, menu, closeMenu } from './ui.js';
 
 const MIN = 25, MAX = 200, KEY = 'pinboard.zoom';
@@ -76,7 +77,7 @@ function layout() {
   canvas.style.top = `${origin.y}px`;
   // A transform and not the property zoom: browsers agree on its measures.
   canvas.style.transform = `scale(${z})`;
-  if (label) label.textContent = `${percent} %`;
+  if (label) label.textContent = T`${percent} %`;
   return b;
 }
 
@@ -157,7 +158,7 @@ function showFull(on) {
 
 function nameFull() {
   if (!fullButton) return;
-  const text = isFull() ? 'Vollbild verlassen' : 'Vollbild';
+  const text = isFull() ? T`Vollbild verlassen` : T`Vollbild`;
   fullButton.setAttribute('aria-label', text);
   fullButton.title = text;
   fullButton.replaceChildren(icon(isFull() ? 'minimize-2' : 'maximize-2'));
@@ -178,14 +179,14 @@ addEventListener('keydown', (e) => {
 
 export function viewTools() {
   const step = (name, text, next) => h('button', { type: 'button', class: 'btn btn-ghost btn-square btn-sm', 'aria-label': text, title: text, onclick: () => setZoom(next()) }, icon(name));
-  label = h('span', {}, `${percent} %`);
+  label = h('span', {}, T`${percent} %`);
   return [
-    step('zoom-out', 'Verkleinern', () => STEPS.findLast((s) => s < percent) ?? MIN),
-    h('button', { type: 'button', class: 'btn btn-ghost btn-sm pb-zoom', 'aria-label': 'Zoom wählen', 'aria-haspopup': 'menu', onclick: (e) => menu(e.currentTarget, [
-      { icon: 'layout-grid', text: 'Alles zeigen', run: fit }, { line: true },
-      ...[25, 50, 75, 100, 125, 150, 200].map((p) => ({ text: `${p} %`, checked: p === percent, run: () => setZoom(p) })),
+    step('zoom-out', T`Verkleinern`, () => STEPS.findLast((s) => s < percent) ?? MIN),
+    h('button', { type: 'button', class: 'btn btn-ghost btn-sm pb-zoom', 'aria-label': T`Zoom wählen`, 'aria-haspopup': 'menu', onclick: (e) => menu(e.currentTarget, [
+      { icon: 'layout-grid', text: T`Alles zeigen`, run: fit }, { line: true },
+      ...[25, 50, 75, 100, 125, 150, 200].map((p) => ({ text: T`${p} %`, checked: p === percent, run: () => setZoom(p) })),
     ]) }, label),
-    step('zoom-in', 'Vergrößern', () => STEPS.find((s) => s > percent) ?? MAX),
+    step('zoom-in', T`Vergrößern`, () => STEPS.find((s) => s > percent) ?? MAX),
     fullButton = h('button', { type: 'button', class: 'btn btn-ghost btn-square btn-sm', onclick: () => setFull(!isFull()) }, icon(isFull() ? 'minimize-2' : 'maximize-2')),
   ];
 }

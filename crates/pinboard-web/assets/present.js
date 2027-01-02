@@ -1,4 +1,5 @@
 // Presenting: the board fills the screen and goes from part to part.
+import { T } from './i18n.js';
 import { h, icon } from './ui.js';
 import { frame, isFull, setFull } from './view.js';
 
@@ -61,10 +62,10 @@ export function presentAgain(title) {
   frame(step.at);
   const page = stage.querySelector('.pb-page');
   let bar = page.querySelector('.pb-present');
-  const say = h('p', { role: 'status' }, h('span', {}, `${now.step + 1} von ${all.length}`), h('strong', {}, step.title));
+  const say = h('p', { role: 'status' }, h('span', {}, T`${now.step + 1} von ${all.length}`), h('strong', {}, step.title));
   if (bar) bar.querySelector('p').replaceWith(say);
   else {
-    bar = h('div', { class: 'pb-present', role: 'toolbar', 'aria-label': 'Präsentation' }, button('chevron-left', 'Zurück', () => move(-1), { 'data-back': '' }), say, button('chevron-right', 'Weiter', () => move(1), { 'data-next': '' }), button('x', 'Präsentation beenden', stopPresenting));
+    bar = h('div', { class: 'pb-present', role: 'toolbar', 'aria-label': T`Präsentation` }, button('chevron-left', T`Zurück`, () => move(-1), { 'data-back': '' }), say, button('chevron-right', T`Weiter`, () => move(1), { 'data-next': '' }), button('x', T`Präsentation beenden`, stopPresenting));
     page.append(bar);
   }
   bar.querySelector('[data-back]').disabled = now.step === 0;

@@ -102,7 +102,7 @@ def main():
     time.sleep(1.5)
     with sync_playwright() as p:
         b = p.chromium.launch(env={**os.environ, "LANGUAGE": "de_DE", "LANG": "de_DE.UTF-8"}, args=["--lang=de-DE"])
-        size = {"viewport": {"width": 1440, "height": 860}, "locale": "de-DE"}
+        size = {"viewport": {"width": 1440, "height": 860}, "locale": "de-DE", "extra_http_headers": {"Accept-Language": "de-DE"}}
         c = b.new_context(**size)
         c.add_init_script(SPEECH)
         c.grant_permissions(["notifications"], origin=B)
@@ -270,7 +270,7 @@ def main():
         fest2 = board("Dorffest"); zelt = note(fest2, "Zelt organisieren", column="Offen", body="Muss am Freitag stehen, mit Strom und Platz für alle."); note(fest2, "Bühne aufbauen", column="Offen", color="blue"); note(fest2, "Genehmigung", column="In Arbeit", color="green", assignee="ich")
         api(c, "board_update", board=fest2, ai=True)
         named = lambda: g.evaluate("for (const t of document.querySelectorAll('dialog small, dialog .pb-ai-where span')) t.textContent = t.textContent.replace('127.0.0.1', 'ollama')")
-        def ki(): g.get_by_label("Board-Optionen").click(); g.get_by_role("menuitem", name="KI").click()
+        def ki(): g.get_by_label("Board-Optionen").click(); g.get_by_role("menuitem", name="KI").first.click()
         at(f"/board/{fest2}", ".pb-note"); ki(); named(); shot("ki")
         g.click("button:has-text('Board zusammenfassen')"); g.wait_for_selector("dialog strong"); shot("ki-zusammenfassung"); close()
         at(f"/board/{fest2}?zettel={zelt}", ".pb-note-box"); g.click("button:has-text('In Aufgaben zerlegen')"); g.click("button:has-text('Vorschlag holen')"); g.wait_for_selector(".pb-ai-row"); shot("ki-aufgaben"); close()

@@ -1,12 +1,13 @@
 // Printing: the board on one or more sheets, notes to cut out, or a list.
 // The sheets on the screen are the ones that come out of the printer, and
 // the browser makes a PDF of them as well.
+import { T, LOCALE } from './i18n.js';
 import { h, icon, noteIcon, dueText, isLate, guest } from './ui.js';
 import { passes, picked } from './many.js';
 
 const MM = 96 / 25.4, MARGIN = 12;
 const PAPERS = { A4: [210, 297], A3: [297, 420] };
-const KINDS = { board: 'Tafel', cards: 'Zettel zum Ausschneiden', list: 'Liste' };
+const KINDS = { board: T`Tafel`, cards: T`Zettel zum Ausschneiden`, list: T`Liste` };
 /** The choice stays until the page is loaded anew. */
 const chosen = { kind: null, paper: 'A4', wide: { board: true, cards: false, list: false }, sheets: 1, part: '', cols: 3, text: true, done: true, color: true, only: false };
 let open = null;
@@ -15,7 +16,7 @@ export const isPrinting = () => open !== null;
 // ---- sheets
 function newSheet(all, title) {
   const inner = h('div', { class: 'pb-sheet-inner' }), count = h('span', {});
-  const sheet = h('section', { class: 'pb-sheet' }, inner, h('footer', {}, h('span', {}, title), h('span', {}, new Date().toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' })), count));
+  const sheet = h('section', { class: 'pb-sheet' }, inner, h('footer', {}, h('span', {}, title), h('span', {}, new Date().toLocaleDateString(LOCALE, { day: 'numeric', month: 'long', year: 'numeric' })), count));
   const [w, hi] = size();
   Object.assign(sheet.style, { width: `${w}mm`, height: `${hi}mm` });
   Object.assign(inner.style, { left: `${MARGIN}mm`, top: `${MARGIN}mm`, width: `${w - 2 * MARGIN}mm`, height: `${hi - 2 * MARGIN}mm` });
@@ -98,7 +99,7 @@ function boardSheets(all, board) {
 
 // ---- notes one by one
 const plain = (body) => body.replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/^(\s*)[-*] \[ \] /gm, '$1☐ ').replace(/^(\s*)[-*] \[[xX]\] /gm, '$1☑ ').replace(/^(\s*)[-*] /gm, '$1• ').replace(/^#+ /gm, '').replace(/^\s*```.*$/gm, '').replace(/(\*\*|__|`)/g, '').trim();
-const facts = (n) => [n.done ? 'erledigt' : null, n.due ? `${isLate(n) ? 'überfällig, ' : 'bis '}${dueText(n)}` : null, n.assignee?.name, n.helpers.length ? `mit ${n.helpers.map((p) => p.name).join(', ')}` : null, n.checklist ? `${n.checklist.done} von ${n.checklist.total}` : null, n.tags.length ? n.tags.join(', ') : null].filter(Boolean);
+const facts = (n) => [n.done ? T`erledigt` : null, n.due ? isLate(n) ? T`überfällig, ${dueText(n)}` : T`bis ${dueText(n)}` : null, n.assignee?.name, n.helpers.length ? T`mit ${n.helpers.map((p) => p.name).join(', ')}` : null, n.checklist ? T`${n.checklist.done} von ${n.checklist.total}` : null, n.tags.length ? n.tags.join(', ') : null].filter(Boolean);
 const shown = (board) => board.notes.filter((n) => passes(n) && (chosen.done || !n.done) && (!chosen.only || picked.has(n.id)));
 
 /** The notes in the order and under the headings of the board. */
@@ -110,7 +111,7 @@ function groups(board) {
   const of = (n) => areas.find((a) => n.x >= a.x && n.x < a.x + a.w && n.y >= a.y && n.y < a.y + a.h);
   for (const a of [...areas].sort((p, q) => p.y - q.y || p.x - q.x)) out.push({ title: a.title, notes: loose.filter((n) => of(n) === a) });
   const rest = loose.filter((n) => !of(n));
-  out.push({ title: out.some((g) => g.notes.length) ? 'Ohne Spalte oder Bereich' : '', notes: rest });
+  out.push({ title: out.some((g) => g.notes.length) ? T`Ohne Spalte oder Bereich` : '', notes: rest });
   return out.filter((g) => g.notes.length);
 }
 
@@ -159,19 +160,19 @@ export async function openPrint(board, narrow) {
   let gone = pageRule();
   const pick = (label, key, options, set) => h('label', { class: 'pb-print-pick' }, h('span', {}, label), h('select', { class: 'select select-sm', 'data-key': key, onchange: (e) => { set(e.target.value); draw(key); } }, options.map(([v, t, on]) => h('option', { value: v, selected: on }, t))));
   const check = (label, key) => h('label', { class: 'pb-print-check' }, h('input', { type: 'checkbox', class: 'checkbox checkbox-sm', 'data-key': key, checked: chosen[key], onchange: (e) => { chosen[key] = e.target.checked; draw(key); } }), label);
-  const say = h('p', { class: 'pb-hint', role: 'status' }), go = h('button', { type: 'submit', class: 'btn btn-primary btn-sm' }, icon('printer'), 'Drucken oder als PDF sichern');
+  const say = h('p', { class: 'pb-hint', role: 'status' }), go = h('button', { type: 'submit', class: 'btn btn-primary btn-sm' }, icon('printer'), T`Drucken oder als PDF sichern`);
   const fit = () => { const [w] = size(); sheets.style.zoom = Math.min(1, (scroll.clientWidth - 32) / (w * MM)); };
   function draw(key) {
     const k = chosen.kind;
     bar.replaceChildren(
-      pick('Was', 'kind', Object.entries(KINDS).filter(([v]) => !narrow || v !== 'board').map(([v, t]) => [v, t, v === k]), (v) => { chosen.kind = v; }),
-      k === 'board' && board.areas.length ? pick('Ausschnitt', 'part', [['', 'Ganze Tafel', !chosen.part], ...board.areas.map((a) => [a.id, a.title, String(a.id) === chosen.part])], (v) => { chosen.part = v; }) : '',
-      k === 'board' ? pick('Blätter', 'sheets', [1, 2, 4, 9].map((n) => [n, n === 1 ? 'Ein Blatt' : `${n} Blätter`, n === chosen.sheets]), (v) => { chosen.sheets = Number(v); }) : '',
-      k === 'cards' ? pick('Größe', 'cols', [[2, 'Groß', chosen.cols === 2], [3, 'Mittel', chosen.cols === 3], [4, 'Klein', chosen.cols === 4]], (v) => { chosen.cols = Number(v); }) : '',
-      pick('Papier', 'paper', Object.keys(PAPERS).map((p) => [p, p, p === chosen.paper]), (v) => { chosen.paper = v; }),
-      pick('Lage', 'wide', [['', 'Hoch', !chosen.wide[k]], ['1', 'Quer', chosen.wide[k]]], (v) => { chosen.wide[k] = Boolean(v); }),
-      k === 'board' ? '' : check('Text', 'text'), k === 'board' ? '' : check('Erledigte', 'done'), k !== 'board' && picked.size ? check(`Nur ausgewählte (${picked.size})`, 'only') : '', check('Farben', 'color'),
-      h('span', { class: 'flex-1' }), go, h('button', { type: 'button', class: 'btn btn-sm', onclick: close }, 'Schließen'));
+      pick(T`Was`, 'kind', Object.entries(KINDS).filter(([v]) => !narrow || v !== 'board').map(([v, t]) => [v, t, v === k]), (v) => { chosen.kind = v; }),
+      k === 'board' && board.areas.length ? pick(T`Ausschnitt`, 'part', [['', T`Ganze Tafel`, !chosen.part], ...board.areas.map((a) => [a.id, a.title, String(a.id) === chosen.part])], (v) => { chosen.part = v; }) : '',
+      k === 'board' ? pick(T`Blätter`, 'sheets', [1, 2, 4, 9].map((n) => [n, n === 1 ? T`Ein Blatt` : T`${n} Blätter`, n === chosen.sheets]), (v) => { chosen.sheets = Number(v); }) : '',
+      k === 'cards' ? pick(T`Größe`, 'cols', [[2, T`Groß`, chosen.cols === 2], [3, T`Mittel`, chosen.cols === 3], [4, T`Klein`, chosen.cols === 4]], (v) => { chosen.cols = Number(v); }) : '',
+      pick(T`Papier`, 'paper', Object.keys(PAPERS).map((p) => [p, p, p === chosen.paper]), (v) => { chosen.paper = v; }),
+      pick(T`Lage`, 'wide', [['', T`Hoch`, !chosen.wide[k]], ['1', T`Quer`, chosen.wide[k]]], (v) => { chosen.wide[k] = Boolean(v); }),
+      k === 'board' ? '' : check(T`Text`, 'text'), k === 'board' ? '' : check(T`Erledigte`, 'done'), k !== 'board' && picked.size ? check(T`Nur ausgewählte (${picked.size})`, 'only') : '', check(T`Farben`, 'color'),
+      h('span', { class: 'flex-1' }), go, h('button', { type: 'button', class: 'btn btn-sm', onclick: close }, T`Schließen`));
     gone(); gone = pageRule();
     sheets.replaceChildren();
     sheets.classList.toggle('is-plain', !chosen.color);
@@ -179,13 +180,13 @@ export async function openPrint(board, narrow) {
     ({ board: boardSheets, cards: cardSheets, list: listSheets })[k](sheets, board);
     const all = [...sheets.children].filter((s) => s.querySelector('.pb-sheet-inner').childElementCount);
     sheets.replaceChildren(...all);
-    all.forEach((s, i) => { s.querySelector('footer').lastChild.textContent = all.length > 1 ? `Blatt ${i + 1} von ${all.length}` : ''; });
+    all.forEach((s, i) => { s.querySelector('footer').lastChild.textContent = all.length > 1 ? T`Blatt ${i + 1} von ${all.length}` : ''; });
     const hidden = board.notes.some((n) => !passes(n));
-    say.textContent = all.length ? [all.length === 1 ? 'Ein Blatt.' : `${all.length} Blätter.`, hidden ? 'Der Filter gilt auch hier.' : null, k === 'board' && all.length > 1 ? 'Den Rand abschneiden und die Blätter aneinanderkleben.' : null].filter(Boolean).join(' ') : 'Hier gibt es nichts zu drucken.';
+    say.textContent = all.length ? [all.length === 1 ? T`Ein Blatt.` : T`${all.length} Blätter.`, hidden ? T`Der Filter gilt auch hier.` : null, k === 'board' && all.length > 1 ? T`Den Rand abschneiden und die Blätter aneinanderkleben.` : null].filter(Boolean).join(' ') : T`Hier gibt es nichts zu drucken.`;
     go.disabled = !all.length;
     if (key) bar.querySelector(`[data-key="${key}"]`)?.focus({ preventScroll: true });
   }
-  const el = h('div', { class: 'pb-print', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Drucken' }, bar, say, scroll);
+  const el = h('div', { class: 'pb-print', role: 'dialog', 'aria-modal': 'true', 'aria-label': T`Drucken` }, bar, say, scroll);
   const rest = [...document.body.children].filter((e) => !e.inert && e.id !== 'toasts' && e.tagName !== 'SCRIPT');
   function close() {
     gone();

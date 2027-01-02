@@ -278,7 +278,7 @@ pub fn accept(ctx: &Ctx, a: DecideArgs) -> Result<Value> {
     let mut made = Vec::new();
     for e in &all {
         let (title, body) = split(&e.text);
-        let body = if e.name.is_empty() { body } else { format!("{body}\n\nVon {}", e.name).trim().to_owned() };
+        let body = if e.name.is_empty() { body } else { format!("{body}\n\n{}", ctx.who.lang.say(&format!("Von {}", e.name))).trim().to_owned() };
         // Nobody is called by an @ that somebody unknown has written.
         let note = notes::insert(ctx, &board, &title, &body, &e.color)?;
         land(ctx, &board, note, e.column.as_deref(), e.area.as_deref())?;

@@ -1,5 +1,7 @@
 # Handbuch
 
+**Deutsch** · [English](en/README.md)
+
 Jede Funktion des Pinboards, einzeln beschrieben.
 
 **Anfangen**
@@ -30,7 +32,7 @@ Jede Funktion des Pinboards, einzeln beschrieben.
 - [Kalender abonnieren](kalender-abo.md): Zettel mit Datum im eigenen Kalender
 - [Wochenrückblick](rueckblick.md): was fertig wurde, was liegt und was kommt
 - [Zettel diktieren](diktat.md): Titel und Text sprechen statt tippen
-- [Darstellung](darstellung.md): hell und dunkel, Farben, Untergrund, Tasten
+- [Darstellung und Sprache](darstellung.md): hell und dunkel, Farben, Untergrund, Tasten, Deutsch und Englisch
 - [Als App installieren](als-app.md)
 - [Vom Handy auf die Tafel](teilen-vom-handy.md): Links, Texte und Fotos aus anderen Apps teilen
 
@@ -63,4 +65,4 @@ Jede Funktion des Pinboards, einzeln beschrieben.
 
 - [Konzept](konzept.md), [Architektur](architektur.md), [Umsetzungsplan](umsetzungsplan.md), [Mockups](mockups/README.md), [Logo](logo/README.md)
 
-Die Bilder entstehen mit `scripts/bilder.py` aus Beispieldaten.
+Die Bilder entstehen mit `scripts/bilder.py` aus Beispieldaten, die englischen mit `scripts/bilder_en.py`.

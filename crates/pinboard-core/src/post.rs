@@ -5,6 +5,7 @@ use rusqlite::{OptionalExtension, params};
 use serde_json::Value;
 
 use crate::error::Result;
+use crate::lang::Lang;
 use crate::ops::house;
 use crate::{Core, Event, util};
 
@@ -32,6 +33,7 @@ pub struct Item {
 /// Never printed: it may hold a token.
 pub struct Letter {
     pub account: String,
+    pub lang: Lang,
     pub name: String,
     /// Empty if it is not to go by mail
     pub email: String,
@@ -47,6 +49,7 @@ pub struct Letter {
 /// A look back for one person.
 pub struct Weekly {
     pub account: String,
+    pub lang: Lang,
     pub name: String,
     pub email: String,
     /// What `review` gives
@@ -68,7 +71,7 @@ impl Core {
         for (account, name, email, mine) in rows {
             let who = crate::auth::principal(&self.db(), &account, crate::Channel::Auto)?;
             let review = self.execute(&who, "review", serde_json::json!({"from": from, "to": to, "today": monday, "utc_offset": utc_offset, "mine": mine}))?;
-            out.push(Weekly { account, name, email, review });
+            out.push(Weekly { account, lang: who.lang, name, email, review });
         }
         Ok(out)
     }
@@ -112,12 +115,12 @@ impl Core {
     pub fn notify_letters(&self) -> Result<Vec<Letter>> {
         let conn = self.db();
         let mut stmt = conn.prepare(
-            "SELECT s.account_id, a.name, CASE WHEN s.mail THEN COALESCE(a.email, '') ELSE '' END, s.ntfy_url, s.ntfy_token, s.kinds, s.since, s.test
+            "SELECT s.account_id, a.name, CASE WHEN s.mail THEN COALESCE(a.email, '') ELSE '' END, s.ntfy_url, s.ntfy_token, s.kinds, s.since, s.test, a.lang
              FROM notify_settings s JOIN accounts a ON a.id = s.account_id AND a.disabled_at IS NULL WHERE s.mail OR s.ntfy_url <> '' OR s.test",
         )?;
         let rows: Vec<(Letter, String, String)> = stmt
             .query_map([], |r| {
-                Ok((Letter { account: r.get(0)?, name: r.get(1)?, email: r.get(2)?, ntfy_url: r.get(3)?, ntfy_token: r.get(4)?, by_mail: Vec::new(), by_ntfy: Vec::new(), test: r.get(7)? }, r.get(5)?, r.get(6)?))
+                Ok((Letter { account: r.get(0)?, name: r.get(1)?, email: r.get(2)?, ntfy_url: r.get(3)?, ntfy_token: r.get(4)?, by_mail: Vec::new(), by_ntfy: Vec::new(), test: r.get(7)?, lang: Lang::from_tag(&r.get::<_, String>(8)?).unwrap_or_default() }, r.get(5)?, r.get(6)?))
             })?
             .collect::<rusqlite::Result<_>>()?;
         let old = util::ago(TOO_OLD);

@@ -159,7 +159,8 @@ pub fn create(ctx: &Ctx, a: CreateArgs) -> Result<Value> {
                 return Err(CoreError::Invalid("Eine Person braucht E-Mail-Adresse und Passwort.".into()));
             };
             let id = auth::insert_person(ctx.tx, &a.name, email, password, a.is_admin)?;
-            auth::first_board(ctx.tx, &id)?;
+            auth::first_board(ctx.tx, &id, ctx.who.lang)?;
+            ctx.tx.execute("UPDATE accounts SET lang = '' WHERE id = ?1", [&id])?;
             id
         }
         AccountKind::Service => {
