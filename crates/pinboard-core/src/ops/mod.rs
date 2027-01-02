@@ -2,6 +2,7 @@
 //! the command line and the MCP tools. A new function starts here.
 
 pub mod accounts;
+pub mod ai;
 pub mod boards;
 pub mod draw;
 pub mod groups;
@@ -12,6 +13,7 @@ pub mod ink;
 pub mod when;
 pub mod house;
 pub mod links;
+pub mod mail;
 pub mod many;
 pub mod notes;
 pub mod open;
@@ -87,6 +89,7 @@ pub static OPS: &[OpSpec] = &[
     op!("column_delete", Destructive, boards::ColumnArgs, boards::column_delete, "Löscht eine Spalte. Ihre Zettel bleiben und liegen danach frei auf der Tafel."),
     op!("note_get", Read, notes::NoteArgs, notes::get, "Zeigt einen Zettel (note ist seine Nummer) mit Text, HTML-Fassung, Anhängen (file_list), Kommentaren (comment_list) und Verlauf."),
     op!("note_create", Write, notes::CreateArgs, notes::create, "Legt einen Zettel an. body ist Markdown, „- [ ] Text“ wird zur Checkliste. column ist Id oder Titel einer Spalte; ohne column liegt der Zettel frei. due als JJJJ-MM-TT, mit Uhrzeit „JJJJ-MM-TT HH:MM“ (Zeitzone des Servers). remind: Erinnerung so viele Minuten vorher, mit Uhrzeit von selbst 0. color: yellow, blue, green, pink, white. assignee: wer zuständig ist, ich für dich selbst. tags: Schlagworte. repeat: kommt nach dem Erledigen mit neuem Datum wieder."),
+    op!("notes_create", Write, notes::CreateManyArgs, notes::create_many, "Legt mehrere Zettel auf einmal an: ein Schritt im Verlauf, ein Schritt zurück."),
     op!("note_update", Write, notes::UpdateArgs, notes::update, "Ändert Titel, Text, Farbe, Fälligkeit (due), Uhrzeit (time), Erinnerung (remind, Minuten vorher, -1: keine), Wiederholung (repeat), Schlagworte (tags), zuständiges Konto (assignee), Icon (icon: Name aus icon_list) oder Titelbild (cover: Id eines Bildes dieses Zettels). Nicht genannte Felder bleiben, ein leerer Text bei due, repeat, assignee, icon oder cover nimmt die Angabe weg."),
     op!("assigned_list", Read, talk::AssignedArgs, talk::assigned_list, "Listet über alle Boards die offenen Zettel, für die jemand zuständig ist, ohne account die eigenen."),
     op!("comment_add", Write, talk::CommentAddArgs, talk::comment_add, "Schreibt einen Kommentar zu einem Zettel. @Name benachrichtigt eine Person oder Gruppe, die das Board sieht. Die zuständige Person und alle, die dort schon kommentiert haben, hören auch davon."),
@@ -110,6 +113,15 @@ pub static OPS: &[OpSpec] = &[
     op!("entry_refuse", Destructive, entries::DecideArgs, entries::refuse, "Lehnt Beiträge ab. undo holt sie zurück, 30 Tage lang."),
     op!("stroke_create", Write, ink::CreateArgs, ink::create, "Zeichnet einen Strich auf die freie Tafel. points: x, y, x, y … in Längen der Tafel, ein Zettel ist 232 breit."),
     op!("stroke_delete", Destructive, ink::DeleteArgs, ink::delete, "Radiert Striche weg, ohne strokes alle eines Boards. undo holt sie zurück."),
+    op!("ai_get", Read, Nothing, ai::get, "Zeigt, ob auf dem Server eine KI eingerichtet ist und wohin Anfragen gehen."),
+    op!("ai_set", Write, ai::SetArgs, ai::set, "Richtet die KI für die Knöpfe am Board ein oder schaltet sie mit kind=off aus. Nur für die Verwaltung.", true),
+    op!("ai_start", Write, ai::StartArgs, ai::start, "Fragt die KI des Servers: einen Zettel in Aufgaben zerlegen (split), ein Board zusammenfassen (summary) oder aus einem Text Zettel machen (notes). Die Antwort ist nur ein Vorschlag und kommt mit ai_result. Muss auf dem Board eingeschaltet sein."),
+    op!("ai_result", Read, ai::JobArgs, ai::result, "Holt die Antwort zu ai_start: status running, ready (result) oder failed (error). Nach einem Tag ist sie weg."),
+    op!("mail_address_get", Read, boards::BoardArgs, mail::address_get, "Zeigt, ob ein Board eine Adresse für Mails hat und wer dorthin schreiben darf. Braucht manage."),
+    op!("mail_address_set", Write, mail::SetArgs, mail::address_set, "Gibt einem Board eine geheime Adresse für Mails oder ändert, wer schreiben darf. Braucht manage.", true),
+    op!("mail_address_remove", Destructive, boards::BoardArgs, mail::address_remove, "Nimmt einem Board die Adresse für Mails. Braucht manage."),
+    op!("mail_refused_list", Read, Nothing, mail::refused_list, "Zeigt den Stand des Postfachs und die zuletzt abgewiesenen Mails mit Grund. Nur für die Verwaltung."),
+    op!("mail_fetch", Write, Nothing, mail::fetch, "Ruft das Postfach sofort ab statt erst in der nächsten Minute. Nur für die Verwaltung."),
     op!("rule_list", Read, rules::BoardArgs, rules::list, "Listet die Regeln eines Boards: when_text sagt, wann eine gilt, then_text, was dann geschieht, problem, was sie gerade hindert."),
     op!("rule_create", Write, rules::CreateArgs, rules::create, "Legt eine Regel für ein Board an: Geschieht etwas mit einem Zettel (neu, in eine Spalte, erledigt, Schlagwort), folgt von selbst etwas daraus (zuständig, Farbe, Schlagworte, Fälligkeit, Spalte). Regeln lösen keine weiteren Regeln aus."),
     op!("rule_update", Write, rules::UpdateArgs, rules::update, "Hält eine Regel an, schaltet sie wieder ein oder ersetzt sie."),

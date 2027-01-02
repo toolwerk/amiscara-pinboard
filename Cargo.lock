@@ -557,6 +557,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5ac312ad587ffc81c0295a636520aff8b16a5f925c2a9f6a6b2f40453c25b1bc"
 
 [[package]]
+name = "encodify"
+version = "1.0.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f92334f4c594236f80f4f6a59d60d5c800fcac843a74c773602d862fa35d5390"
+dependencies = [
+ "memchr",
+ "simdutf8",
+]
+
+[[package]]
 name = "encoding_rs"
 version = "0.8.44"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -777,6 +787,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "735eaa21a6a5ffb2e84362faaeb90c05ba8e19797ca30428478cb6ea3a4921bc"
 dependencies = [
  "foldhash",
+]
+
+[[package]]
+name = "hashify"
+version = "0.3.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f1966622962302c79db357eb51f3ef711f31f484722dabda3fb1874d5edd82eb"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.14",
 ]
 
 [[package]]
@@ -1206,6 +1227,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
+name = "mail-parser"
+version = "1.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4829854403a7f51f98df2a6d82eb772f808bb5e47b00bf3d553b2bbe85d76475"
+dependencies = [
+ "encodify",
+ "hashify",
+ "memchr",
+ "simdutf8",
+]
+
+[[package]]
 name = "maplit"
 version = "1.0.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1433,15 +1466,27 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 
 [[package]]
+name = "pinboard-ai"
+version = "0.16.0"
+dependencies = [
+ "pinboard-core",
+ "serde_json",
+ "tracing",
+ "ureq",
+]
+
+[[package]]
 name = "pinboard-app"
-version = "0.15.0"
+version = "0.16.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
  "clap",
  "jiff 0.2.46",
+ "pinboard-ai",
  "pinboard-core",
  "pinboard-house",
+ "pinboard-inbox",
  "pinboard-mcp",
  "pinboard-sync",
  "pinboard-web",
@@ -1455,7 +1500,7 @@ dependencies = [
 
 [[package]]
 name = "pinboard-core"
-version = "0.15.0"
+version = "0.16.0"
 dependencies = [
  "ammonia",
  "argon2",
@@ -1476,7 +1521,7 @@ dependencies = [
 
 [[package]]
 name = "pinboard-house"
-version = "0.15.0"
+version = "0.16.0"
 dependencies = [
  "base64 0.22.1",
  "jiff 0.2.46",
@@ -1489,8 +1534,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "pinboard-inbox"
+version = "0.16.0"
+dependencies = [
+ "mail-parser",
+ "pinboard-core",
+ "rustls",
+ "serde_json",
+ "tracing",
+ "webpki-roots",
+]
+
+[[package]]
 name = "pinboard-mcp"
-version = "0.15.0"
+version = "0.16.0"
 dependencies = [
  "axum",
  "pinboard-core",
@@ -1502,7 +1559,7 @@ dependencies = [
 
 [[package]]
 name = "pinboard-sync"
-version = "0.15.0"
+version = "0.16.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -1518,7 +1575,7 @@ dependencies = [
 
 [[package]]
 name = "pinboard-web"
-version = "0.15.0"
+version = "0.16.0"
 dependencies = [
  "axum",
  "base64 0.22.1",

@@ -81,7 +81,7 @@ async fn mcp_offers_every_operation_without_secrets() {
     assert_eq!(names, expected);
     // Exactly these are left out, and nobody adds one by accident.
     let secret: Vec<&str> = ops::OPS.iter().filter(|o| o.secret).map(|o| o.name).collect();
-    assert_eq!(secret, ["notify_set", "entry_link_create", "feed_create", "hook_create", "hook_update", "read_link_create", "connection_create", "account_create", "account_password", "password_change", "token_create"]);
+    assert_eq!(secret, ["notify_set", "entry_link_create", "ai_set", "mail_address_set", "feed_create", "hook_create", "hook_update", "read_link_create", "connection_create", "account_create", "account_password", "password_change", "token_create"]);
 
     let (_, a) = mcp(&s, &s.token, "tools/call", json!({"name": "note_create", "arguments": {"board": "Übersicht", "title": "Idee"}})).await;
     assert_ne!(a["result"]["isError"], json!(true), "{a}");

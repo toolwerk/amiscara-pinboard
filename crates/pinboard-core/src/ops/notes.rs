@@ -286,6 +286,66 @@ pub fn create(ctx: &Ctx, a: CreateArgs) -> Result<Value> {
     Ok(json!({"id": id, "board_id": board}))
 }
 
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct OneOfMany {
+    pub title: String,
+    /// Markdown
+    #[serde(default)]
+    pub body: String,
+    /// Schlagworte
+    #[serde(default)]
+    pub tags: Vec<String>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CreateManyArgs {
+    /// Id oder genauer Titel
+    pub board: String,
+    /// Höchstens 100
+    pub notes: Vec<OneOfMany>,
+    pub color: Option<String>,
+    /// Spalte, Id oder Titel
+    pub column: Option<String>,
+    /// Statt einer Spalte ein Bereich, Id oder Titel
+    pub area: Option<String>,
+}
+
+/// Several at once: one step in the history, one step back.
+pub fn create_many(ctx: &Ctx, a: CreateManyArgs) -> Result<Value> {
+    let board = boards::find(ctx, &a.board)?;
+    ctx.need(&board, Role::Edit)?;
+    if a.notes.is_empty() || a.notes.len() > 100 {
+        return Err(CoreError::Invalid("Möglich sind 1 bis 100 Zettel auf einmal.".into()));
+    }
+    let color = a.color.unwrap_or_else(|| "yellow".into());
+    check_color(&color)?;
+    let column = a.column.as_deref().map(|c| find_column(ctx, &board, c).map(|c| c.0)).transpose()?;
+    let area = a.area.as_deref().map(|z| super::entries::find_area(ctx, &board, z)).transpose()?;
+    // Loose ones lie in rows below what is there.
+    let below: f64 = ctx.tx.query_row("SELECT COALESCE(MAX(y) + 190, 60) FROM notes WHERE board_id = ?1 AND column_id IS NULL AND deleted_at IS NULL AND archived_at IS NULL", [&board], |r| r.get(0))?;
+    // Beside the columns, if there are any.
+    let left: f64 = match boards::arrangement(ctx.tx, &board)?.as_str() {
+        "mixed" => ctx.tx.query_row("SELECT COALESCE(MAX(x) + 310, 60) FROM columns WHERE board_id = ?1 AND deleted_at IS NULL", [&board], |r| r.get(0))?,
+        _ => 60.0,
+    };
+    let mut made = Vec::new();
+    for (i, n) in a.notes.iter().enumerate() {
+        check_body(&n.body)?;
+        let id = insert(ctx, &board, &n.title, &n.body, &color)?;
+        if !n.tags.is_empty() {
+            many::set_tags(ctx, &board, id, &n.tags)?;
+        }
+        ctx.tx.execute("UPDATE notes SET x = ?2, y = ?3 WHERE id = ?1", params![id, left + (i % 4) as f64 * 256.0, util::check_coord(below + (i / 4) as f64 * 170.0)?])?;
+        super::entries::land(ctx, &board, id, column.as_deref(), area.as_deref())?;
+        talk::tell_mentioned(ctx, &board, id, "", &n.body)?;
+        made.push(id);
+    }
+    ctx.change(&board, made.first().copied().filter(|_| made.len() == 1), if made.len() == 1 { format!("Zettel „{}“ angelegt", a.notes[0].title.trim()) } else { format!("{} Zettel angelegt", made.len()) });
+    Ok(json!({"notes": made}))
+}
+
 #[derive(Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct UpdateArgs {
@@ -642,6 +702,26 @@ pub(super) fn image_type(bytes: &[u8]) -> Option<&'static str> {
     }
 }
 
+/// Writes an image down, at the end of the text or as the cover.
+fn put_image(ctx: &Ctx, note: i64, name: &str, mime: &str, bytes: &[u8], cover: bool) -> Result<(String, String)> {
+    let name: String = util::check_text(name, "Der Name", 200)?.chars().filter(|c| !"[]()<>\n\r".contains(*c)).collect();
+    let id = util::new_id();
+    ctx.touch("notes", note)?;
+    ctx.tx.execute("INSERT INTO images (id, note_id, name, mime, bytes, created_at) VALUES (?1,?2,?3,?4,?5,?6)", params![id, note, name, mime, bytes, util::now()])?;
+    if cover {
+        ctx.tx.execute("UPDATE notes SET cover_image_id = ?2, updated_at = ?3 WHERE id = ?1", params![note, id, util::now()])?;
+    } else {
+        ctx.tx.execute("UPDATE notes SET body = TRIM(body || char(10,10) || ?2, char(10)), updated_at = ?3 WHERE id = ?1", params![note, format!("![{name}](/bilder/{id})"), util::now()])?;
+    }
+    Ok((id, name))
+}
+
+pub(super) fn hang_image(ctx: &Ctx, note: i64, name: &str, bytes: &[u8]) -> Result<()> {
+    let Some(mime) = image_type(bytes) else { return Ok(()) };
+    let name: String = name.chars().take(200).collect();
+    put_image(ctx, note, &name, mime, bytes, false).map(|_| ())
+}
+
 pub fn image_add(ctx: &Ctx, a: ImageArgs) -> Result<Value> {
     let board = board_of(ctx, a.note, Role::Edit)?;
     if a.content_base64.len() > MAX_IMAGE / 3 * 4 + 4 {
@@ -651,24 +731,9 @@ pub fn image_add(ctx: &Ctx, a: ImageArgs) -> Result<Value> {
         .decode(a.content_base64.trim())
         .map_err(|_| CoreError::Invalid("Der Inhalt ist kein gültiges Base64.".into()))?;
     let mime = image_type(&bytes).ok_or_else(|| CoreError::Invalid("Das Bild muss PNG, JPEG, GIF oder WebP sein.".into()))?;
-    let name: String = util::check_text(&a.name, "Der Name", 200)?.chars().filter(|c| !"[]()<>\n\r".contains(*c)).collect();
-    let id = util::new_id();
-    ctx.touch("notes", a.note)?;
-    ctx.tx.execute(
-        "INSERT INTO images (id, note_id, name, mime, bytes, created_at) VALUES (?1,?2,?3,?4,?5,?6)",
-        params![id, a.note, name, mime, bytes, util::now()],
-    )?;
+    let (id, _) = put_image(ctx, a.note, &a.name, mime, &bytes, a.cover)?;
     let title = title_of(ctx, a.note)?;
-    if a.cover {
-        ctx.tx.execute("UPDATE notes SET cover_image_id = ?2, updated_at = ?3 WHERE id = ?1", params![a.note, id, util::now()])?;
-        ctx.change(&board, Some(a.note), format!("„{title}“ hat ein neues Titelbild"));
-    } else {
-        ctx.tx.execute(
-            "UPDATE notes SET body = TRIM(body || char(10,10) || ?2, char(10)), updated_at = ?3 WHERE id = ?1",
-            params![a.note, format!("![{name}](/bilder/{id})"), util::now()],
-        )?;
-        ctx.change(&board, Some(a.note), format!("Bild an „{title}“ gehängt"));
-    }
+    ctx.change(&board, Some(a.note), if a.cover { format!("„{title}“ hat ein neues Titelbild") } else { format!("Bild an „{title}“ gehängt") });
     Ok(json!({"id": id, "url": format!("/bilder/{id}")}))
 }
 

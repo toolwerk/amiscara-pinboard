@@ -54,7 +54,7 @@ pub struct LinkCreateArgs {
     pub color: Option<String>,
 }
 
-fn find_area(ctx: &Ctx, board: &str, name: &str) -> Result<String> {
+pub(super) fn find_area(ctx: &Ctx, board: &str, name: &str) -> Result<String> {
     let mut stmt = ctx.tx.prepare("SELECT id FROM areas WHERE board_id = ?1 AND deleted_at IS NULL AND (id = ?2 OR title = ?2 COLLATE NOCASE) LIMIT 2")?;
     let ids: Vec<String> = stmt.query_map([board, name.trim()], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
     match ids.as_slice() {
@@ -235,6 +235,24 @@ fn split(text: &str) -> (String, String) {
     (format!("{cut} …"), text.to_owned())
 }
 
+/// Gives a new note its place. One that is gone by now does not matter:
+/// then it lies there like any other.
+pub(super) fn land(ctx: &Ctx, board: &str, note: i64, column: Option<&str>, area: Option<&str>) -> Result<()> {
+    let kind = boards::arrangement(ctx.tx, board)?;
+    let first = || -> Result<Option<String>> { Ok(ctx.tx.query_row("SELECT id FROM columns WHERE board_id = ?1 AND deleted_at IS NULL ORDER BY x, id LIMIT 1", [board], |r| r.get(0)).optional()?) };
+    let column = match column {
+        Some(c) if kind != "free" && ctx.tx.query_row("SELECT EXISTS (SELECT 1 FROM columns WHERE id = ?1 AND board_id = ?2 AND deleted_at IS NULL)", [c, board], |r| r.get(0))? => Some(c.to_owned()),
+        _ if kind == "columns" => first()?,
+        _ => None,
+    };
+    if let Some(c) = column {
+        notes::to_column(ctx, board, note, &c, None)?;
+    } else if let Some((x, y)) = area.map(|z| spot(ctx, board, z)).transpose()?.flatten() {
+        ctx.tx.execute("UPDATE notes SET x = ?2, y = ?3 WHERE id = ?1", params![note, x, y])?;
+    }
+    Ok(())
+}
+
 /// The first free place in an area, row by row. A full one fills again from
 /// the start, a little to the side.
 fn spot(ctx: &Ctx, board: &str, area: &str) -> Result<Option<(f64, f64)>> {
@@ -257,25 +275,13 @@ fn spot(ctx: &Ctx, board: &str, area: &str) -> Result<Option<(f64, f64)>> {
 
 pub fn accept(ctx: &Ctx, a: DecideArgs) -> Result<Value> {
     let (board, all) = chosen(ctx, &a.entries)?;
-    let kind = boards::arrangement(ctx.tx, &board)?;
     let mut made = Vec::new();
     for e in &all {
         let (title, body) = split(&e.text);
         let body = if e.name.is_empty() { body } else { format!("{body}\n\nVon {}", e.name).trim().to_owned() };
         // Nobody is called by an @ that somebody unknown has written.
         let note = notes::insert(ctx, &board, &title, &body, &e.color)?;
-        // The place may be gone by now: then it lies there like any new one.
-        let first = || -> Result<Option<String>> { Ok(ctx.tx.query_row("SELECT id FROM columns WHERE board_id = ?1 AND deleted_at IS NULL ORDER BY x, id LIMIT 1", [&board], |r| r.get(0)).optional()?) };
-        let column = match &e.column {
-            Some(c) if kind != "free" && ctx.tx.query_row("SELECT EXISTS (SELECT 1 FROM columns WHERE id = ?1 AND board_id = ?2 AND deleted_at IS NULL)", [c, &board], |r| r.get(0))? => Some(c.clone()),
-            _ if kind == "columns" => first()?,
-            _ => None,
-        };
-        if let Some(c) = column {
-            notes::to_column(ctx, &board, note, &c, None)?;
-        } else if let Some((x, y)) = e.area.as_deref().map(|z| spot(ctx, &board, z)).transpose()?.flatten() {
-            ctx.tx.execute("UPDATE notes SET x = ?2, y = ?3 WHERE id = ?1", params![note, x, y])?;
-        }
+        land(ctx, &board, note, e.column.as_deref(), e.area.as_deref())?;
         decide(ctx, e.id, "taken", Some(note))?;
         made.push(note);
     }

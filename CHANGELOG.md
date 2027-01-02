@@ -4,6 +4,14 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unreleased]
 
+## [0.16.0] - 2027-01-02
+
+### Hinzugefügt
+
+- KI am Board: einen Zettel in Aufgaben zerlegen, ein Board zusammenfassen, aus einem Text Zettel machen. Mit Claude oder jedem Dienst mit der Schnittstelle von OpenAI, auch im eigenen Netz. Pro Board erlaubt, immer nur als Vorschlag (#19)
+- Mail ans Board: Mails an eine geheime Adresse werden Zettel, mit Anhängen, Antworten werden Kommentare. Das Pinboard holt sie aus einem Postfach ab und prüft den Absender (#21)
+- Mehrere Zettel in einem Schritt anlegen: `notes_create` in MCP und API, `pinboard add-many`
+
 ## [0.15.0] - 2027-01-01
 
 ### Hinzugefügt

@@ -21,6 +21,8 @@ pub enum Channel {
     /// Taken over from there by the comparison
     Nextcloud,
     Github,
+    /// A mail to the board
+    Mail,
     /// The server itself, such as the archive at night
     Auto,
 }
@@ -34,6 +36,7 @@ impl Channel {
             Self::Mcp => "mcp",
             Self::Nextcloud => "nextcloud",
             Self::Github => "github",
+            Self::Mail => "mail",
             Self::Auto => "auto",
         }
     }

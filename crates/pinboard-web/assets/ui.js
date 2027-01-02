@@ -166,7 +166,7 @@ const clock = () => { const d = new Date(); return `${String(d.getHours()).padSt
 export const dueText = (n) => (n.due_time ? `${dateText(n.due)}, ${n.due_time}` : dateText(n.due));
 export const isLate = (n) => Boolean(n.due) && !n.done && (n.due < today() || (n.due === today() && Boolean(n.due_time) && n.due_time < clock()));
 export const timeText = (iso) => TIME.format(new Date(iso));
-export const CHANNELS = { web: 'im Browser', api: 'über die API', cli: 'über die Command Line', mcp: 'per MCP', nextcloud: 'aus Nextcloud', github: 'von GitHub', auto: 'von selbst' };
+export const CHANNELS = { web: 'im Browser', api: 'über die API', cli: 'über die Command Line', mcp: 'per MCP', nextcloud: 'aus Nextcloud', github: 'von GitHub', mail: 'per Mail', auto: 'von selbst' };
 export const COLORS = { yellow: 'Gelb', blue: 'Blau', green: 'Grün', pink: 'Rosa', white: 'Weiß' };
 /** What one may do with a board, or with a note that says its board's right. */
 export const mayEdit = (b) => b?.role === 'edit' || b?.role === 'manage';

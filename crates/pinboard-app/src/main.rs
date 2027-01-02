@@ -101,6 +101,57 @@ impl HouseArgs {
     }
 }
 
+/// Postfach, aus dem Mails auf die Boards kommen
+#[derive(clap::Args)]
+struct InboxArgs {
+    /// Rechner mit dem Postfach (IMAP). Leer: keine Mails ans Board
+    #[arg(long, env = "PINBOARD_IMAP_HOST", default_value = "")]
+    imap_host: String,
+    #[arg(long, env = "PINBOARD_IMAP_PORT", default_value_t = 993)]
+    imap_port: u16,
+    /// tls (meist Port 993), starttls (meist Port 143) oder none
+    #[arg(long, env = "PINBOARD_IMAP_SECURITY", value_enum, default_value = "tls")]
+    imap_security: Security,
+    #[arg(long, env = "PINBOARD_IMAP_USER", default_value = "")]
+    imap_user: String,
+    #[arg(long, env = "PINBOARD_IMAP_PASSWORD", default_value = "", hide_env_values = true)]
+    imap_password: String,
+    /// Ordner, in dem die Mails ankommen. Er wird geleert
+    #[arg(long, env = "PINBOARD_IMAP_FOLDER", default_value = "INBOX")]
+    imap_folder: String,
+    /// Adresse des Postfachs: pinboard@example.org oder mit einer ganzen Domain *@board.example.org
+    #[arg(long, env = "PINBOARD_MAIL_ADDRESS", default_value = "")]
+    mail_address: String,
+    /// Name, mit dem der eigene Mailserver seine Prüfungen in Authentication-Results schreibt
+    #[arg(long, env = "PINBOARD_MAIL_AUTHSERV", default_value = "")]
+    mail_authserv: String,
+}
+
+impl InboxArgs {
+    fn mailbox(self) -> Result<Option<pinboard_inbox::Mailbox>, String> {
+        if self.imap_host.is_empty() {
+            return Ok(None);
+        }
+        if self.imap_user.is_empty() || self.mail_address.is_empty() {
+            return Err("Zu PINBOARD_IMAP_HOST gehören PINBOARD_IMAP_USER, PINBOARD_IMAP_PASSWORD und PINBOARD_MAIL_ADDRESS.".into());
+        }
+        Ok(Some(pinboard_inbox::Mailbox {
+            host: self.imap_host,
+            port: self.imap_port,
+            security: match self.imap_security {
+                Security::Tls => pinboard_inbox::Security::Tls,
+                Security::Starttls => pinboard_inbox::Security::Starttls,
+                Security::None => pinboard_inbox::Security::None,
+            },
+            user: self.imap_user,
+            password: self.imap_password,
+            folder: if self.imap_folder.is_empty() { "INBOX".into() } else { self.imap_folder },
+            address: pinboard_inbox::Mailbox::pattern(&self.mail_address)?,
+            authserv: self.mail_authserv.trim().to_owned(),
+        }))
+    }
+}
+
 /// Was für alle auf diesem Server gilt
 #[derive(clap::Args)]
 struct PolicyArgs {
@@ -128,6 +179,8 @@ enum Top {
         oidc: OidcArgs,
         #[command(flatten)]
         house: Box<HouseArgs>,
+        #[command(flatten)]
+        inbox: Box<InboxArgs>,
         #[command(flatten)]
         policy: PolicyArgs,
     },
@@ -179,8 +232,9 @@ async fn shutdown() {
     }
 }
 
-fn serve(listen: &str, data: &std::path::Path, public_url: &str, oidc: OidcArgs, house: HouseArgs, policy: PolicyArgs) -> Result<(), String> {
+fn serve(listen: &str, data: &std::path::Path, public_url: &str, oidc: OidcArgs, house: HouseArgs, inbox: InboxArgs, policy: PolicyArgs) -> Result<(), String> {
     logging();
+    let mailbox = inbox.mailbox()?;
     let house = house.settings(data, public_url)?;
     let oidc = if oidc.oidc_issuer.is_empty() {
         None
@@ -214,6 +268,14 @@ fn serve(listen: &str, data: &std::path::Path, public_url: &str, oidc: OidcArgs,
         let hub = pinboard_web::live::Hub::default();
         let app = pinboard_app::router(core.clone(), public_url, oidc, hub.clone());
         let sync = pinboard_sync::start(core.clone()).map_err(|e| e.to_string())?;
+        let ai = pinboard_ai::start(core.clone()).map_err(|e| e.to_string())?;
+        let inbox = match mailbox {
+            Some(set) => Some(pinboard_inbox::start(core.clone(), set)?),
+            None => {
+                core.mail_pattern(None).map_err(|e| e.to_string())?;
+                None
+            }
+        };
         let house = pinboard_house::start(core, house)?;
         let end = axum::serve(listener, app)
             .with_graceful_shutdown(async move {
@@ -223,6 +285,10 @@ fn serve(listen: &str, data: &std::path::Path, public_url: &str, oidc: OidcArgs,
             .await
             .map_err(|e| e.to_string());
         sync.stop();
+        ai.stop();
+        if let Some(inbox) = inbox {
+            inbox.stop();
+        }
         house.stop();
         end
     })
@@ -230,7 +296,7 @@ fn serve(listen: &str, data: &std::path::Path, public_url: &str, oidc: OidcArgs,
 
 fn run() -> Result<(), String> {
     match Args::parse().command {
-        Top::Serve { listen, data, public_url, oidc, house, policy } => serve(&listen, &data, &public_url, oidc, *house, policy),
+        Top::Serve { listen, data, public_url, oidc, house, inbox, policy } => serve(&listen, &data, &public_url, oidc, *house, *inbox, policy),
         Top::Backup { data, file } => {
             if file.exists() {
                 return Err(format!("{} gibt es schon.", file.display()));

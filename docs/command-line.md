@@ -88,6 +88,7 @@ Boards, Spalten, Personen und Gruppen gibst du mit ihrem Namen an, Zettel mit ih
 | Befehl | Wirkung |
 |---|---|
 | `add --board <BOARD> <TITLE>` | Legt einen Zettel an |
+| `add-many <BOARD>` | Legt mehrere Zettel auf einmal an, von der Standardeingabe, je Zeile ein Titel |
 | `note <NOTE>` | Zeigt einen Zettel |
 | `edit <NOTE>` | Ändert einen Zettel |
 | `change <NOTES>...` | Ändert mehrere Zettel eines Boards auf einmal |
@@ -146,6 +147,28 @@ Boards, Spalten, Personen und Gruppen gibst du mit ihrem Namen an, Zettel mit ih
 | `join inbox <BOARD>` | Listet, was auf eine Freigabe wartet |
 | `join accept <ENTRIES>...` | Gibt Beiträge frei, Nummern aus `join inbox` |
 | `join refuse <ENTRIES>...` | Lehnt Beiträge ab |
+
+### KI und Mail
+
+Mehr dazu: [KI am Board](ki.md), [Mail ans Board](mail-ans-board.md).
+
+| Befehl | Wirkung |
+|---|---|
+| `ai status` | Zeigt, welcher Dienst eingerichtet ist |
+| `ai setup <KIND>` | Richtet den Dienst ein, den API-Schlüssel liest es von der Standardeingabe. Nur für die Verwaltung |
+| `ai off` | Schaltet die KI für den ganzen Server aus |
+| `ai check` | Prüft, ob der Dienst antwortet |
+| `ai allow <BOARD>` | Erlaubt die KI auf einem Board |
+| `ai forbid <BOARD>` | Verbietet sie dort wieder |
+| `ai summary <BOARD>` | Fasst ein Board zusammen |
+| `ai split <NOTE>` | Schlägt Aufgaben zu einem Zettel vor |
+| `ai notes <BOARD>` | Macht aus einem Text von der Standardeingabe Zettel |
+| `mail address <BOARD>` | Zeigt die Adresse eines Boards |
+| `mail on <BOARD>` | Gibt dem Board eine Adresse oder ändert, wer schreiben darf |
+| `mail renew <BOARD>` | Neue Adresse, die alte gilt dann nicht mehr |
+| `mail off <BOARD>` | Nimmt dem Board die Adresse |
+| `mail fetch` | Ruft das Postfach sofort ab. Nur für die Verwaltung |
+| `mail refused` | Zeigt den Stand des Postfachs und was abgewiesen wurde. Nur für die Verwaltung |
 
 ### Nextcloud und GitHub
 

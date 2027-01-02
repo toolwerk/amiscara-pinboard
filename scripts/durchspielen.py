@@ -16,6 +16,8 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
+import nachbau
+
 ROOT = Path(__file__).resolve().parent.parent
 B, PW = "http://localhost:8095", "ein-langes-passwort"
 STEPS = []
@@ -353,13 +355,42 @@ def dunkel_und_handy(p):
     c.close()
 
 
+@step
+def ki_am_board(p):
+    g, b = p.g, p.board("KI")
+    n = p.note(b, "Zelt", body="Muss bis Mai stehen", x=300, y=200); p.open(b)
+    g.goto(f"{B}/einstellungen/ki"); g.select_option("#ai-kind", "openai"); g.fill("#ai-url", "http://127.0.0.1:8392/v1"); g.fill("#ai-model", "klein"); g.click("button:has-text('Speichern')")
+    g.click("button:has-text('Probe')"); g.wait_for_selector("text=Die KI antwortet.")
+    p.open(b); assert not g.evaluate("document.body.innerText.includes('In Aufgaben zerlegen')")
+    p.options("KI"); g.click("text=KI auf diesem Board erlauben"); p.until(lambda: p.api("board_get", board=b)["ai"]["on"], "KI nicht erlaubt"); g.wait_for_selector("dialog[open]", state="detached")
+    p.el("Zelt").click(); g.click("button:has-text('In Aufgaben zerlegen')"); g.click("button:has-text('Vorschlag holen')"); g.wait_for_selector(".pb-ai-row")
+    assert len(p.api("board_get", board=b)["notes"]) == 1, "Ein Vorschlag hängt schon am Board"
+    g.locator(".pb-ai-row input[type=checkbox]").nth(1).uncheck(); g.locator(".pb-ai-row textarea").first.fill("Zelt mieten"); g.click("button:has-text('3 Zettel anlegen')")
+    p.until(lambda: len(p.api("board_get", board=b)["notes"]) == 4, "Vorschläge nicht angelegt"); g.wait_for_selector("h3:has-text('Zelt mieten')")
+    g.click("#toasts button:has-text('Rückgängig')"); p.until(lambda: len(p.api("board_get", board=b)["notes"]) == 1, "Ein Schritt zurück nimmt nicht alle")
+    g.wait_for_timeout(300); p.el("Zelt").click(); g.click("button:has-text('In Aufgaben zerlegen')"); g.click("button:has-text('Vorschlag holen')"); g.click("button:has-text('Als Checkliste')"); p.until(lambda: p.see(n)["checklist"] == {"done": 0, "total": 4}, "Checkliste"); g.wait_for_selector("dialog[open]", state="detached")
+    p.options("KI"); g.click("button:has-text('Aus einem Text')"); g.fill("#ai-text", "Protokoll vom Montag"); g.click("button:has-text('Vorschlag holen')"); g.select_option("#ai-where", label="Offen"); g.click("button:has-text('3 Zettel anlegen')")
+    p.until(lambda: any("Werbung" in x["tags"] and x["column_id"] for x in p.api("board_get", board=b)["notes"]), "Zettel aus Text"); g.wait_for_selector("dialog[open]", state="detached")
+    p.options("KI"); g.click("button:has-text('Board zusammenfassen')"); g.wait_for_selector("dialog strong:has-text('Dorffest')"); g.keyboard.press("Escape")
+
+
+@step
+def mail_ans_board(p):
+    g, b = p.g, p.board("Post"); p.open(b, ".pb-surface")
+    g.click("button:has-text('Teilen')"); g.click("button:has-text('Adresse anlegen')"); address = g.locator(".pb-secret:has-text('pinboard+')").inner_text(); g.keyboard.press("Escape")
+    first = nachbau.Postfach.put(address, "alex@example.org", "WG: Angebot", "Zelt für 300 Euro"); p.api("mail_fetch"); g.wait_for_selector("h3:has-text('Angebot')")
+    nachbau.Postfach.put(address, "alex@example.org", "AW: Angebot", "Nehmen wir", more=f"In-Reply-To: {first}\r\n"); nachbau.Postfach.put(address, "fremd@example.net", "Werbung", "Kauft!"); p.api("mail_fetch")
+    n = p.api("board_get", board=b)["notes"][0]["id"]; p.until(lambda: p.see(n)["comment_list"], "Antwort wird kein Kommentar"); assert len(p.api("board_get", board=b)["notes"]) == 1
+    p.until(lambda: p.api("mail_refused_list")["refused"], "Nichts abgewiesen"); g.goto(f"{B}/einstellungen/postfach"); g.wait_for_selector("text=Zu diesem Absender gibt es kein Konto")
+
+
 def main():
     a = argparse.ArgumentParser(); a.add_argument("browser", nargs="*", default=["chromium", "firefox", "webkit"]); a.add_argument("--bilder"); a = a.parse_args()
-    bad = 0
+    bad, more = 0, nachbau.start(8392, 8393)
     with sync_playwright() as pw:
         for name in a.browser:
             with tempfile.TemporaryDirectory() as data:
-                server = subprocess.Popen([ROOT / "target/debug/pinboard", "serve"], env={**os.environ, "PINBOARD_DATA": data, "PINBOARD_LISTEN": "127.0.0.1:8095", "PINBOARD_LOG": "error", "PINBOARD_PUBLIC_URL": ""})
+                server = subprocess.Popen([ROOT / "target/debug/pinboard", "serve"], env={**os.environ, **more, "PINBOARD_DATA": data, "PINBOARD_LISTEN": "127.0.0.1:8095", "PINBOARD_LOG": "error", "PINBOARD_PUBLIC_URL": ""})
                 try:
                     time.sleep(1.5)
                     b = getattr(pw, name).launch(); print(f"{name} {b.version}")

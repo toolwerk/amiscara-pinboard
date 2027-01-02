@@ -1,6 +1,6 @@
 services:
   pinboard:
-    image: amiscara-pinboard:0.15.0
+    image: amiscara-pinboard:0.16.0
     build: .
     restart: unless-stopped
     ports:
@@ -27,6 +27,14 @@ services:
       PINBOARD_SMTP_USER: ${PINBOARD_SMTP_USER:-}
       PINBOARD_SMTP_PASSWORD: ${PINBOARD_SMTP_PASSWORD:-}
       PINBOARD_SMTP_FROM: ${PINBOARD_SMTP_FROM:-}
+      PINBOARD_IMAP_HOST: ${PINBOARD_IMAP_HOST:-}
+      PINBOARD_IMAP_PORT: ${PINBOARD_IMAP_PORT:-993}
+      PINBOARD_IMAP_SECURITY: ${PINBOARD_IMAP_SECURITY:-tls}
+      PINBOARD_IMAP_USER: ${PINBOARD_IMAP_USER:-}
+      PINBOARD_IMAP_PASSWORD: ${PINBOARD_IMAP_PASSWORD:-}
+      PINBOARD_IMAP_FOLDER: ${PINBOARD_IMAP_FOLDER:-INBOX}
+      PINBOARD_MAIL_ADDRESS: ${PINBOARD_MAIL_ADDRESS:-}
+      PINBOARD_MAIL_AUTHSERV: ${PINBOARD_MAIL_AUTHSERV:-}
     volumes:
       - pinboard:/data
     read_only: true

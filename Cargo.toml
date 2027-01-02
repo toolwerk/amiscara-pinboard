@@ -3,7 +3,7 @@ members = ["crates/*"]
 resolver = "3"
 
 [workspace.package]
-version = "0.15.0"
+version = "0.16.0"
 edition = "2024"
 license = "AGPL-3.0-only"
 publish = false
@@ -23,6 +23,8 @@ pinboard-web = { path = "crates/pinboard-web" }
 pinboard-mcp = { path = "crates/pinboard-mcp" }
 pinboard-sync = { path = "crates/pinboard-sync" }
 pinboard-house = { path = "crates/pinboard-house" }
+pinboard-ai = { path = "crates/pinboard-ai" }
+pinboard-inbox = { path = "crates/pinboard-inbox" }
 
 ammonia = "4"
 argon2 = { version = "0.5", features = ["std"] }
@@ -39,6 +41,8 @@ getrandom = "0.3"
 jiff = { version = "0.2", features = ["tzdb-bundle-always"] }
 # Mail over SMTP, rustls like everything else here.
 lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "rustls", "ring", "webpki-roots"] }
+# Reads mails that come in; no dependencies that matter.
+mail-parser = "1.1"
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
 # The picture an authenticator app scans; no dependencies.
 qrcodegen = "1.8"
@@ -47,6 +51,9 @@ rmcp = { version = "3.12", default-features = false, features = ["server", "tran
 # Signatures of passkeys; rustls brings it along anyway.
 ring = "0.17"
 roxmltree = "0.21"
+# For the mailbox; the clients for HTTP and SMTP bring the same one along.
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+webpki-roots = "1"
 # SQLite is compiled in: one container, one file, no database service.
 rusqlite = { version = "0.44", features = ["bundled"] }
 schemars = "1"

@@ -15,6 +15,8 @@ import { strokeEls, useInk, inkMode, isInking, startInk, stopInk, inkBar } from 
 import { follow, unfollow, others, isHere, writers, drawMice } from './live.js';
 import { rulesDialog } from './rules.js';
 import { hooksDialog } from './hooks.js';
+import { aiDialog, canAsk, splitDialog } from './ai.js';
+import { mailAddress } from './mail.js';
 import { openPrint, closePrint } from './print.js';
 import { pollDialog, pollBar, voteRow } from './poll.js';
 import { present, presentAgain, stopPresenting, isPresenting } from './present.js';
@@ -533,6 +535,7 @@ function noteMenu(anchor, n) {
     n.column_id && board.arrangement === 'mixed' ? { icon: 'sticky-note', text: 'Frei auf die Tafel', run: () => { const c = board.columns.find((x) => x.id === n.column_id); return act('note_move', { note: n.id, x: c.x + 290, y: c.y + 60 }); } } : null,
     { icon: 'folder', text: 'Auf ein anderes Board', run: () => otherBoard(n) },
     { line: true }, { node: swatches(n.color, (color) => { closeMenu(); act('note_update', { note: n.id, color }); }) },
+    canAsk(board) ? { icon: 'sparkles', text: 'In Aufgaben zerlegen', sub: 'Mit KI, als Vorschlag', run: () => split(n) } : null,
     { icon: 'image', text: 'Icon oder Bild', run: () => facePicker(n, reload) },
     narrow.matches ? null : { icon: 'arrow-right', text: 'Pfeil zeichnen', run: () => startArrow(n.id) },
     { icon: 'copy', text: 'Kopieren', run: () => act('note_copy', { note: n.id }, `„${n.title}“ kopiert`) },
@@ -578,6 +581,9 @@ let waits = null;
 const inbox = () => { waits = inboxDialog(board, { after: reload, undo: () => undo() }); };
 const rules = () => rulesDialog(board, canEdit(), reload);
 const paper = () => openPrint(board, narrow.matches);
+const ai = () => aiDialog(board, { act, edit: canEdit(), admin: app.me.is_admin });
+const hasAi = () => Boolean(board.ai && (canAsk(board) || (board.role === 'manage' && (board.ai.host || app.me.is_admin))));
+export const split = (n) => splitDialog(board, n, act);
 const vote = () => pollDialog(board, act);
 
 function options(anchor) {
@@ -589,6 +595,7 @@ function options(anchor) {
     canEdit() && !board.poll?.running ? { icon: 'circle-check', text: 'Abstimmen', sub: 'Punkte auf Zettel kleben', run: vote } : null,
     canEdit() || board.rules ? { icon: 'sliders-horizontal', text: 'Regeln', sub: board.rules ? (board.rules === 1 ? 'Eine Regel' : `${board.rules} Regeln`) : 'Was von selbst geschieht', run: rules } : null,
     canEdit() ? { icon: 'palette', text: 'Verblassen', sub: board.fade_after ? (board.fade_after === 1 ? 'Nach einem Tag ohne Änderung' : `Nach ${board.fade_after} Tagen ohne Änderung`) : 'Zeigt, was liegen bleibt', run: fading } : null,
+    hasAi() ? { icon: 'sparkles', text: 'KI', sub: canAsk(board) ? 'Zusammenfassen, aus Text Zettel machen' : 'Ausgeschaltet', run: ai } : null,
     board.role === 'manage' ? { icon: 'code-xml', text: board.repo ? 'GitHub-Repo' : 'Mit GitHub-Repo verbinden', sub: board.repo ? (board.repo.error ? 'Der Abgleich klappt gerade nicht' : board.repo.repo) : null, run: () => boardRepo(board, reload) } : null,
     board.role === 'manage' ? { icon: 'send', text: 'Webhooks', sub: 'Meldet Änderungen weiter', run: () => hooksDialog(board) } : null,
     { icon: 'history', text: 'Verlauf', run: showHistory },
@@ -617,9 +624,9 @@ async function showHistory() {
 }
 
 async function share() {
-  const manage = board.role === 'manage', body = h('div', {}), id = board.id, open = manage ? readLinks(id) : null, join = manage ? joinLinks(board) : null;
+  const manage = board.role === 'manage', body = h('div', {}), id = board.id, open = manage ? readLinks(id) : null, join = manage ? joinLinks(board) : null, mail = manage ? mailAddress(id) : null;
   const [accounts, groups] = manage ? await Promise.all([api('account_list').then((r) => r.accounts.filter((a) => !a.disabled)), api('group_list').then((r) => r.groups)]) : [[], []];
-  dialog(`„${board.title}“ teilen`, body, h('p', { class: 'pb-hint mt-4' }, 'Rechte gelten für das ganze Board, bei Person und Gruppe zählt das höhere. Neue Unterboards übernehmen sie, danach haben sie eigene.'), open?.el ?? '', join?.el ?? '');
+  dialog(`„${board.title}“ teilen`, body, h('p', { class: 'pb-hint mt-4' }, 'Rechte gelten für das ganze Board, bei Person und Gruppe zählt das höhere. Neue Unterboards übernehmen sie, danach haben sie eigene.'), open?.el ?? '', join?.el ?? '', mail?.el ?? '');
   const fill = async () => {
     const shared = await api('member_list', { board: id });
     const after = () => { fill(); reload(); };
@@ -636,7 +643,7 @@ async function share() {
         h('option', { value: '' }, 'Person oder Gruppe hinzufügen'), add('Gruppen', 'group', (g) => g.name), add('Personen und Dienste', 'account', (a) => (a.kind === 'service' ? `${a.name} (Dienst)` : a.name))))) : '');
     if (manage && accounts.length < 2 && !groups.length) body.append(h('p', { class: 'pb-hint' }, 'Personen und Gruppen legt die Verwaltung unter Einstellungen an.'));
   };
-  await Promise.all([fill(), open?.fill(), join?.fill()]);
+  await Promise.all([fill(), open?.fill(), join?.fill(), mail?.fill()]);
 }
 
 /** What the search field offers for the board that is open. */
@@ -646,7 +653,7 @@ export function boardCommands() {
   return [
     edit ? { icon: 'undo-2', text: 'Rückgängig', words: 'zurück undo', run: () => undo() } : null,
     { icon: 'history', text: 'Verlauf', words: 'änderungen', run: showHistory },
-    { icon: 'users', text: 'Teilen', words: 'rechte freigeben lese-link mitmach-link qr-code', run: share },
+    { icon: 'users', text: 'Teilen', words: 'rechte freigeben lese-link mitmach-link qr-code mail', run: share },
     { icon: 'archive', text: 'Archiv', words: 'erledigte', run: archive },
     edit || board.rules ? { icon: 'sliders-horizontal', text: 'Regeln', words: 'automatik automatisch wenn dann', run: rules } : null,
     edit ? { icon: 'palette', text: 'Zettel verblassen lassen', words: 'alt liegen alterung grau', run: fading } : null,
@@ -656,6 +663,7 @@ export function boardCommands() {
     edit && wide && board.arrangement !== 'columns' ? { icon: 'layout-grid', text: 'Bereich anlegen', words: 'neuer bereich', run: () => addZone() } : null,
     wide ? { icon: 'play', text: 'Präsentieren', words: 'präsentation vorführen beamer zeigen', run: show } : null,
     edit && !board.poll?.running ? { icon: 'circle-check', text: 'Abstimmung beginnen', words: 'abstimmen punkte voting priorisieren', run: vote } : null,
+    hasAi() ? { icon: 'sparkles', text: 'KI', words: 'zusammenfassen ki künstliche intelligenz protokoll text claude', run: ai } : null,
     { icon: 'printer', text: 'Board drucken', words: 'pdf papier ausschneiden liste', run: paper },
     board.role === 'manage' ? { icon: 'send', text: 'Webhooks', words: 'n8n automatik dienst melden', run: () => hooksDialog(board) } : null,
     { icon: 'download', text: 'Board exportieren', words: 'zip markdown json', run: () => location.assign(`/export/${board.id}`) },

@@ -179,6 +179,75 @@ pub enum File {
 }
 
 #[derive(Subcommand)]
+pub enum Ai {
+    /// Zeigt, welcher Dienst eingerichtet ist
+    Status,
+    /// Richtet den Dienst ein, den API-Schlüssel liest es von der Standardeingabe. Nur für die Verwaltung
+    Setup {
+        /// anthropic oder openai, auch für Ollama und alles mit dieser Schnittstelle
+        kind: String,
+        /// Bei openai, mit /v1 am Ende: http://ollama:11434/v1
+        #[arg(long)]
+        url: Option<String>,
+        #[arg(long)]
+        model: Option<String>,
+        /// Der Dienst braucht keinen Schlüssel
+        #[arg(long)]
+        no_key: bool,
+    },
+    /// Schaltet die KI für den ganzen Server aus
+    Off,
+    /// Prüft, ob der Dienst antwortet
+    Check,
+    /// Erlaubt die KI auf einem Board
+    Allow { board: String },
+    /// Verbietet sie dort wieder
+    Forbid { board: String },
+    /// Fasst ein Board zusammen
+    Summary { board: String },
+    /// Schlägt Aufgaben zu einem Zettel vor
+    Split {
+        note: i64,
+        /// Legt sie gleich als Zettel an
+        #[arg(long)]
+        create: bool,
+        /// Spalte für die neuen Zettel
+        #[arg(long)]
+        column: Option<String>,
+    },
+    /// Macht aus einem Text von der Standardeingabe Zettel
+    Notes {
+        board: String,
+        /// Legt sie gleich an
+        #[arg(long)]
+        create: bool,
+        #[arg(long)]
+        column: Option<String>,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum Mail {
+    /// Zeigt die Adresse eines Boards
+    Address { board: String },
+    /// Gibt dem Board eine Adresse oder ändert, wer schreiben darf
+    On {
+        board: String,
+        /// Auch Leute ohne Konto: Es reicht, die Adresse zu kennen
+        #[arg(long)]
+        open: bool,
+    },
+    /// Neue Adresse, die alte gilt dann nicht mehr
+    Renew { board: String },
+    /// Nimmt dem Board die Adresse
+    Off { board: String },
+    /// Ruft das Postfach sofort ab. Nur für die Verwaltung
+    Fetch,
+    /// Zeigt den Stand des Postfachs und was abgewiesen wurde. Nur für die Verwaltung
+    Refused,
+}
+
+#[derive(Subcommand)]
 pub enum Hook {
     /// Listet die Webhooks eines Boards mit ihren letzten Zustellungen
     List { board: String },
@@ -907,6 +976,23 @@ pub enum Command {
         #[arg(long)]
         parent: Option<String>,
     },
+    /// Legt mehrere Zettel auf einmal an, von der Standardeingabe, je Zeile ein Titel
+    AddMany {
+        board: String,
+        #[arg(long)]
+        column: Option<String>,
+        /// Statt einer Spalte ein Bereich
+        #[arg(long, conflicts_with = "column")]
+        area: Option<String>,
+        #[arg(long)]
+        color: Option<String>,
+    },
+    /// KI: zerlegt Zettel, fasst Boards zusammen, macht aus Text Zettel
+    #[command(subcommand)]
+    Ai(Ai),
+    /// Mail ans Board: Adressen und was abgewiesen wurde
+    #[command(subcommand)]
+    Mail(Mail),
     /// Webhooks: meldet Änderungen eines Boards an andere Dienste
     #[command(subcommand)]
     Hook(Hook),
@@ -1172,6 +1258,41 @@ fn read_line() -> Result<String, String> {
     let mut line = String::new();
     std::io::stdin().read_line(&mut line).map_err(|e| e.to_string())?;
     Ok(line.trim_end_matches(['\r', '\n']).to_owned())
+}
+
+/// Asks and waits for the answer.
+fn ask_ai(client: &Client, args: &Value) -> Result<Value, String> {
+    let job = client.call("ai_start", args)?["job"].clone();
+    for _ in 0..330 {
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        let now = client.call("ai_result", &json!({"job": job}))?;
+        match now["status"].as_str() {
+            Some("ready") => return Ok(now["result"].clone()),
+            Some("failed") => return Err(s(&now["error"]).to_owned()),
+            _ => {}
+        }
+    }
+    Err("Die KI antwortet zu langsam.".into())
+}
+
+/// Shows what was proposed, or makes notes of it.
+fn proposals(client: &Client, board: &Value, all: &Value, create: bool, column: Option<&str>) -> Result<String, String> {
+    if create {
+        let made = client.call("notes_create", &json!({"board": board, "notes": all, "column": column}))?;
+        return Ok(numbers(&made["notes"]));
+    }
+    Ok(list(all, |n| {
+        let body: String = s(&n["body"]).lines().map(|l| format!("\n    {l}")).collect();
+        format!("- {}{body}", s(&n["title"]))
+    }, "Kein Vorschlag.") + "\n\nNur ein Vorschlag. Mit --create werden daraus Zettel.")
+}
+
+fn numbers(notes: &Value) -> String {
+    format!("Angelegt: Zettel {}", notes.as_array().into_iter().flatten().map(Value::to_string).collect::<Vec<_>>().join(", "))
+}
+
+fn read_all() -> Result<String, String> {
+    std::io::read_to_string(std::io::stdin()).map_err(|e| e.to_string())
 }
 
 /// Reads the lists of the own connections again and waits a little for it.
@@ -1466,6 +1587,71 @@ pub fn run(client: &Client, command: Command) -> Result<String, String> {
         Command::SecondFactor(SecondFactor::Reset { account }) => {
             call("second_factor_reset", json!({"account": account}))?;
             format!("{account} hat keinen zweiten Faktor mehr")
+        }
+        Command::AddMany { board, column, area, color } => {
+            let notes: Vec<Value> = read_all()?.lines().map(str::trim).filter(|l| !l.is_empty()).map(|l| json!({"title": l})).collect();
+            numbers(&call("notes_create", json!({"board": board, "notes": notes, "column": column, "area": area, "color": color}))?["notes"])
+        }
+        Command::Ai(a) => match a {
+            Ai::Status => {
+                let v = call("ai_get", json!({}))?;
+                if v["on"] == true { format!("Eingerichtet: {} bei {}", s(&v["model"]), s(&v["host"])) } else { "Nicht eingerichtet.".into() }
+            }
+            Ai::Setup { kind, url, model, no_key } => {
+                let key = if no_key { String::new() } else { eprintln!("API-Schlüssel:"); read_line()? };
+                call("ai_set", json!({"kind": kind, "url": url, "model": model, "key": key}))?;
+                "Eingerichtet. Ob der Dienst antwortet, zeigt pinboard ai check.".into()
+            }
+            Ai::Off => {
+                call("ai_set", json!({"kind": "off"}))?;
+                "KI ausgeschaltet".into()
+            }
+            Ai::Check => {
+                ask_ai(client, &json!({"kind": "check"}))?;
+                "Die KI antwortet.".into()
+            }
+            Ai::Allow { board } => {
+                call("board_update", json!({"board": board, "ai": true}))?;
+                "Die KI ist auf diesem Board erlaubt".into()
+            }
+            Ai::Forbid { board } => {
+                call("board_update", json!({"board": board, "ai": false}))?;
+                "Die KI ist auf diesem Board ausgeschaltet".into()
+            }
+            Ai::Summary { board } => s(&ask_ai(client, &json!({"kind": "summary", "board": board}))?["text"]).to_owned(),
+            Ai::Split { note, create, column } => {
+                let board = call("note_get", json!({"note": note}))?["board_id"].clone();
+                proposals(client, &board, &ask_ai(client, &json!({"kind": "split", "note": note}))?["tasks"], create, column.as_deref())?
+            }
+            Ai::Notes { board, create, column } => {
+                let all = ask_ai(client, &json!({"kind": "notes", "board": board, "text": read_all()?}))?["notes"].clone();
+                proposals(client, &json!(board), &all, create, column.as_deref())?
+            }
+        },
+        Command::Mail(m) => {
+            let show = |v: &Value| match (v["on"] == true, v["possible"] == true) {
+                (true, _) => format!("{}\n{}{}", v["address"].as_str().unwrap_or("Das Postfach des Servers ist gerade nicht eingerichtet."), if v["open"] == true { "Schreiben darf jeder, der die Adresse kennt" } else { "Schreiben dürfen Leute mit Konto, die das Board bearbeiten" }, if v["state"] == "ok" { "" } else { "\nWer die Adresse angelegt hat, verwaltet das Board nicht mehr" }),
+                (false, true) => "Keine Adresse. Mit pinboard mail on bekommt das Board eine.".into(),
+                _ => "Auf diesem Server ist kein Postfach eingerichtet.".into(),
+            };
+            match m {
+                Mail::Address { board } => show(&call("mail_address_get", json!({"board": board}))?),
+                Mail::On { board, open } => show(&call("mail_address_set", json!({"board": board, "open": open}))?),
+                Mail::Renew { board } => show(&call("mail_address_set", json!({"board": board, "renew": true}))?),
+                Mail::Off { board } => {
+                    call("mail_address_remove", json!({"board": board}))?;
+                    "Das Board hat keine Adresse mehr".into()
+                }
+                Mail::Fetch => {
+                    call("mail_fetch", json!({}))?;
+                    "Das Postfach wird abgerufen".into()
+                }
+                Mail::Refused => {
+                    let v = call("mail_refused_list", json!({}))?;
+                    let state = match (v["on"] == true, v["error"].as_str()) { (false, _) => "Kein Postfach eingerichtet.".to_owned(), (_, Some(e)) => format!("Fehler: {e}"), _ => format!("Zuletzt abgerufen: {}", s(&v["checked_at"])) };
+                    format!("{state}\n{}", list(&v["refused"], |r| format!("{}  {}  {}\n    {}", s(&r["at"]), s(&r["sender"]), s(&r["subject"]), s(&r["reason"])), "Nichts abgewiesen."))
+                }
+            }
         }
         Command::Hook(h) => match h {
             Hook::List { board } => list(&call("hook_list", json!({"board": board}))?["hooks"], |h| {

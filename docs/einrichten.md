@@ -43,7 +43,10 @@ HTTPS ist nötig für [Diktat](diktat.md), [Passkeys](passkey.md) und Systemmeld
 | `PINBOARD_WEBHOOK_HOSTS` | Rechner im eigenen Netz, an die [Webhooks](webhooks.md#dienste-im-eigenen-netz) gehen dürfen, mit Komma getrennt | leer |
 | `PINBOARD_BACKUP_…` | [Sicherung](sicherung-und-export.md) | jede Nacht, 14 Stück |
 | `PINBOARD_SMTP_…` | [Mail](benachrichtigungen.md#mail) | aus |
+| `PINBOARD_IMAP_…`, `PINBOARD_MAIL_…` | [Mail ans Board](mail-ans-board.md#das-postfach-einrichten) | aus |
 | `PINBOARD_OIDC_…` | [Keycloak](keycloak.md) | aus |
+
+Die [KI am Board](ki.md#einen-dienst-einrichten) braucht keine Variable, sie wird im Browser eingerichtet.
 
 ## Neue Version einspielen
 

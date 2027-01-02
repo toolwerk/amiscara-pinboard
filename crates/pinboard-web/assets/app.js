@@ -67,7 +67,7 @@ function renderMenu() {
   const again = (id) => { renderMenu(); document.querySelector(`#subnav-groups [data-branch="${id}"] .pb-twist`)?.focus(); };
   const groups = area === 'settings'
     ? [group('', [item('/einstellungen/darstellung', 'palette', 'Darstellung'), item('/einstellungen/zugaenge', 'key-round', 'Mein Zugang'), item('/einstellungen/benachrichtigungen', 'bell', 'Benachrichtigungen'), item('/einstellungen/verbindungen', 'plug-zap', 'Verbindungen'), item('/einstellungen/papierkorb', 'trash-2', 'Papierkorb')]),
-      app.me.is_admin ? group('Verwaltung', [item('/einstellungen/personen', 'user', 'Personen'), item('/einstellungen/gruppen', 'users', 'Gruppen'), item('/einstellungen/dienste', 'sparkles', 'Dienste'), item('/einstellungen/sicherung', 'archive', 'Sicherung')]) : null]
+      app.me.is_admin ? group('Verwaltung', [item('/einstellungen/personen', 'user', 'Personen'), item('/einstellungen/gruppen', 'users', 'Gruppen'), item('/einstellungen/dienste', 'plug-zap', 'Dienste'), item('/einstellungen/ki', 'sparkles', 'KI'), item('/einstellungen/postfach', 'mail', 'Postfach'), item('/einstellungen/sicherung', 'archive', 'Sicherung')]) : null]
     : [group('', navTree(trees.filter((t) => t.board.own), link, again)), group('Mit mir geteilt', navTree(trees.filter((t) => !t.board.own), link, again))];
   $('subnav').replaceChildren(
     h('div', { class: 'sn-head flex h-12 shrink-0 items-center gap-1 px-4' }, h('span', { id: 'subnav-title', class: 'flex-1 text-lg font-semibold tracking-tight' }, area === 'settings' ? 'Einstellungen' : 'Boards')),

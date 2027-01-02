@@ -1,7 +1,7 @@
 // One note, open: text, checklist, images, links and history.
 import { h, icon, noteIcon, api, toast, modal, closeButton, dateText, dueText, today, guest, mayEdit } from './ui.js';
 import { facePicker, readImage } from './face.js';
-import { ageOf, idleDays, current, changeRow, swatches, setOpened } from './board.js';
+import { ageOf, idleDays, current, changeRow, swatches, setOpened, split } from './board.js';
 import { write, writers } from './live.js';
 import { linkRows, refreshLists } from './links.js';
 import { canDictate, listen, weave, NOTHING } from './speech.js';
@@ -9,6 +9,7 @@ import { single } from './quick.js';
 import { assigneeSelect, helperPicker, talk } from './talk.js';
 import { tagEditor, repeatSelect, remindSelect, remindText, ruleText, deleteNotes } from './many.js';
 import { arrowRows } from './draw.js';
+import { canAsk } from './ai.js';
 
 export async function openNote(id, { reload, fresh = false }) {
   // `base` is the text the writing began with, `draft` what stands in the
@@ -174,6 +175,7 @@ export async function openNote(id, { reload, fresh = false }) {
           h('button', { type: 'button', class: 'btn btn-sm', onclick: () => { edit(true); box.querySelector('.pb-area').focus(); } }, icon('pencil'), 'Text bearbeiten'),
           canDictate ? h('button', { type: 'button', class: 'btn btn-sm', title: 'Text diktieren (D)', onclick: dictateMore }, noteIcon('mic', 'size-4'), 'Text diktieren') : null,
           h('button', { type: 'button', class: 'btn btn-sm', onclick: () => file.click() }, icon('paperclip'), 'Bild oder Datei'),
+          canAsk(board) && !note.archived ? h('button', { type: 'button', class: 'btn btn-sm', onclick: () => { const n = note; d.close(); split(n); } }, icon('sparkles'), 'In Aufgaben zerlegen') : null,
           note.child ? null : h('button', { type: 'button', class: 'btn btn-sm', onclick: async () => { await api('note_to_board', { note: id }); await load(); } }, icon('square-kanban'), 'In Board verwandeln')) : null,
         note.file_list.length ? h('section', { class: 'pb-files' }, h('h2', { class: 'pb-side-title' }, 'Dateien'), fileRows(may)) : null, comments.el),
       h('aside', { class: 'pb-note-side' }, h('div', { class: 'pb-actions' }, h('h2', { class: 'pb-side-title flex-1' }, 'Eigenschaften'), closeButton()),

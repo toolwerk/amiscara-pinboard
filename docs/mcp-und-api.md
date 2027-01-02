@@ -19,9 +19,11 @@ claude mcp add --transport http pinboard https://pinboard.example.org/mcp --head
 
 Danach geht zum Beispiel „Was ist diese Woche fällig?“, „Leg die Punkte aus dem Protokoll als Zettel an und gib sie den Leuten“ oder „Fass die Kommentare zu Zettel 48 zusammen“.
 
+Die Knöpfe direkt am Board beschreibt [KI am Board](ki.md).
+
 Eine KI kann zuständig sein und mit `@KI` gerufen werden. Was sie zu tun hat, zeigen `assigned_list` und `notification_list`.
 
-Konten, Token, Passwörter, Passkeys, der [zweite Faktor](zweiter-faktor.md), [Lese-Links](lese-link.md), [Mitmach-Links](mitmach-link.md), [Webhooks](webhooks.md), [Kalender-Abos](kalender-abo.md), Verbindungen und die Ziele von Benachrichtigungen lassen sich über MCP bewusst nicht einrichten. Eine KI soll sich keine weiteren Zugänge verschaffen können.
+Konten, Token, Passwörter, Passkeys, der [zweite Faktor](zweiter-faktor.md), [Lese-Links](lese-link.md), [Mitmach-Links](mitmach-link.md), [Webhooks](webhooks.md), [Kalender-Abos](kalender-abo.md), die [Adresse für Mails](mail-ans-board.md), der Dienst für die [KI am Board](ki.md), Verbindungen und die Ziele von Benachrichtigungen lassen sich über MCP bewusst nicht einrichten. Eine KI soll sich keine weiteren Zugänge verschaffen können.
 
 ## API
 

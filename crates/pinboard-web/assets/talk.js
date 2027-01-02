@@ -120,7 +120,7 @@ export function talk(note, again) {
       c.mine || current()?.role === 'manage' ? { icon: 'trash-2', text: 'Löschen', run: () => confirmDialog('Kommentar löschen', 'Über den Verlauf lässt er sich zurückholen.', 'Löschen', async () => { await api('comment_delete', { comment: c.id }); await again(); }) } : null,
     ].filter(Boolean);
     return h('article', { class: 'pb-comment' }, face({ name: c.account, kind: c.account_kind }, true),
-      h('div', {}, h('div', { class: 'pb-comment-head' }, h('strong', {}, c.account), h('span', {}, `${timeText(c.at)}${c.account_kind === 'github' ? ', bei GitHub' : ''}${c.edited ? ', geändert' : ''}`)), body),
+      h('div', {}, h('div', { class: 'pb-comment-head' }, h('strong', {}, c.account), h('span', {}, `${timeText(c.at)}${c.account_kind === 'github' ? ', bei GitHub' : c.account_kind === 'mail' ? ', per Mail' : ''}${c.edited ? ', geändert' : ''}`)), body),
       may && entries.length ? h('button', { type: 'button', class: 'btn btn-ghost btn-square btn-sm', 'aria-label': `Aktionen für den Kommentar von ${c.account}`, 'aria-haspopup': 'menu', onclick: (e) => menu(e.currentTarget, entries) }, icon('ellipsis')) : null);
   }
   return {

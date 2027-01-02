@@ -85,7 +85,7 @@ pub struct Event {
 
 /// Counters that must not stop or be part of an undo.
 /// And what the comparison with other services writes.
-const NOT_COMPARED: [&str; 14] = ["done_at", "column_since", "sent", "comments_since", "comments_seen", "version", "updated_at", "remote_id", "url", "etag", "local", "remote", "state", "error"];
+const NOT_COMPARED: [&str; 15] = ["ai", "done_at", "column_since", "sent", "comments_since", "comments_seen", "version", "updated_at", "remote_id", "url", "etag", "local", "remote", "state", "error"];
 
 /// Boards that look different without a line in the history, such as after
 /// something was created in another service.

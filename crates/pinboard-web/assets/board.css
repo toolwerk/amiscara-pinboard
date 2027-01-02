@@ -412,3 +412,17 @@ button.pb-twist { cursor: pointer; } button.pb-twist:hover { background: color-m
 .pb-poster main { display: flex; flex-direction: column; align-items: center; gap: 24px; max-width: 900px; font-size: 20px; line-height: 30px; } .pb-poster h1 { font-size: clamp(32px, 6vw, 60px); line-height: 1.15; font-weight: 700; overflow-wrap: anywhere; text-wrap: balance; }
 .pb-poster .pb-qr { width: min(46vh, 80vw, 480px); } .pb-poster-address { font-size: 14px; line-height: 20px; overflow-wrap: anywhere; color: #55555B; }
 @media print { .pb-poster button { display: none; } .pb-poster .pb-qr { width: 110mm; } }
+
+/* Help from a language model */
+.pb-ai-where { display: flex; align-items: center; gap: .5rem; }
+.pb-ai-where .lucide { flex: none; }
+.pb-ai-wait { display: flex; align-items: center; gap: 1rem; padding-block: 1.5rem; }
+.pb-ai-wait small { display: block; opacity: .7; }
+.pb-ai-list { display: grid; gap: .75rem; }
+.pb-ai-row { display: grid; grid-template-columns: auto 1fr; gap: .75rem; align-items: start; }
+.pb-ai-row > .checkbox { margin-top: .5rem; }
+.pb-ai-row textarea { min-height: 0; resize: none; overflow: hidden; line-height: 1.5; }
+.pb-ai-row p { margin: .35rem 0 0; font-size: .875rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.pb-ai-row small { opacity: .7; }
+.pb-ai-go { width: 100%; text-align: start; cursor: pointer; }
+.pb-ai-go:hover { background: var(--color-base-200); }

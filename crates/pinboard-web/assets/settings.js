@@ -4,6 +4,8 @@ import { app, page, loadBoards } from './app.js';
 import { connectionsPage } from './links.js';
 import { knowsPasskeys, newPasskey } from './passkey.js';
 import { noticesPage } from './notices.js';
+import { aiPage } from './ai.js';
+import { mailPage } from './mail.js';
 import { codeField, offerView, codesView } from './second.js';
 
 const card = (title, action, ...rows) => h('section', { class: 'admin-card' }, h('div', { class: 'admin-card-head flex items-center gap-3' }, h('h2', { class: 'pb-card-title flex-1' }, title), action), rows);
@@ -178,4 +180,4 @@ async function backups() {
   if (now.running) timer = setTimeout(() => { if (location.pathname === '/einstellungen/sicherung') backups(); }, 1500);
 }
 
-export const settingsPage = (name) => ({ zugaenge: access, verbindungen: () => connectionsPage((...content) => page(crumb('Verbindungen'), ...content), card), papierkorb: trash, benachrichtigungen: () => noticesPage((...content) => page(crumb('Benachrichtigungen'), ...content), card, row), ...(app.me.is_admin ? { personen: people, gruppen: groups, dienste: services, sicherung: backups } : {}) }[name] || look)();
+export const settingsPage = (name) => ({ zugaenge: access, verbindungen: () => connectionsPage((...content) => page(crumb('Verbindungen'), ...content), card), papierkorb: trash, benachrichtigungen: () => noticesPage((...content) => page(crumb('Benachrichtigungen'), ...content), card, row), ...(app.me.is_admin ? { personen: people, gruppen: groups, dienste: services, sicherung: backups, ki: () => aiPage((...content) => page(crumb('KI'), ...content), card), postfach: () => mailPage((...content) => page(crumb('Postfach'), ...content), card) } : {}) }[name] || look)();

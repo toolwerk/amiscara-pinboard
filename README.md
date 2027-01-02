@@ -4,7 +4,7 @@ Kanban-Board und Notizzettel auf einer großen Tafel. Zettel hängen frei oder s
 
 ![Board mit drei Spalten, freien Zetteln und einem Unterboard](docs/bilder/board-hell.png)
 
-**Stand:** Version 0.15.0. Alles im Einzelnen erklärt das [Handbuch](docs/README.md), was noch kommt, steht im [Umsetzungsplan](docs/umsetzungsplan.md).
+**Stand:** Version 0.16.0. Alles im Einzelnen erklärt das [Handbuch](docs/README.md), was noch kommt, steht im [Umsetzungsplan](docs/umsetzungsplan.md).
 
 ## Was es kann
 
@@ -36,6 +36,7 @@ Kanban-Board und Notizzettel auf einer großen Tafel. Zettel hängen frei oder s
 - Boards mit Personen und Gruppen teilen: Lesen, Kommentieren, Bearbeiten, Verwalten
 - [Lese-Link](docs/lese-link.md): ein Board Leuten ohne Konto zeigen
 - [Mitmach-Link](docs/mitmach-link.md): Leute ohne Konto tragen etwas bei, über Adresse oder QR-Code, mit Freigabe
+- [Mail ans Board](docs/mail-ans-board.md): weitergeleitete Mails werden Zettel, mit Anhängen
 - [Zuständige Person, Helfer, „Meine Zettel“ und Kommentare](docs/zustaendige-und-kommentare.md) mit `@Name`
 - [Benachrichtigungen](docs/benachrichtigungen.md) mit Glocke, im Browser, per Mail oder mit ntfy aufs Handy
 
@@ -43,6 +44,7 @@ Kanban-Board und Notizzettel auf einer großen Tafel. Zettel hängen frei oder s
 
 - [Nextcloud](docs/verbindungen.md#nextcloud): Zettel als Aufgabe oder Termin, in beide Richtungen
 - [GitHub](docs/verbindungen.md#github): Zettel als Issue samt Kommentaren, oder ein ganzes Board mit einem Repo
+- [KI am Board](docs/ki.md): Zettel in Aufgaben zerlegen, Boards zusammenfassen, aus einem Protokoll Zettel machen. Mit Claude oder einem Modell im eigenen Netz, pro Board erlaubt, immer nur als Vorschlag
 - [Webhooks](docs/webhooks.md): jede Änderung sofort an n8n, Node-RED oder ein eigenes Skript
 - [Command Line](docs/command-line.md), [MCP und API](docs/mcp-und-api.md): alles, was mit der Maus geht, mit eigenen Zugängen für KI und Skripte
 
@@ -69,6 +71,8 @@ Kanban-Board und Notizzettel auf einer großen Tafel. Zettel hängen frei oder s
 | ![Vier Regeln eines Boards](docs/bilder/regeln.png) | ![Dialog zum Importieren aus Pinboard, Trello und Nextcloud Deck](docs/bilder/import.png) |
 | **Mitmachen ohne Konto** | **Zeichnen** |
 | ![Die Seite am Handy und der Aushang mit QR-Code](docs/bilder/mitmachen.png) | ![Tafel mit eingekreistem Zettel und gezeichnetem Pfeil](docs/bilder/zeichnen.png) |
+| **KI zerlegt einen Zettel** | **Mail ans Board** |
+| ![Vorschläge der KI mit Häkchen zum Auswählen](docs/bilder/ki-aufgaben.png) | ![Die Adresse eines Boards im Dialog Teilen](docs/bilder/mail-ans-board.png) |
 | **Was liegen bleibt, verblasst** | **Kalender abonnieren** |
 | ![Tafel, auf der länger unberührte Zettel ihre Farbe verlieren](docs/bilder/verblassen.png) | ![Dialog mit der Adresse für den eigenen Kalender](docs/bilder/kalender-abo.png) |
 | **Drucken** | **Webhooks** |

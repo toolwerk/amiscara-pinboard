@@ -8,6 +8,8 @@ Ein Rust-Programm, eine SQLite-Datei. Kein weiterer Dienst.
 | `pinboard-web` | Seiten, Dateien der Oberfläche, Sitzungen, REST-API |
 | `pinboard-mcp` | MCP über Streamable HTTP unter `/mcp` |
 | `pinboard-sync` | Abgleich mit Nextcloud (CalDAV) und GitHub im Hintergrund |
+| `pinboard-ai` | fragt das Sprachmodell, im Hintergrund |
+| `pinboard-inbox` | holt Mails über IMAP ab |
 | `pinboard-house` | Hausmeister im Hintergrund: Mail, ntfy, Webhooks, Fälligkeiten, Sicherung |
 | `pinboard-app` | Das Programm `pinboard`: Server und Command Line |
 
@@ -86,6 +88,12 @@ Mail und ntfy verschickt `pinboard-house` in einem eigenen Thread. Eine Nachrich
 Was zu melden ist, leitet `ops/hooks.rs` aus denselben Zeilen ab, die in den Verlauf kommen, in derselben Transaktion. Eine Meldung geht also nie verloren und nie für etwas hinaus, das gar nicht geschehen ist. Den Versand übernimmt ein eigener Thread in `pinboard-house`, damit ein langsamer Dienst keine Mail aufhält. Kommt keine Antwort, geht dieselbe Meldung mit derselben Kennung noch einmal hinaus.
 
 Ob eine Adresse im eigenen Netz liegt, entscheidet sich beim Auflösen des Namens für genau diese Verbindung. Ein Name, der bei der Prüfung ins Internet zeigt und danach nach innen, hilft also nicht weiter.
+
+## KI und Mail
+
+`ai_start` schreibt eine Anfrage nur auf, `pinboard-ai` stellt sie im Hintergrund, und `ai_result` holt die Antwort ab. So wartet keine Transaktion auf einen fremden Rechner. Was an die KI geht und welche Form die Antwort haben muss, steht in `ops/ai.rs`. Sie hat keine Werkzeuge: Aus einer Antwort wird erst etwas, wenn jemand `notes_create` aufruft, mit den eigenen Rechten. Läuft eine Anfrage beim Neustart, gilt sie als gescheitert und wird nicht noch einmal bezahlt.
+
+`pinboard-inbox` holt Mails, zerlegt sie und prüft `Authentication-Results`. Ob daraus ein Zettel wird, entscheidet `ops/mail.rs`. Erst wenn das in der Datenbank steht, wandert die Mail in den anderen Ordner. Bricht der Server dazwischen ab, kommt sie noch einmal, und ihre Kennung verrät, dass sie schon da war.
 
 ## Sicherung
 

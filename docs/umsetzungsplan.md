@@ -106,13 +106,27 @@
 - [x] Mitmach-Link mit Eingang und QR-Code (#27)
 - [x] Freihand zeichnen (#33)
 
-### Später in Stufe 1
+### M16 Hilfe und Post (0.16)
 
-- [ ] Fertiges Image veröffentlichen
-- [ ] Oberfläche auf Englisch
-- [ ] Mail ans Board (zurückgestellt)
+- [x] KI direkt am Board (#19)
+- [x] Mail ans Board (#21)
 
-## Stufe 2: Apps
+### Bis 1.0
+
+- [ ] Aufräumen per Knopf (#39)
+- [ ] Workshop-Modus (#40)
+- [ ] Ein Zettel auf mehreren Boards (#41)
+- [ ] Eigene Felder mit Summe (#42)
+- [ ] Oberfläche auf Englisch (#12)
+- [ ] Fertiges Image veröffentlichen (#10)
+
+### Danach (1.2)
+
+- [ ] Mitteilungen aufs Gerät (#45)
+- [ ] Ohne Netz arbeiten (#43)
+- [ ] Board als Ordner mit Markdown-Dateien (#44)
+
+## Stufe 2: Apps (1.1)
 
 - [ ] Datenmodell für Offline-Arbeit prüfen
 - [ ] Apps für Mac, Windows und iOS

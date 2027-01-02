@@ -191,7 +191,7 @@ pub(super) fn tell_mentioned(ctx: &Ctx, board: &str, note: i64, old: &str, new: 
 /// As the surfaces show them, the oldest first.
 pub(super) fn of_note(ctx: &Ctx, note: i64) -> Result<Vec<Value>> {
     let mut stmt = ctx.tx.prepare(
-        "SELECT c.id, c.body, c.created_at, c.edited_at, a.id, a.name, a.kind, c.remote_author FROM comments c JOIN accounts a ON a.id = c.account_id
+        "SELECT c.id, c.body, c.created_at, c.edited_at, a.id, a.name, a.kind, c.remote_author, c.remote_id IS NOT NULL FROM comments c JOIN accounts a ON a.id = c.account_id
          WHERE c.note_id = ?1 AND c.deleted_at IS NULL ORDER BY c.created_at, c.id",
     )?;
     Ok(stmt
@@ -199,7 +199,7 @@ pub(super) fn of_note(ctx: &Ctx, note: i64) -> Result<Vec<Value>> {
             let (body, outside): (String, Option<String>) = (r.get(1)?, r.get(7)?);
             let mine = outside.is_none() && r.get::<_, String>(4)? == ctx.who.id;
             Ok(json!({"id": r.get::<_, i64>(0)?, "body_html": util::markdown(&body), "body": body, "at": r.get::<_, String>(2)?, "edited": r.get::<_, Option<String>>(3)?.is_some(),
-                "account": outside.clone().unwrap_or(r.get(5)?), "account_kind": if outside.is_some() { "github".into() } else { r.get::<_, String>(6)? }, "mine": mine}))
+                "account": outside.clone().unwrap_or(r.get(5)?), "account_kind": if outside.is_some() { if r.get(8)? { "github".into() } else { "mail".into() } } else { r.get::<_, String>(6)? }, "mine": mine}))
         })?
         .collect::<rusqlite::Result<_>>()?)
 }
@@ -255,6 +255,16 @@ pub fn comment_add(ctx: &Ctx, a: CommentAddArgs) -> Result<Value> {
     tell_comment(ctx, &board, a.note, id, &body)?;
     ctx.change(&board, Some(a.note), format!("„{}“ kommentiert", notes::title_of(ctx, a.note)?));
     Ok(json!({"id": id}))
+}
+
+/// From somebody without an account.
+pub(super) fn comment_from(ctx: &Ctx, board: &str, note: i64, name: &str, body: &str) -> Result<()> {
+    ctx.tx.execute("INSERT INTO comments (note_id, account_id, body, created_at, remote_author) VALUES (?1,?2,?3,?4,?5)", params![note, ctx.who.id, body, util::now(), name])?;
+    let id = ctx.tx.last_insert_rowid();
+    ctx.created("comments", id);
+    tell_comment(ctx, board, note, id, body)?;
+    ctx.change(board, Some(note), format!("„{}“ kommentiert, per Mail von {name}", notes::title_of(ctx, note)?));
+    Ok(())
 }
 
 /// Note, board and whether the caller has written it.

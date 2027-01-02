@@ -35,12 +35,14 @@ Jede Funktion des Pinboards, einzeln beschrieben.
 - [Teilen und gleichzeitig arbeiten](zusammenarbeit.md): Rechte, Gruppen, Mauszeiger, zwei am selben Text
 - [Lese-Link](lese-link.md): ein Board Leuten ohne Konto zeigen
 - [Mitmach-Link](mitmach-link.md): Beiträge von Leuten ohne Konto, mit QR-Code und Freigabe
+- [Mail ans Board](mail-ans-board.md): eine Mail wird ein Zettel, mit Anhängen
 - [Zuständige und Kommentare](zustaendige-und-kommentare.md): wer sich kümmert und mithilft, „Meine Zettel“, @Name
 - [Benachrichtigungen](benachrichtigungen.md): Glocke, Browser, Mail, ntfy
 
 **Verbinden und automatisieren**
 
 - [Nextcloud und GitHub](verbindungen.md): Aufgaben, Termine, Issues und ihre Kommentare
+- [KI am Board](ki.md): Zettel zerlegen, Boards zusammenfassen, aus Text Zettel machen
 - [Webhooks](webhooks.md): Änderungen sofort an andere Dienste melden
 - [Command Line](command-line.md): alle Befehle
 - [MCP und API](mcp-und-api.md): KI und eigene Skripte anbinden

@@ -16,6 +16,8 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 from playwright.sync_api import sync_playwright
 
+import nachbau
+
 ROOT = Path(__file__).resolve().parent.parent
 OUT, B = ROOT / "docs/bilder", "http://localhost:8097"
 CLOUD, PW = "http://127.0.0.1:8280", "ein-langes-passwort"
@@ -92,7 +94,7 @@ def day(plus): return (datetime.date.today() + datetime.timedelta(plus)).isoform
 
 def main():
     data = tempfile.mkdtemp()
-    env = {**os.environ, "PINBOARD_DATA": data, "PINBOARD_LISTEN": "127.0.0.1:8097", "PINBOARD_LOG": "error", "PINBOARD_PUBLIC_URL": "", "PINBOARD_WEBHOOK_HOSTS": "127.0.0.1",
+    env = {**os.environ, **nachbau.start(8394, 8395), "PINBOARD_DATA": data, "PINBOARD_LISTEN": "127.0.0.1:8097", "PINBOARD_LOG": "error", "PINBOARD_PUBLIC_URL": "", "PINBOARD_WEBHOOK_HOSTS": "127.0.0.1",
            "PINBOARD_SMTP_HOST": "127.0.0.1", "PINBOARD_SMTP_FROM": "pinboard@example.org", "PINBOARD_BACKUP_DIR": f"{data}/sicherungen"}
     server = subprocess.Popen([ROOT / "target/debug/pinboard", "serve"], env=env)
     atexit.register(server.terminate)
@@ -241,6 +243,23 @@ def main():
                 s.wait_for_timeout(400); views.append(Image.open(io.BytesIO(s.screenshot())).convert("RGB")); m_.close()
             strip = Image.new("RGB", (390 + 40 + 1040, 800), "#D9D9DE"); strip.paste(views[0], (0, 0)); strip.paste(views[1], (430, 0)); save("mitmachen", strip)
         api(c, "board_delete", board=dorf)
+
+        # ---- KI und Mail
+        api(c, "ai_set", kind="openai", url="http://127.0.0.1:8394/v1", model="qwen3")
+        fest2 = board("Dorffest"); zelt = note(fest2, "Zelt organisieren", column="Offen", body="Muss am Freitag stehen, mit Strom und Platz für alle."); note(fest2, "Bühne aufbauen", column="Offen", color="blue"); note(fest2, "Genehmigung", column="In Arbeit", color="green", assignee="ich")
+        api(c, "board_update", board=fest2, ai=True)
+        named = lambda: g.evaluate("for (const t of document.querySelectorAll('dialog small, dialog .pb-ai-where span')) t.textContent = t.textContent.replace('127.0.0.1', 'ollama')")
+        def ki(): g.get_by_label("Board-Optionen").click(); g.get_by_role("menuitem", name="KI").click()
+        at(f"/board/{fest2}", ".pb-note"); ki(); named(); shot("ki")
+        g.click("button:has-text('Board zusammenfassen')"); g.wait_for_selector("dialog strong"); shot("ki-zusammenfassung"); close()
+        at(f"/board/{fest2}?zettel={zelt}", ".pb-note-box"); g.click("button:has-text('In Aufgaben zerlegen')"); g.click("button:has-text('Vorschlag holen')"); g.wait_for_selector(".pb-ai-row"); shot("ki-aufgaben"); close()
+        at("/einstellungen/ki", "#ai-kind"); g.select_option("#ai-kind", "anthropic"); g.fill("#ai-model", ""); shot("ki-einrichten")
+        address = api(c, "mail_address_set", board=fest2)["address"]
+        nachbau.Postfach.put(address, "alex@example.org", "WG: Angebot Zeltverleih", "Guten Tag,\n\n120 Plätze kosten 380 Euro, Aufbau inklusive."); nachbau.Postfach.put(address, "gewinn@example.net", "Sie haben gewonnen", "Jetzt zugreifen", name="Glück"); api(c, "mail_fetch")
+        until(lambda: api(c, "mail_refused_list")["refused"])
+        at(f"/board/{fest2}", "h3:has-text('Angebot Zeltverleih')"); g.get_by_role("button", name="Teilen").click(); g.wait_for_selector(".pb-secret"); g.evaluate("document.querySelector('.pb-secret').textContent = 'pinboard+k7m2x9qd4hfe@example.org'; document.querySelector('dialog .modal-box').scrollTop = 9999"); shot("mail-ans-board"); close()
+        at("/einstellungen/postfach", ".pb-row"); shot("postfach")
+        api(c, "mail_address_remove", board=fest2); api(c, "board_delete", board=fest2); api(c, "ai_set", kind="off")
 
         # ---- Regeln
         ablauf = board("Reparaturen")
