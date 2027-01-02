@@ -179,6 +179,70 @@ pub enum File {
 }
 
 #[derive(Subcommand)]
+pub enum Field {
+    /// Listet die eigenen Felder eines Boards mit ihren Summen
+    List { board: String },
+    /// Gibt dem Board ein Feld
+    Add {
+        board: String,
+        name: String,
+        /// number, text oder choice
+        #[arg(long, default_value = "number")]
+        kind: String,
+        /// Einheit einer Zahl, zum Beispiel €
+        #[arg(long)]
+        unit: Option<String>,
+        /// Möglichkeiten bei choice, mit Komma getrennt
+        #[arg(long, value_delimiter = ',')]
+        options: Vec<String>,
+    },
+    /// Ändert ein Feld, id aus `field list`
+    Edit {
+        id: String,
+        #[arg(long)]
+        name: Option<String>,
+        #[arg(long)]
+        unit: Option<String>,
+        #[arg(long, value_delimiter = ',')]
+        options: Option<Vec<String>>,
+        /// Id des Feldes, vor dem es stehen soll, leer: ans Ende
+        #[arg(long)]
+        before: Option<String>,
+    },
+    /// Löscht ein Feld
+    Delete { id: String },
+    /// Füllt Felder eines Zettels aus: Betrag=380 Ort=Halle. Ohne Wert wird es geleert
+    Set {
+        note: i64,
+        #[arg(required = true)]
+        values: Vec<String>,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum Workshop {
+    /// Beginnt eine Runde
+    Start {
+        board: String,
+        #[arg(long)]
+        title: Option<String>,
+        /// So lange läuft die Uhr
+        #[arg(long)]
+        minutes: Option<f64>,
+        /// Neue Zettel liegen verdeckt
+        #[arg(long)]
+        covert: bool,
+        /// Deckt auf, wenn die Zeit um ist
+        #[arg(long)]
+        reveal: bool,
+    },
+    /// Gibt mehr Zeit
+    Add { board: String, minutes: f64 },
+    /// Beendet die Runde und deckt auf
+    End { board: String },
+}
+
+#[derive(Subcommand)]
 pub enum Ai {
     /// Zeigt, welcher Dienst eingerichtet ist
     Status,
@@ -987,6 +1051,29 @@ pub enum Command {
         #[arg(long)]
         color: Option<String>,
     },
+    /// Räumt die freien Zettel eines Boards auf
+    Tidy {
+        board: String,
+        /// grid (nebeneinander), color, tag, person oder due
+        #[arg(long, default_value = "grid")]
+        by: String,
+        /// Nur dieser Bereich
+        #[arg(long)]
+        area: Option<String>,
+    },
+    /// Hängt einen Zettel zusätzlich auf ein weiteres Board
+    Also {
+        note: i64,
+        board: String,
+        #[arg(long)]
+        column: Option<String>,
+    },
+    /// Eigene Felder eines Boards, Zahlen mit Summe
+    #[command(subcommand)]
+    Field(Field),
+    /// Runde mit Uhr und verdeckten Zetteln
+    #[command(subcommand)]
+    Workshop(Workshop),
     /// KI: zerlegt Zettel, fasst Boards zusammen, macht aus Text Zettel
     #[command(subcommand)]
     Ai(Ai),
@@ -1225,6 +1312,14 @@ fn show(board: &Value) -> String {
     } else if p.is_object() {
         out.push(format!("Ergebnis der Abstimmung „{}“", s(&p["title"])));
     }
+    for f in board["fields"].as_array().into_iter().flatten().filter(|f| f["kind"] == "number") {
+        out.push(format!("{}: {}, davon offen {}", s(&f["name"]), amount(&f["sum"]["total"], f), amount(&f["sum"]["open"], f)));
+    }
+    let w = &board["workshop"];
+    if w.is_object() {
+        let left = w["left"].as_i64().map(|l| format!(", noch {}:{:02}", l / 60, l % 60)).unwrap_or_default();
+        out.push(format!("Runde „{}“ läuft{left}{}", s(&w["title"]), if w["covert"] == true { ", verdeckt" } else { "" }));
+    }
     let mut section = |title: &str, max: Option<i64>, rows: Vec<&Value>| {
         out.push(match max {
             Some(m) => format!("\n{title} ({} von {m}{})", rows.len(), if rows.len() as i64 > m { ", zu viele" } else { "" }),
@@ -1258,6 +1353,11 @@ fn read_line() -> Result<String, String> {
     let mut line = String::new();
     std::io::stdin().read_line(&mut line).map_err(|e| e.to_string())?;
     Ok(line.trim_end_matches(['\r', '\n']).to_owned())
+}
+
+/// A number with the unit of its field, as one writes it here.
+fn amount(v: &Value, field: &Value) -> String {
+    format!("{} {}", v.as_f64().unwrap_or_default().to_string().replace('.', ","), s(&field["unit"])).trim_end().to_owned()
 }
 
 /// Asks and waits for the answer.
@@ -1370,7 +1470,15 @@ pub fn run(client: &Client, command: Command) -> Result<String, String> {
             let comments = if comments.is_empty() { comments } else { format!("Kommentare\n{comments}\n\n") };
             let files = list(&n["file_list"], |f| format!("  {}  {} KB  {}", s(&f["id"]), (f["size"].as_i64().unwrap_or_default() + 1023) / 1024, s(&f["name"])), "");
             let files = if files.is_empty() { files } else { format!("Dateien\n{files}\n\n") };
-            format!("{}\n\n{}\n\n{files}{links}{comments}Verlauf\n{changes}", note_line(&n).trim_start(), s(&n["body"]))
+            let board = if n["fields"].as_object().is_some_and(|f| !f.is_empty()) { call("board_get", json!({"board": n["board_id"]}))? } else { Value::Null };
+            let own: Vec<String> = board["fields"].as_array().into_iter().flatten().filter_map(|f| {
+                let v = &n["fields"][s(&f["id"])];
+                (!v.is_null()).then(|| format!("  {}: {}", s(&f["name"]), if v.is_number() { amount(v, f) } else { s(v).to_owned() }))
+            }).collect();
+            let own = if own.is_empty() { String::new() } else { format!("Felder\n{}\n\n", own.join("\n")) };
+            let also = list(&n["also"], |b| format!("  {}, dort Zettel {}", s(&b["board"]), b["note"]), "");
+            let also = if also.is_empty() { also } else { format!("Hängt auch auf\n{also}\n\n") };
+            format!("{}\n\n{}\n\n{own}{also}{files}{links}{comments}Verlauf\n{changes}", note_line(&n).trim_start(), s(&n["body"]))
         }
         Command::Edit { note, title, body, due, time, remind, color, icon, repeat } => {
             call("note_update", json!({"note": note, "title": title, "body": body, "due": due, "time": time, "remind": remind, "color": color, "icon": icon, "repeat": repeat}))?;
@@ -1592,6 +1700,45 @@ pub fn run(client: &Client, command: Command) -> Result<String, String> {
             let notes: Vec<Value> = read_all()?.lines().map(str::trim).filter(|l| !l.is_empty()).map(|l| json!({"title": l})).collect();
             numbers(&call("notes_create", json!({"board": board, "notes": notes, "column": column, "area": area, "color": color}))?["notes"])
         }
+        Command::Tidy { board, by, area } => {
+            let n = call("board_tidy", json!({"board": board, "by": by, "area": area}))?["moved"].clone();
+            if n == 0 { "Es lag schon alles richtig".into() } else { format!("Aufgeräumt, bewegt: {n}") }
+        }
+        Command::Also { note, board, column } => {
+            let made = call("note_also", json!({"note": note, "board": board, "column": column}))?;
+            format!("Zettel {note} hängt jetzt auch auf „{board}“, dort als Zettel {}", made["id"])
+        }
+        Command::Field(f) => match f {
+            Field::List { board } => list(&call("board_get", json!({"board": board}))?["fields"], |f| {
+                let kind = match s(&f["kind"]) { "number" => format!("Zahl, Summe {}, offen {}", amount(&f["sum"]["total"], f), amount(&f["sum"]["open"], f)), "choice" => format!("Auswahl: {}", f["options"].as_array().into_iter().flatten().map(s).collect::<Vec<_>>().join(", ")), _ => "Text".into() };
+                format!("{}  {}  ({kind})", s(&f["id"]), s(&f["name"]))
+            }, "Keine eigenen Felder."),
+            Field::Add { board, name, kind, unit, options } => s(&call("field_create", json!({"board": board, "name": name, "kind": kind, "unit": unit, "options": options}))?["id"]).to_owned(),
+            Field::Edit { id, name, unit, options, before } => {
+                call("field_update", json!({"field": id, "name": name, "unit": unit, "options": options, "before": before}))?;
+                "Feld geändert".into()
+            }
+            Field::Delete { id } => {
+                call("field_delete", json!({"field": id}))?;
+                "Feld gelöscht".into()
+            }
+            Field::Set { note, values } => {
+                let all: serde_json::Map<String, Value> = values.iter().map(|v| v.split_once('=').map(|(k, v)| (k.trim().to_owned(), json!(v.trim()))).ok_or_else(|| format!("„{v}“ braucht die Form Feld=Wert"))).collect::<Result<_, _>>()?;
+                client.call("note_fields", &json!({"note": note, "fields": all}))?;
+                format!("Zettel {note} geändert")
+            }
+        },
+        Command::Workshop(w) => match w {
+            Workshop::Start { board, title, minutes, covert, reveal } => {
+                call("workshop_start", json!({"board": board, "title": title, "minutes": minutes, "covert": covert, "reveal": reveal}))?;
+                "Die Runde läuft".into()
+            }
+            Workshop::Add { board, minutes } => {
+                call("workshop_add", json!({"board": board, "minutes": minutes}))?;
+                "Uhr verlängert".into()
+            }
+            Workshop::End { board } => format!("Runde beendet, aufgedeckt: {}", call("workshop_end", json!({"board": board}))?["revealed"]),
+        },
         Command::Ai(a) => match a {
             Ai::Status => {
                 let v = call("ai_get", json!({}))?;

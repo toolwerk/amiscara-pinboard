@@ -8,9 +8,11 @@ pub mod draw;
 pub mod groups;
 pub mod entries;
 pub mod feeds;
+pub mod fields;
 pub mod hooks;
 pub mod ink;
 pub mod when;
+pub mod workshop;
 pub mod house;
 pub mod links;
 pub mod mail;
@@ -22,6 +24,8 @@ pub mod poll;
 pub mod rules;
 pub mod take;
 pub mod talk;
+pub mod tidy;
+pub(crate) mod twins;
 
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -90,6 +94,15 @@ pub static OPS: &[OpSpec] = &[
     op!("note_get", Read, notes::NoteArgs, notes::get, "Zeigt einen Zettel (note ist seine Nummer) mit Text, HTML-Fassung, Anhängen (file_list), Kommentaren (comment_list) und Verlauf."),
     op!("note_create", Write, notes::CreateArgs, notes::create, "Legt einen Zettel an. body ist Markdown, „- [ ] Text“ wird zur Checkliste. column ist Id oder Titel einer Spalte; ohne column liegt der Zettel frei. due als JJJJ-MM-TT, mit Uhrzeit „JJJJ-MM-TT HH:MM“ (Zeitzone des Servers). remind: Erinnerung so viele Minuten vorher, mit Uhrzeit von selbst 0. color: yellow, blue, green, pink, white. assignee: wer zuständig ist, ich für dich selbst. tags: Schlagworte. repeat: kommt nach dem Erledigen mit neuem Datum wieder."),
     op!("notes_create", Write, notes::CreateManyArgs, notes::create_many, "Legt mehrere Zettel auf einmal an: ein Schritt im Verlauf, ein Schritt zurück."),
+    op!("note_also", Write, twins::AlsoArgs, twins::also, "Hängt einen Zettel zusätzlich auf ein weiteres Board. Inhalt, Haken, Fälligkeit, Kommentare und Dateien sind überall gleich, Spalte und Platz nicht. note_delete nimmt ihn nur von dem einen Board."),
+    op!("note_fields", Write, fields::SetArgs, fields::note_set, "Füllt eigene Felder des Boards an einem Zettel aus, zum Beispiel {\"Betrag\": 380}. null nimmt einen Wert weg."),
+    op!("field_create", Write, fields::CreateArgs, fields::create, "Gibt einem Board ein eigenes Feld: Zahl mit Summe, Text oder Auswahl."),
+    op!("field_update", Write, fields::UpdateArgs, fields::update, "Ändert Name, Einheit, Auswahl oder Reihenfolge eines Feldes."),
+    op!("field_delete", Destructive, fields::FieldArgs, fields::delete, "Nimmt einem Board ein Feld samt dem, was die Zettel dort sagen."),
+    op!("board_tidy", Write, tidy::TidyArgs, tidy::tidy, "Räumt freie Zettel auf: nebeneinander, nach Farbe, Schlagwort, Person oder Fälligkeit. Zettel in einem Bereich bleiben in ihm."),
+    op!("workshop_start", Write, workshop::StartArgs, workshop::start, "Beginnt eine Runde: eine Uhr, die alle sehen, und auf Wunsch verdecktes Schreiben."),
+    op!("workshop_add", Write, workshop::AddArgs, workshop::add, "Gibt der laufenden Runde mehr Zeit."),
+    op!("workshop_end", Write, boards::BoardArgs, workshop::end, "Beendet die Runde und deckt verdeckte Zettel auf."),
     op!("note_update", Write, notes::UpdateArgs, notes::update, "Ändert Titel, Text, Farbe, Fälligkeit (due), Uhrzeit (time), Erinnerung (remind, Minuten vorher, -1: keine), Wiederholung (repeat), Schlagworte (tags), zuständiges Konto (assignee), Icon (icon: Name aus icon_list) oder Titelbild (cover: Id eines Bildes dieses Zettels). Nicht genannte Felder bleiben, ein leerer Text bei due, repeat, assignee, icon oder cover nimmt die Angabe weg."),
     op!("assigned_list", Read, talk::AssignedArgs, talk::assigned_list, "Listet über alle Boards die offenen Zettel, für die jemand zuständig ist, ohne account die eigenen."),
     op!("comment_add", Write, talk::CommentAddArgs, talk::comment_add, "Schreibt einen Kommentar zu einem Zettel. @Name benachrichtigt eine Person oder Gruppe, die das Board sieht. Die zuständige Person und alle, die dort schon kommentiert haben, hören auch davon."),

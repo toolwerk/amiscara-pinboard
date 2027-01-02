@@ -125,9 +125,9 @@ impl Core {
                 "SELECT n.id, n.title, n.due, n.due_time, b.id, b.title, w.name, n.tags, n.updated_at FROM notes n
                  JOIN boards b ON b.id = n.board_id AND b.deleted_at IS NULL AND NOT b.template
                  JOIN access m ON m.board_id = b.id AND m.account_id = ?1 LEFT JOIN accounts w ON w.id = n.assignee_id
-                 WHERE n.due IS NOT NULL AND NOT n.done AND n.deleted_at IS NULL AND n.archived_at IS NULL AND (?2 IS NULL OR b.id = ?2)
+                 WHERE n.due IS NOT NULL AND NOT n.done AND n.deleted_at IS NULL AND n.archived_at IS NULL AND (?2 IS NULL OR b.id = ?2) AND (?2 IS NOT NULL OR {})
                    AND (?3 <> 'mine' OR n.assignee_id = ?1 OR EXISTS (SELECT 1 FROM json_each(n.helpers) WHERE value = ?1))
-                 ORDER BY n.due DESC, n.id LIMIT {MAX_NOTES}"))?;
+                 ORDER BY n.due DESC, n.id LIMIT {MAX_NOTES}", super::twins::once!("?1")))?;
             stmt.query_map(params![account, board, scope], |r| {
                 Ok(Entry { id: r.get(0)?, title: r.get(1)?, day: r.get(2)?, time: r.get(3)?, board_id: r.get(4)?, board: r.get(5)?, assignee: r.get(6)?,
                     tags: serde_json::from_str(&r.get::<_, String>(7)?).unwrap_or_default(), updated_at: r.get(8)? })

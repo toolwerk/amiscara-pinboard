@@ -231,7 +231,7 @@ fn happened(before: Option<&Value>, now: &Value, board: &str) -> Vec<&'static st
     if ["column_id", "x", "y", "pos"].iter().any(|k| was[k] != now[k]) {
         out.push("note.moved");
     }
-    let other = ["title", "body", "color", "icon", "cover_image_id", "due", "due_time", "remind", "repeat", "tags", "assignee_id", "helpers", "child_board_id", "archived_at"];
+    let other = ["title", "body", "color", "icon", "cover_image_id", "due", "due_time", "remind", "repeat", "tags", "assignee_id", "helpers", "child_board_id", "archived_at", "fields"];
     if other.iter().any(|k| was[k] != now[k]) {
         out.push("note.changed");
     }

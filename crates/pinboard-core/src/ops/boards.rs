@@ -5,7 +5,7 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{ai, Nothing, accounts, draw, entries, groups, ink, links, notes, poll, rules};
+use super::{ai, fields, workshop, Nothing, accounts, draw, entries, groups, ink, links, notes, poll, rules};
 use crate::auth::Principal;
 use crate::ctx::{Ctx, Role};
 use crate::error::{CoreError, Result};
@@ -150,13 +150,14 @@ pub fn get(ctx: &Ctx, a: GetArgs) -> Result<Value> {
     let ids: Vec<i64> = stmt.query_map([&id], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
     let mut notes = ids.into_iter().map(|n| notes::view(ctx, n)).collect::<Result<Vec<_>>>()?;
     let poll = poll::show(ctx, &id, &mut notes)?;
+    let fields = fields::of_board(ctx, &id, &notes)?;
     let archived: i64 = ctx.tx.query_row("SELECT COUNT(*) FROM notes WHERE board_id = ?1 AND deleted_at IS NULL AND archived_at IS NOT NULL", [&id], |r| r.get(0))?;
     let archived = usize::try_from(archived).unwrap_or_default();
     // What lies in the archive is done and still counts.
     let done = notes.iter().filter(|n| n["done"] == true).count() + archived;
     Ok(json!({"id": id, "title": title, "arrangement": arrangement, "version": version, "role": role,
               "done": done, "total": notes.len() + archived, "archived": archived, "template": template, "archive_after": archive_after, "fade_after": fade_after, "columns": columns, "notes": notes,
-              "arrows": draw::arrows_of(ctx, &id)?, "areas": draw::areas_of(ctx, &id)?, "strokes": ink::of_board(ctx, &id)?, "entries": entries::waiting(ctx, &id)?, "ai": ai::of_board(ctx, &id)?,
+              "arrows": draw::arrows_of(ctx, &id)?, "areas": draw::areas_of(ctx, &id)?, "strokes": ink::of_board(ctx, &id)?, "entries": entries::waiting(ctx, &id)?, "ai": ai::of_board(ctx, &id)?, "fields": fields, "workshop": workshop::of_board(ctx, &id)?,
               "members": member_rows(ctx, &id, "access")?, "repo": links::of_board(ctx, &id)?, "poll": poll, "rules": rules::count(ctx, &id)?}))
 }
 

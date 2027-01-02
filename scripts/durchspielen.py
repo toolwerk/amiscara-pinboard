@@ -384,6 +384,46 @@ def mail_ans_board(p):
     p.until(lambda: p.api("mail_refused_list")["refused"], "Nichts abgewiesen"); g.goto(f"{B}/einstellungen/postfach"); g.wait_for_selector("text=Zu diesem Absender gibt es kein Konto")
 
 
+@step
+def aufraeumen(p):
+    g, b = p.g, p.board("Unordnung", arrangement="free")
+    ids = [p.note(b, f"Zettel {i}", x=200 + i * 31, y=120 + i * 23, color=["yellow", "pink"][i % 2]) for i in range(6)]; p.open(b)
+    def apart():
+        r = [p.el(f"Zettel {i}").bounding_box() for i in range(6)]
+        return all(a["x"] + a["width"] <= c["x"] + 4 or c["x"] + c["width"] <= a["x"] + 4 or a["y"] + a["height"] <= c["y"] + 4 or c["y"] + c["height"] <= a["y"] + 4 for i, a in enumerate(r) for c in r[:i])
+    assert not apart(); g.get_by_label("Aufräumen").click(); g.click(".pb-menu >> text=Nach Farbe"); p.until(apart, "Zettel liegen noch übereinander")
+    x = {c: {p.see(n)["x"] for n in ids if p.see(n)["color"] == c} for c in ("yellow", "pink")}; assert not x["yellow"] & x["pink"], x
+    g.click("#toasts button:has-text('Rückgängig')"); p.until(lambda: p.see(ids[5])["x"] == 355, "Ein Schritt zurück nimmt nicht alle")
+
+
+@step
+def zettel_auf_zwei_boards(p):
+    g, a, b = p.g, p.board("Projekt"), p.board("Wochenplan")
+    n = p.note(a, "Geteilt", column="Offen"); p.open(a); p.el("Geteilt").click(); g.click("button:has-text('Auf ein weiteres Board')")
+    g.get_by_role("button", name="Hierhin: Wochenplan").click()
+    p.until(lambda: p.see(n)["also"], "Hängt nicht auf dem anderen Board"); w = p.see(n)["also"][0]["note"]
+    p.api("note_update", note=w, body="Von drüben"); g.wait_for_selector(".pb-note-box :text('Von drüben')"); g.keyboard.press("Escape")
+    p.open(b); p.el("Geteilt").locator(".pb-check").click(); p.until(lambda: p.see(n)["done"], "Haken kommt nicht an")
+
+
+@step
+def eigene_felder(p):
+    g, b = p.g, p.board("Kosten"); n = p.note(b, "Miete", column="Offen"); p.open(b)
+    p.options("Felder"); g.click("button:has-text('Feld anlegen')"); g.fill("#fd-name", "Betrag"); g.fill("#fd-unit", "€"); g.click("dialog button[type=submit]"); g.wait_for_selector("dialog .pb-row:has-text('Betrag')"); g.keyboard.press("Escape")
+    g.wait_for_selector("dialog[open]", state="detached"); p.el("Miete").click(); g.fill(".pb-note-box [aria-label=Betrag]", "1.250,50"); g.keyboard.press("Tab")
+    p.until(lambda: list(p.see(n)["fields"].values()) == [1250.5], "Betrag nicht gespeichert"); g.keyboard.press("Escape"); g.wait_for_selector(".pb-sums:has-text('1.250,50 €')"); g.wait_for_selector(".pb-sum:has-text('1.250,50 €')")
+
+
+@step
+def runde_mit_verdeckten_zetteln(p):
+    g, b = p.g, p.board("Runde", arrangement="free"); p.api("member_set", board=b, account="Berta Beispiel", role="edit")
+    c = p.context(); assert c.request.post(f"{B}/api/login", data={"email": "berta@example.org", "password": PW}, headers={"Origin": B}).ok
+    q = p.page(c); p.open(b, ".pb-surface"); q.goto(f"{B}/board/{b}"); q.wait_for_selector(".pb-surface")
+    p.options("Runde mit Uhr"); g.fill("#ws-title", "Ideen"); g.check("[name=covert]"); g.click("dialog button[type=submit]"); q.wait_for_selector(".pb-clock:has-text('4:')")
+    p.api("note_create", who=c, board=b, title="Bertas Idee", x=300, y=200); g.wait_for_selector(".pb-note.is-other"); q.wait_for_selector("h3:has-text('Bertas Idee')")
+    assert "Bertas" not in g.content(); g.click("button:has-text('Beenden und aufdecken')"); g.wait_for_selector("h3:has-text('Bertas Idee')"); g.wait_for_selector(".pb-round", state="detached"); q.wait_for_selector(".pb-round", state="detached"); c.close()
+
+
 def main():
     a = argparse.ArgumentParser(); a.add_argument("browser", nargs="*", default=["chromium", "firefox", "webkit"]); a.add_argument("--bilder"); a = a.parse_args()
     bad, more = 0, nachbau.start(8392, 8393)

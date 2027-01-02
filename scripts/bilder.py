@@ -244,6 +244,27 @@ def main():
             strip = Image.new("RGB", (390 + 40 + 1040, 800), "#D9D9DE"); strip.paste(views[0], (0, 0)); strip.paste(views[1], (430, 0)); save("mitmachen", strip)
         api(c, "board_delete", board=dorf)
 
+        # ---- Felder, Runde, Aufräumen, mehrere Boards
+        woche = board("Meine Woche"); sommer = board("Dorffest")
+        for f in ({"name": "Betrag", "kind": "number", "unit": "€"}, {"name": "Stunden", "kind": "number"}, {"name": "Ort", "kind": "choice", "options": ["Halle", "Festplatz"]}): api(c, "field_create", board=sommer, **f)
+        teuer = {}
+        for t, col, color, v in (("Zelt leihen", "Offen", "yellow", {"Betrag": 380, "Ort": "Festplatz"}), ("Musik", "Offen", "pink", {"Betrag": 1250.5, "Stunden": 4}), ("Plakate drucken", "In Arbeit", "blue", {"Betrag": 89.9}), ("Genehmigung", "Erledigt", "green", {"Betrag": 40, "Stunden": 2})):
+            teuer[t] = note(sommer, t, column=col, color=color); api(c, "note_fields", note=teuer[t], fields=v)
+        api(c, "note_also", note=teuer["Zelt leihen"], board=woche, column="Offen")
+        at(f"/board/{sommer}", ".pb-sums"); shot("felder")
+        g.get_by_label("Board-Optionen").click(); g.get_by_role("menuitem", name="Felder").click(); g.wait_for_selector("dialog .pb-row"); shot("felder-anlegen"); close()
+        api(c, "comment_add", note=teuer["Zelt leihen"], body="Der Verleih hält es bis Freitag frei."); at(f"/board/{sommer}?zettel={teuer['Zelt leihen']}", ".pb-note-box"); g.locator("h2:has-text('Hängt auch auf')").scroll_into_view_if_needed(); shot("mehrere-boards"); close()
+        kreuz = board("Ideensammlung", arrangement="free")
+        for t, col, x, y in (("Waffeln", "yellow", 150, 110), ("Grillstand", "pink", 300, 180), ("Kinderchor", "blue", 520, 90), ("Tombola", "green", 430, 260), ("Hüpfburg", "blue", 210, 330), ("Band", "pink", 620, 340), ("Flohmarkt", "blue", 760, 200), ("Kuchen", "yellow", 690, 120)): note(kreuz, t, color=col, body="Wer kann helfen?", x=x, y=y)
+        at(f"/board/{kreuz}", ".pb-note"); g.get_by_label("Aufräumen").click(); g.click(".pb-menu >> text=Nach Farbe"); g.wait_for_timeout(700); g.evaluate("document.getElementById('toasts').replaceChildren()"); g.get_by_label("Aufräumen").click(); shot("aufraeumen"); g.keyboard.press("Escape")
+        runde = board("Rückschau", arrangement="free"); api(c, "member_set", board=runde, account="Berta Beispiel", role="edit")
+        at(f"/board/{runde}", ".pb-surface"); g.get_by_label("Board-Optionen").click(); g.get_by_role("menuitem", name="Runde mit Uhr").click(); g.fill("#ws-title", "Was lief gut?"); g.check("[name=covert]"); g.wait_for_timeout(300); shot("runde-beginnen"); g.click("dialog button[type=submit]")
+        bert = b.new_context(); assert bert.request.post(f"{B}/api/login", data={"email": "berta@example.org", "password": PW}, headers={"Origin": B}).ok
+        for i, col in enumerate(("yellow", "blue", "green", "pink")): api(bert, "note_create", board=runde, title="Idee", color=col, x=80 + i % 3 * 280, y=60 + i // 3 * 170)
+        note(runde, "Das Wetter hat gepasst", body="Und die Stimmung auch", x=360, y=230); bert.close()
+        at(f"/board/{runde}", ".pb-note.is-other"); shot("runde"); api(c, "workshop_end", board=runde)
+        for x in (woche, sommer, kreuz, runde): api(c, "board_delete", board=x)
+
         # ---- KI und Mail
         api(c, "ai_set", kind="openai", url="http://127.0.0.1:8394/v1", model="qwen3")
         fest2 = board("Dorffest"); zelt = note(fest2, "Zelt organisieren", column="Offen", body="Muss am Freitag stehen, mit Strom und Platz für alle."); note(fest2, "Bühne aufbauen", column="Offen", color="blue"); note(fest2, "Genehmigung", column="In Arbeit", color="green", assignee="ich")

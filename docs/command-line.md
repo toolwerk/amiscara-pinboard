@@ -80,6 +80,15 @@ Boards, Spalten, Personen und Gruppen gibst du mit ihrem Namen an, Zettel mit ih
 | `poll end <BOARD>` | Beendet die Abstimmung und zeigt das Ergebnis |
 | `poll sort <BOARD>` | Ordnet die Zettel nach dem Ergebnis |
 | `poll clear <BOARD>` | Nimmt Abstimmung und Punkte vom Board |
+| `tidy <BOARD>` | Räumt die freien Zettel eines Boards auf |
+| `field list <BOARD>` | Listet die eigenen Felder eines Boards mit ihren Summen |
+| `field add <BOARD> <NAME>` | Gibt dem Board ein Feld |
+| `field edit <ID>` | Ändert ein Feld, id aus `field list` |
+| `field delete <ID>` | Löscht ein Feld |
+| `field set <NOTE> <VALUES>...` | Füllt Felder eines Zettels aus: Betrag=380 Ort=Halle. Ohne Wert wird es geleert |
+| `workshop start <BOARD>` | Beginnt eine Runde |
+| `workshop add <BOARD> <MINUTES>` | Gibt mehr Zeit |
+| `workshop end <BOARD>` | Beendet die Runde und deckt auf |
 | `export <BOARD>` | Gibt ein Board als Text aus, zum Lesen oder mit allen Angaben |
 | `import <FILE>` | Legt Boards aus einer Datei an: Export des Pinboards (ZIP oder JSON), Trello oder Nextcloud Deck (JSON) |
 
@@ -89,6 +98,7 @@ Boards, Spalten, Personen und Gruppen gibst du mit ihrem Namen an, Zettel mit ih
 |---|---|
 | `add --board <BOARD> <TITLE>` | Legt einen Zettel an |
 | `add-many <BOARD>` | Legt mehrere Zettel auf einmal an, von der Standardeingabe, je Zeile ein Titel |
+| `also <NOTE> <BOARD>` | Hängt einen Zettel zusätzlich auf ein weiteres Board |
 | `note <NOTE>` | Zeigt einen Zettel |
 | `edit <NOTE>` | Ändert einen Zettel |
 | `change <NOTES>...` | Ändert mehrere Zettel eines Boards auf einmal |

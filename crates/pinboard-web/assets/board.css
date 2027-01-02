@@ -426,3 +426,18 @@ button.pb-twist { cursor: pointer; } button.pb-twist:hover { background: color-m
 .pb-ai-row small { opacity: .7; }
 .pb-ai-go { width: 100%; text-align: start; cursor: pointer; }
 .pb-ai-go:hover { background: var(--color-base-200); }
+
+/* Own fields */
+.pb-says { display: flex; flex-direction: column; gap: 2px; margin: 0; font-size: 13px; }
+.pb-says div { display: flex; justify-content: space-between; gap: 12px; border-top: 1px solid var(--n-line); padding-top: 3px; }
+.pb-says dt { color: var(--n-ink2); } .pb-says dd { margin: 0; font-weight: 600; text-align: right; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.pb-col-head.has-sums { flex-wrap: wrap; height: auto; padding-block: 8px; }
+.pb-sums { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 0 12px; margin: 0; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.pb-field { display: inline-flex; align-items: center; gap: 6px; } .pb-field .input { width: 9.5rem; } .pb-field .is-number { width: 7rem; text-align: right; }
+
+/* Rounds: the clock, and notes face down */
+.pb-clock { font-size: 1.75rem; line-height: 1; font-weight: 700; font-variant-numeric: tabular-nums; min-width: 4.2ch; }
+.pb-clock.is-over { color: var(--color-error); }
+.pb-note.is-other { background: repeating-linear-gradient(135deg, var(--paper) 0 9px, color-mix(in oklab, var(--paper) 88%, var(--n-ink)) 9px 18px); min-height: 108px; cursor: default; }
+.pb-note.is-other h3 { color: var(--n-ink2); font-weight: 500; }
+.pb-note.is-mine { outline: 2px dashed var(--n-ink2); outline-offset: -6px; }

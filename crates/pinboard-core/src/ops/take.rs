@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
-use super::{boards, draw, ink, many, notes, rules, talk, when};
+use super::{boards, draw, fields, ink, many, notes, rules, talk, when};
 use crate::auth::Principal;
 use crate::ctx::{Ctx, Role};
 use crate::error::{CoreError, Result};
@@ -35,6 +35,7 @@ struct Board {
     strokes: Vec<ink::Stroke>,
     /// As the own export has them
     rules: Vec<Value>,
+    fields: Vec<Value>,
 }
 
 struct Column {
@@ -62,6 +63,8 @@ struct Note {
     remind: Option<i64>,
     repeat: Option<String>,
     tags: Vec<String>,
+    /// By the ids of the fields in the file
+    fields: Value,
     created_at: Option<String>,
     changed_at: Option<String>,
     people: Vec<String>,
@@ -154,6 +157,7 @@ fn own(v: &Value) -> Result<Board> {
                 due: when::joined(n["due"].as_str().map(Into::into), n["due_time"].as_str().map(Into::into)),
                 remind: n["remind"].as_i64(),
                 repeat: n["repeat"].as_str().map(Into::into),
+                fields: n["fields"].clone(),
                 tags: list(&n["tags"]).iter().map(|t| word(t).to_owned()).collect(),
                 created_at: moment(&n["created_at"]),
                 changed_at: moment(&n["updated_at"]),
@@ -172,6 +176,7 @@ fn own(v: &Value) -> Result<Board> {
         }).collect(),
         areas: list(&v["areas"]).iter().map(|a| (word(&a["title"]).to_owned(), word(&a["color"]).to_owned(), [num(&a["x"]), num(&a["y"]), num(&a["w"]), num(&a["h"])])).collect(),
         rules: list(&v["rules"]).into_iter().cloned().collect(),
+        fields: list(&v["fields"]).into_iter().cloned().collect(),
     })
 }
 
@@ -375,6 +380,7 @@ impl Writer<'_> {
             }
             columns.insert(c.key.as_str(), new);
         }
+        let own = fields::bring(ctx, &id, &b.fields)?;
         let mut twins = HashMap::new();
         for (i, n) in b.notes.iter().enumerate() {
             self.notes += 1;
@@ -383,6 +389,12 @@ impl Writer<'_> {
             }
             let column = n.column.as_deref().and_then(|c| columns.get(c)).cloned();
             let note = self.note(&id, n, column.as_deref(), done_column.as_deref(), i)?;
+            let says = n.fields.as_object().into_iter().flatten().filter_map(|(k, v)| own.get(k).map(|k| (k.clone(), v.clone()))).collect();
+            // A value that does not fit is no reason to refuse the board.
+            match fields::set(ctx, &id, note, &says) {
+                Ok(()) | Err(CoreError::Invalid(_)) => {}
+                Err(e) => return Err(e),
+            }
             twins.insert(n.key.as_str(), note);
         }
         for (from, to, label) in &b.arrows {

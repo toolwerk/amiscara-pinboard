@@ -548,13 +548,14 @@ impl Core {
             let who: Principal = principal(&tx, &l.account, Channel::Github)?;
             let ctx = Ctx::new(&tx, &who, "sync");
             let board: String = tx.query_row("SELECT board_id FROM notes WHERE id = ?1", [l.note], |r| r.get(0))?;
+            let root = crate::ops::twins::root(&ctx, l.note)?;
             let mut stmt = tx.prepare(
                 "SELECT c.id, c.body, c.remote_id, c.sent, c.deleted_at IS NOT NULL, c.state = 'sending', a.name, a.id FROM comments c JOIN accounts a ON a.id = c.account_id
                  WHERE c.note_id = ?1 AND c.remote_author IS NULL AND (c.remote_id IS NOT NULL OR (c.deleted_at IS NULL AND c.created_at >= (SELECT comments_since FROM links WHERE id = ?2))) ORDER BY c.id",
             )?;
             type Row = (i64, String, Option<String>, Option<String>, bool, bool, String, String);
             let rows: Vec<Row> = stmt
-                .query_map(params![l.note, t.link], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?)))?
+                .query_map(params![root, t.link], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?)))?
                 .collect::<rusqlite::Result<_>>()?;
             for (id, body, remote_id, sent, deleted, uncertain, name, author) in rows {
                 let mut text = talk::quiet(&ctx, &board, &without_pictures(&body))?;
@@ -602,12 +603,13 @@ impl Core {
             }
             let n = note(ctx.tx, l.note, "issue")?;
             ctx.need(&n.board, Role::Edit).map_err(|_| CoreError::Forbidden)?;
+            let root = crate::ops::twins::root(ctx, l.note)?;
             let (mut new, mut changed) = (Vec::new(), 0);
             for r in all {
                 let text = short(r.body.replace("\r\n", "\n").trim()).to_owned();
                 let known: Option<(i64, bool, String, bool)> = ctx.tx.query_row(
                     "SELECT id, remote_author IS NOT NULL, body, deleted_at IS NOT NULL FROM comments WHERE note_id = ?1 AND remote_id = ?2",
-                    params![l.note, r.id], |q| Ok((q.get(0)?, q.get(1)?, q.get(2)?, q.get(3)?))).optional()?;
+                    params![root, r.id], |q| Ok((q.get(0)?, q.get(1)?, q.get(2)?, q.get(3)?))).optional()?;
                 if let Some((id, theirs, old, deleted)) = known {
                     if theirs && !deleted && old != text {
                         ctx.touch("comments", id)?;
@@ -619,13 +621,13 @@ impl Core {
                 // Our own, whose answer never came.
                 let ours = ctx.tx.execute(
                     "UPDATE comments SET remote_id = ?2, state = '' WHERE id = (SELECT id FROM comments WHERE note_id = ?1 AND state = 'sending' AND remote_id IS NULL AND TRIM(sent) = ?3 LIMIT 1)",
-                    params![l.note, r.id, r.body.replace("\r\n", "\n").trim()])?;
+                    params![root, r.id, r.body.replace("\r\n", "\n").trim()])?;
                 if ours > 0 || text.is_empty() {
                     continue;
                 }
                 ctx.tx.execute(
                     "INSERT INTO comments (note_id, account_id, body, created_at, remote_id, remote_author) VALUES (?1,?2,?3,?4,?5,?6)",
-                    params![l.note, l.account, text, r.created_at, r.id, r.author])?;
+                    params![root, l.account, text, r.created_at, r.id, r.author])?;
                 let id = ctx.tx.last_insert_rowid();
                 ctx.created("comments", id);
                 if t.seen {

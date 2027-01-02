@@ -111,12 +111,15 @@
 - [x] KI direkt am Board (#19)
 - [x] Mail ans Board (#21)
 
+### M17 Ordnung und Runden (0.17)
+
+- [x] Aufräumen per Knopf (#39)
+- [x] Workshop-Modus mit Uhr und verdeckten Zetteln (#40)
+- [x] Ein Zettel auf mehreren Boards (#41)
+- [x] Eigene Felder mit Summe (#42)
+
 ### Bis 1.0
 
-- [ ] Aufräumen per Knopf (#39)
-- [ ] Workshop-Modus (#40)
-- [ ] Ein Zettel auf mehreren Boards (#41)
-- [ ] Eigene Felder mit Summe (#42)
 - [ ] Oberfläche auf Englisch (#12)
 - [ ] Fertiges Image veröffentlichen (#10)
 

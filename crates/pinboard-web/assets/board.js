@@ -17,6 +17,9 @@ import { rulesDialog } from './rules.js';
 import { hooksDialog } from './hooks.js';
 import { aiDialog, canAsk, splitDialog } from './ai.js';
 import { mailAddress } from './mail.js';
+import { tidyMenu } from './tidy.js';
+import { fieldLine, columnSums, boardSums, fieldsDialog } from './fields.js';
+import { workshopDialog, workshopBar } from './workshop.js';
 import { openPrint, closePrint } from './print.js';
 import { pollDialog, pollBar, voteRow } from './poll.js';
 import { present, presentAgain, stopPresenting, isPresenting } from './present.js';
@@ -198,7 +201,7 @@ function render() {
   const above = parents();
   const head = h('div', { class: `pb-head${above.length ? ' is-nested' : ''}` }, crumbs([...above, { text: board.title }]), h('h1', { class: 'sr-only' }, board.title),
     h('div', { class: 'pb-head-info' }, h('span', {}, `${board.done} von ${board.total} erledigt${edit ? '' : board.role === 'comment' ? ', nur kommentieren' : ', nur lesen'}`), board.repo ? h('span', { class: board.repo.error ? 'text-error' : '', title: board.repo.error }, board.repo.error ? `GitHub: ${board.repo.repo}, Abgleich gestört` : `GitHub: ${board.repo.repo}`) : null,
-      board.template ? h('span', {}, 'Vorlage') : null, filterChip(board, render),
+      board.template ? h('span', {}, 'Vorlage') : null, boardSums(board), filterChip(board, render),
       board.entries ? h('button', { type: 'button', class: 'btn btn-sm pb-waiting', onclick: inbox }, icon('inbox'), board.entries === 1 ? 'Ein Beitrag wartet' : `${board.entries} Beiträge warten`) : null,
       board.archived ? h('button', { type: 'button', class: 'btn btn-sm', onclick: archive }, icon('archive'), `${board.archived} im Archiv`) : null),
     h('div', { class: 'pb-head-actions' },
@@ -209,10 +212,10 @@ function render() {
       edit && !narrow.matches ? h('button', { type: 'button', class: 'btn btn-primary btn-sm', onclick: () => addNote() }, icon('plus'), 'Zettel anlegen') : null,
       guest && board.notes.length ? h('button', { type: 'button', class: 'btn btn-square btn-sm', 'aria-label': 'Drucken', title: 'Drucken', onclick: paper }, icon('printer')) : null,
       guest ? null : h('button', { type: 'button', class: 'btn btn-square btn-sm', 'aria-label': 'Board-Optionen', 'aria-haspopup': 'menu', onclick: (e) => options(e.currentTarget) }, icon('ellipsis'))));
-  const poll = pollBar(board, edit, act);
+  const round = workshopBar(board, edit, act), poll = pollBar(board, edit, act);
   const page = same ? old.parentElement : h('div', { class: `pb-page${edit ? ' can-edit' : ''}${narrow.matches ? ' is-narrow' : ''}` });
   if (same) for (const e of [...page.children]) if (e !== surface) e.remove();
-  page.prepend(...[head, poll].filter(Boolean));
+  page.prepend(...[head, round, poll].filter(Boolean));
   if (narrow.matches) list(page, canvas);
   else if (board.arrangement === 'columns') row(canvas);
   else surfaceNotes(canvas);
@@ -227,7 +230,7 @@ function render() {
     if (narrow.matches) page.append(h('button', { type: 'button', class: 'btn btn-primary pb-mobile-add', onclick: () => addNote(typeof tab === 'string' ? tab : null) }, icon('plus'), 'Zettel anlegen'),
       canDictate ? h('button', { type: 'button', class: 'btn btn-square pb-mobile-mic', 'aria-label': 'Zettel diktieren', onclick: () => quick(true) }, noteIcon('mic', 'size-5')) : '');
     else {
-      tools.append(tool('sticky-note', 'Zettel', () => addNote()), ...(canDictate ? [h('button', { type: 'button', class: 'btn btn-ghost btn-square btn-sm', 'aria-label': 'Zettel diktieren', title: 'Zettel diktieren (D)', onclick: () => quick(true) }, noteIcon('mic', 'size-4'))] : []), ...(free() ? [] : [tool('table-2', 'Spalte', addColumn)]), tool('square-kanban', 'Board', addBoard), ...(board.arrangement === 'columns' ? [] : [tool('sticky-note', 'Bereich', addZone, 'layout-grid'), tool('pencil', 'Zeichnen', () => { picked.clear(); startInk(); })]), tool('undo-2', 'Rückgängig', () => undo()), tool('history', 'Verlauf', showHistory), h('span', { class: 'pb-tools-line', 'aria-hidden': 'true' }));
+      tools.append(tool('sticky-note', 'Zettel', () => addNote()), ...(canDictate ? [h('button', { type: 'button', class: 'btn btn-ghost btn-square btn-sm', 'aria-label': 'Zettel diktieren', title: 'Zettel diktieren (D)', onclick: () => quick(true) }, noteIcon('mic', 'size-4'))] : []), ...(free() ? [] : [tool('table-2', 'Spalte', addColumn)]), tool('square-kanban', 'Board', addBoard), ...(board.arrangement === 'columns' ? [] : [tool('sticky-note', 'Bereich', addZone, 'layout-grid'), tool('pencil', 'Zeichnen', () => { picked.clear(); startInk(); }), ...(loose().length > 1 ? [h('button', { type: 'button', class: 'btn btn-ghost btn-sm', 'aria-label': 'Aufräumen', title: 'Aufräumen', 'aria-haspopup': 'menu', 'data-menu': 'tidy', onclick: (e) => tidyMenu(e.currentTarget, board, act) }, icon('blocks'), h('span', { class: 'pb-tool-word' }, 'Aufräumen'))] : [])]), tool('undo-2', 'Rückgängig', () => undo()), tool('history', 'Verlauf', showHistory), h('span', { class: 'pb-tools-line', 'aria-hidden': 'true' }));
       if (!same) surface.addEventListener('dblclick', (e) => {
         if (e.target.closest('.pb-note, .pb-col') || board.arrangement === 'columns') return;
         addNote(null, boardPoint(e.clientX, e.clientY));
@@ -236,7 +239,7 @@ function render() {
   }
   if (!narrow.matches) {
     tools.append(...viewTools(), board.notes.length || board.areas.length || board.strokes.length ? h('button', { type: 'button', class: 'btn btn-ghost btn-square btn-sm', 'aria-label': 'Präsentieren', title: 'Präsentieren', onclick: show }, icon('play')) : '');
-    page.append(inkMode() ? inkBar(viewTools().slice(0, 3)) : picked.size && edit ? pickBar(board, { act, redraw: render, swatches, pickBoard: pickFor, frame: addZone }) : tools);
+    page.append(inkMode() ? inkBar(viewTools().slice(0, 3)) : picked.size && edit ? pickBar(board, { act, redraw: render, swatches, pickBoard: pickFor, frame: addZone, tidy: true }) : tools);
     if (edit && !same) lasso(surface, render);
   } else if (picked.size && edit) {
     page.querySelectorAll('.pb-mobile-add, .pb-mobile-mic').forEach((el) => el.remove());
@@ -268,10 +271,11 @@ function columnEl(c, notes) {
   cols.set(key, { el, list });
   el.classList.remove('is-over');
   arrange(list, notes.map(noteEl));
-  const head = h('div', { class: 'pb-col-head', onpointerdown: c.id && !(board.arrangement === 'columns') && canEdit() ? (e) => dragColumn(e, c) : null },
+  const sums = c.id ? columnSums(board, c.id) : null;
+  const head = h('div', { class: `pb-col-head${sums ? ' has-sums' : ''}`, onpointerdown: c.id && !(board.arrangement === 'columns') && canEdit() ? (e) => dragColumn(e, c) : null },
       h('h2', {}, c.title), countEl(c, notes), h('span', { class: 'flex-1' }),
       canEdit() && c.id ? [h('button', { type: 'button', class: 'btn btn-ghost btn-square btn-sm', 'aria-label': `Zettel in „${c.title}“ anlegen`, onclick: () => addNote(c.id) }, icon('plus')),
-        h('button', { type: 'button', class: 'btn btn-ghost btn-square btn-sm', 'aria-label': `Spalte „${c.title}“`, 'aria-haspopup': 'menu', onclick: (e) => columnMenu(e.currentTarget, c) }, icon('ellipsis'))] : null);
+        h('button', { type: 'button', class: 'btn btn-ghost btn-square btn-sm', 'aria-label': `Spalte „${c.title}“`, 'aria-haspopup': 'menu', onclick: (e) => columnMenu(e.currentTarget, c) }, icon('ellipsis'))] : null, sums);
   if (had) el.firstElementChild.replaceWith(head); else el.append(head, list);
   return el;
 }
@@ -284,7 +288,7 @@ function row(canvas) {
 }
 
 function surfaceNotes(canvas) {
-  const all = board.areas.map((a) => zoneEl(a, { edit: canEdit(), act, swatches }));
+  const all = board.areas.map((a) => zoneEl(a, { board, edit: canEdit(), act, swatches }));
   if (!free()) {
     for (const c of board.columns) {
       const el = columnEl(c, inColumn(c.id));
@@ -332,7 +336,7 @@ function whoEl(n) {
 
 /** The element of a note: the one from before, if it would look the same. */
 function noteEl(n) {
-  const key = JSON.stringify([n, isPicked(n.id), writers(n.id), board.poll, isLate(n), ageOf(n)]), had = made.get(n.id);
+  const key = JSON.stringify([n, board.fields, isPicked(n.id), writers(n.id), board.poll, isLate(n), ageOf(n)]), had = made.get(n.id);
   if (had?.key === key) return had.el;
   const el = buildNote(n);
   made.set(n.id, { key, el });
@@ -355,28 +359,31 @@ setInterval(() => { if (board && lates !== null && !document.hidden && !drag && 
 
 function buildNote(n) {
   const edit = canEdit(), age = ageOf(n), child = n.child?.accessible ? n.child : null;
-  const el = h('article', { class: `pb-note${n.done ? ' is-done' : ''}${n.child ? ' is-board' : ''}${isPicked(n.id) ? ' is-picked' : ''}`, 'data-id': n.id, 'data-lean': n.id % 3, 'data-color': n.color, 'data-age': age || null, title: age ? `Seit ${idleDays(n)} Tagen nichts passiert` : null, tabindex: 0, 'aria-label': `Zettel ${n.title}${n.done ? ', erledigt' : ''}${isPicked(n.id) ? ', ausgewählt' : ''}` },
+  const el = h('article', { class: `pb-note${n.done ? ' is-done' : ''}${n.child ? ' is-board' : ''}${isPicked(n.id) ? ' is-picked' : ''}${n.veiled ? ` is-veiled is-${n.veiled}` : ''}`, 'data-id': n.id, 'data-lean': n.id % 3, 'data-color': n.color, 'data-age': age || null, title: age ? `Seit ${idleDays(n)} Tagen nichts passiert` : null, tabindex: 0, 'aria-label': `Zettel ${n.title}${n.done ? ', erledigt' : ''}${isPicked(n.id) ? ', ausgewählt' : ''}` },
     n.cover ? h('img', { class: 'pb-cover', src: `${guest}/bilder/${n.cover}`, alt: '', draggable: 'false' }) : null,
-    h('div', { class: 'pb-note-top' }, n.icon ? h('span', { class: 'pb-icon' }, noteIcon(n.icon, 'size-5')) : null, h('h3', {}, n.title), edit ? h('button', { type: 'button', class: 'pb-more', 'aria-label': `Aktionen für „${n.title}“`, 'aria-haspopup': 'menu', onclick: (e) => noteMenu(e.currentTarget, n) }, icon('ellipsis')) : null),
-    excerpt(n.body) ? h('p', { class: 'pb-text' }, excerpt(n.body)) : null, tagChips(n), voteRow(board, n, reload),
+    h('div', { class: 'pb-note-top' }, n.icon ? h('span', { class: 'pb-icon' }, noteIcon(n.icon, 'size-5')) : null, h('h3', {}, n.title), edit && n.veiled !== 'other' ? h('button', { type: 'button', class: 'pb-more', 'aria-label': `Aktionen für „${n.title}“`, 'aria-haspopup': 'menu', onclick: (e) => noteMenu(e.currentTarget, n) }, icon('ellipsis')) : null),
+    excerpt(n.body) ? h('p', { class: 'pb-text' }, excerpt(n.body)) : null, fieldLine(board, n), tagChips(n), voteRow(board, n, reload),
     child ? [h('div', { class: 'pb-mini', 'aria-hidden': 'true' }, child.columns.map((k) => h('span', {}, Array.from({ length: Math.min(k, 3) }, () => h('i'))))),
       h('div', { class: 'pb-bar', 'aria-hidden': 'true' }, h('i', { at: { width: `${child.total ? 100 * child.done / child.total : 0}%` } })),
       h('div', { class: 'pb-foot' }, h('span', { class: 'pb-progress' }, `${child.done} von ${child.total} erledigt`), h('a', { class: 'pb-open', href: `/board/${child.id}` }, 'Öffnen', icon('arrow-up-right', 'size-3.5')))] : null,
     n.child && !child ? h('p', { class: 'pb-text' }, guest ? 'Dahinter liegt ein eigenes Board.' : 'Zeigt auf ein Board, auf das du keinen Zugriff hast.') : null,
     h('div', { class: 'pb-foot' }, h('div', { class: 'pb-meta' },
       n.due ? h('span', { class: isLate(n) ? 'is-late' : '' }, icon(n.remind === null || n.remind === undefined || n.done ? 'calendar' : 'bell', 'size-3.5'), isLate(n) ? `überfällig, ${dueText(n)}` : dueText(n)) : null,
+      n.veiled === 'mine' ? h('span', {}, icon('eye-off', 'size-3.5'), 'siehst nur du') : null,
+      n.also?.length ? h('span', { title: `Hängt auch auf ${n.also.map((b) => `„${b.board}“`).join(', ')}` }, icon('pin', 'size-3.5'), h('span', { class: 'sr-only' }, 'Hängt auch auf '), n.also.length === 1 ? n.also[0].board : `${n.also.length} Boards`) : null,
       n.repeat ? h('span', { title: ruleText(n.repeat) }, icon('repeat', 'size-3.5'), h('span', { class: 'sr-only' }, ruleText(n.repeat))) : null,
       n.checklist ? h('span', {}, icon('list-checks', 'size-3.5'), `${n.checklist.done} von ${n.checklist.total}`) : null,
       n.files ? h('span', { title: n.files === 1 ? 'Eine Datei' : `${n.files} Dateien` }, icon('paperclip', 'size-3.5'), n.files) : null,
       n.comments ? h('span', { title: n.comments === 1 ? 'Ein Kommentar' : `${n.comments} Kommentare` }, icon('messages-square', 'size-3.5'), n.comments) : null, linkMarks(n),
       writers(n.id).length ? writingEl(writers(n.id)) : null),
     whoEl(n),
-    h('button', { type: 'button', class: 'pb-check', disabled: !edit, 'aria-pressed': String(n.done), 'aria-label': n.done ? `„${n.title}“ wieder öffnen` : `„${n.title}“ auf erledigt setzen`, onclick: () => act('note_done', { note: n.id, done: !n.done }) }, h('span', {}, n.done ? icon('check', 'size-3') : null))));
+    h('button', { type: 'button', class: 'pb-check', disabled: !edit, hidden: Boolean(n.veiled), 'aria-pressed': String(n.done), 'aria-label': n.done ? `„${n.title}“ wieder öffnen` : `„${n.title}“ auf erledigt setzen`, onclick: () => act('note_done', { note: n.id, done: !n.done }) }, h('span', {}, n.done ? icon('check', 'size-3') : null))));
   if (board.notes.length > MANY) el.style.containIntrinsicBlockSize = `auto ${likelyHeight(n)}px`;
-  if (edit && !narrow.matches) el.append(port(n.id));
-  const show = (e) => (isDrawing() ? finish(n.id) : edit && (picked.size || e?.shiftKey || e?.ctrlKey || e?.metaKey) ? pick(n.id, render) : openNote(n.id, { reload }));
+  if (edit && !narrow.matches && !n.veiled) el.append(port(n.id));
+  const covered = () => toast('Der Zettel ist noch verdeckt.');
+  const show = (e) => (n.veiled === 'other' ? covered() : isDrawing() ? finish(n.id) : edit && (picked.size || e?.shiftKey || e?.ctrlKey || e?.metaKey) ? pick(n.id, render) : openNote(n.id, { reload }));
   el.addEventListener('keydown', (e) => { if (e.target !== el) return; if (e.key === 'Enter') show(e); if (e.key === ' ' && edit) { e.preventDefault(); pick(n.id, render); } });
-  if (edit && !narrow.matches) el.addEventListener('pointerdown', (e) => dragNote(e, n, el, show));
+  if (edit && !narrow.matches && n.veiled !== 'other') el.addEventListener('pointerdown', (e) => dragNote(e, n, el, show));
   else el.addEventListener('click', (e) => { if (!e.target.closest('button,a')) show(e); });
   return el;
 }
@@ -520,6 +527,8 @@ export const swatches = (value, pick) => h('div', { class: 'pb-swatches', role: 
 
 function noteMenu(anchor, n) {
   const others = free() ? [] : board.columns.filter((c) => c.id !== n.column_id);
+  if (n.veiled) return menu(anchor, [...others.map((c) => ({ icon: 'arrow-right', text: `Nach „${c.title}“`, run: () => act('note_move', { note: n.id, column: c.id }) })),
+    { node: swatches(n.color, (color) => { closeMenu(); act('note_update', { note: n.id, color }); }) }, { icon: 'trash-2', text: 'Löschen', run: () => act('note_delete', { note: n.id }, 'Verdeckter Zettel gelöscht') }]);
   menu(anchor, [
     { icon: n.done ? 'rotate-ccw' : 'check', text: n.done ? 'Wieder öffnen' : 'Auf erledigt setzen', run: () => act('note_done', { note: n.id, done: !n.done }) },
     n.assignee?.id === app.me.id ? { icon: 'user', text: 'Nicht mehr zuständig sein', run: () => act('note_update', { note: n.id, assignee: '' }) }
@@ -534,6 +543,7 @@ function noteMenu(anchor, n) {
     ...others.map((c) => ({ icon: 'arrow-right', text: `Nach „${c.title}“`, run: () => act('note_move', { note: n.id, column: c.id }) })),
     n.column_id && board.arrangement === 'mixed' ? { icon: 'sticky-note', text: 'Frei auf die Tafel', run: () => { const c = board.columns.find((x) => x.id === n.column_id); return act('note_move', { note: n.id, x: c.x + 290, y: c.y + 60 }); } } : null,
     { icon: 'folder', text: 'Auf ein anderes Board', run: () => otherBoard(n) },
+    { icon: 'pin', text: 'Auch auf ein anderes Board', sub: n.also.length ? `Hängt schon auch auf ${n.also.map((b) => `„${b.board}“`).join(', ')}` : 'Derselbe Zettel an zwei Stellen', run: () => alsoOn(n) },
     { line: true }, { node: swatches(n.color, (color) => { closeMenu(); act('note_update', { note: n.id, color }); }) },
     canAsk(board) ? { icon: 'sparkles', text: 'In Aufgaben zerlegen', sub: 'Mit KI, als Vorschlag', run: () => split(n) } : null,
     { icon: 'image', text: 'Icon oder Bild', run: () => facePicker(n, reload) },
@@ -541,7 +551,7 @@ function noteMenu(anchor, n) {
     { icon: 'copy', text: 'Kopieren', run: () => act('note_copy', { note: n.id }, `„${n.title}“ kopiert`) },
     { icon: 'list-checks', text: 'Auswählen', sub: 'Um mehrere auf einmal zu ändern', run: () => pick(n.id, render) },
     n.done ? { icon: 'archive', text: 'Ins Archiv', run: () => act('notes_change', { notes: [n.id], archived: true }, `„${n.title}“ liegt im Archiv`) } : null, { line: true },
-    { icon: 'trash-2', text: 'Löschen', run: () => deleteNotes([n], `„${n.title}“`, act) },
+    { icon: 'trash-2', text: n.also.length ? 'Von diesem Board nehmen' : 'Löschen', sub: n.also.length ? 'Auf den anderen bleibt er hängen' : null, run: () => deleteNotes([n], `„${n.title}“`, act) },
   ]);
 }
 
@@ -552,6 +562,17 @@ const linkBoard = (n) => pickBoard(`„${n.title}“ mit einem Board verknüpfen
   allowed: (b) => b.id !== board.id, pick: (b) => act('note_link_board', { note: n.id, board: b.id }, `„${n.title}“ zeigt jetzt auf „${b.title}“`) });
 const otherBoard = (n) => pickBoard('Auf ein anderes Board', { button: 'Hierhin', none: 'Es gibt kein anderes Board, das du bearbeiten darfst.',
   allowed: (b) => b.id !== board.id && mayEdit(b) && b.id !== n.child?.id, pick: (b) => act('note_move', { note: n.id, board: b.id }, `„${n.title}“ liegt jetzt auf „${b.title}“`) });
+
+/** The same note on one more board. To take that back belongs over there. */
+export function alsoOn(n, done) {
+  pickBoard(`„${n.title}“ auch auf ein anderes Board`, { button: 'Hierhin', none: 'Es gibt kein anderes Board, das du bearbeiten darfst.',
+    allowed: (b) => b.id !== board.id && mayEdit(b) && b.id !== n.child?.id && !n.also.some((x) => x.board_id === b.id), pick: async (b) => {
+      const made = await api('note_also', { note: n.id, board: b.id });
+      toast(`„${n.title}“ hängt jetzt auch auf „${b.title}“`, false, { text: 'Rückgängig', run: async () => { await api('note_delete', { note: made.id }); await reload(); await done?.(); } });
+      await reload();
+      await done?.();
+    } });
+}
 
 function limit(c) {
   ask('Höchstzahl der Zettel', `Höchstens so viele in „${c.title}“, leer hebt sie auf`, c.max_notes ? String(c.max_notes) : '', 'Speichern', (n) => act('column_update', { column: c.id, max_notes: Number(n) || 0 }));
@@ -584,6 +605,8 @@ const paper = () => openPrint(board, narrow.matches);
 const ai = () => aiDialog(board, { act, edit: canEdit(), admin: app.me.is_admin });
 const hasAi = () => Boolean(board.ai && (canAsk(board) || (board.role === 'manage' && (board.ai.host || app.me.is_admin))));
 export const split = (n) => splitDialog(board, n, act);
+const fields = () => fieldsDialog(board, act);
+const round = () => workshopDialog(board, act);
 const vote = () => pollDialog(board, act);
 
 function options(anchor) {
@@ -593,6 +616,8 @@ function options(anchor) {
     ...(canEdit() ? [{ title: 'Anordnung' }, ...kinds.map(([v, text, sub]) => ({ text, sub, checked: board.arrangement === v, run: () => set(v) })), { line: true },
       { icon: 'pencil', text: 'Board umbenennen', run: () => ask('Board umbenennen', 'Titel', board.title, 'Speichern', (title) => act('board_update', { board: board.id, title })) }] : []),
     canEdit() && !board.poll?.running ? { icon: 'circle-check', text: 'Abstimmen', sub: 'Punkte auf Zettel kleben', run: vote } : null,
+    canEdit() && !board.workshop ? { icon: 'alarm-clock', text: 'Runde mit Uhr', sub: 'Auch mit verdeckten Zetteln', run: round } : null,
+    canEdit() ? { icon: 'text-cursor-input', text: 'Felder', sub: board.fields.length ? board.fields.map((f) => f.name).join(', ') : 'Betrag, Stunden, Ort, mit Summe', run: fields } : null,
     canEdit() || board.rules ? { icon: 'sliders-horizontal', text: 'Regeln', sub: board.rules ? (board.rules === 1 ? 'Eine Regel' : `${board.rules} Regeln`) : 'Was von selbst geschieht', run: rules } : null,
     canEdit() ? { icon: 'palette', text: 'Verblassen', sub: board.fade_after ? (board.fade_after === 1 ? 'Nach einem Tag ohne Änderung' : `Nach ${board.fade_after} Tagen ohne Änderung`) : 'Zeigt, was liegen bleibt', run: fading } : null,
     hasAi() ? { icon: 'sparkles', text: 'KI', sub: canAsk(board) ? 'Zusammenfassen, aus Text Zettel machen' : 'Ausgeschaltet', run: ai } : null,
@@ -664,6 +689,8 @@ export function boardCommands() {
     wide ? { icon: 'play', text: 'Präsentieren', words: 'präsentation vorführen beamer zeigen', run: show } : null,
     edit && !board.poll?.running ? { icon: 'circle-check', text: 'Abstimmung beginnen', words: 'abstimmen punkte voting priorisieren', run: vote } : null,
     hasAi() ? { icon: 'sparkles', text: 'KI', words: 'zusammenfassen ki künstliche intelligenz protokoll text claude', run: ai } : null,
+    edit && !board.workshop ? { icon: 'alarm-clock', text: 'Runde mit Uhr beginnen', words: 'workshop timer uhr verdeckt zeit retro brainstorming', run: round } : null,
+    edit ? { icon: 'text-cursor-input', text: 'Felder', words: 'eigene felder betrag summe kosten stunden zahl', run: fields } : null,
     { icon: 'printer', text: 'Board drucken', words: 'pdf papier ausschneiden liste', run: paper },
     board.role === 'manage' ? { icon: 'send', text: 'Webhooks', words: 'n8n automatik dienst melden', run: () => hooksDialog(board) } : null,
     { icon: 'download', text: 'Board exportieren', words: 'zip markdown json', run: () => location.assign(`/export/${board.id}`) },

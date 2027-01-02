@@ -1,5 +1,6 @@
 // For boards with many notes: choosing several, filtering, tags, notes that
 // come again, templates and the archive.
+import { ways } from './tidy.js';
 import { importDialog } from './import.js';
 import { h, icon, noteIcon, api, toast, menu, closeMenu, dialog, ask, face, dateText, timeText, COLORS } from './ui.js';
 import { boardPoint } from './view.js';
@@ -74,7 +75,7 @@ export function pick(id, redraw) {
 }
 
 /** The bar that takes the place of the tools while notes are chosen. */
-export function pickBar(board, { act, redraw, swatches, pickBoard, frame }) {
+export function pickBar(board, { act, redraw, swatches, pickBoard, frame, tidy }) {
   const notes = board.notes.filter((n) => picked.has(n.id)), ids = notes.map((n) => n.id), n = ids.length;
   const word = n === 1 ? 'Ein Zettel' : `${n} Zettel`;
   const change = (args, text, keep = true) => { closeMenu(); if (!keep) picked.clear(); return act('notes_change', { notes: ids, ...args }, `${word}: ${text}`); };
@@ -84,6 +85,7 @@ export function pickBar(board, { act, redraw, swatches, pickBoard, frame }) {
   const more = (e) => menu(e.currentTarget, [
     { icon: 'folder', text: 'Auf ein anderes Board', run: () => pickBoard(word, (b) => change({ board: b.id }, `jetzt auf „${b.title}“`, false)) },
     frame && board.arrangement !== 'columns' && notes.some((x) => board.arrangement === 'free' || !x.column_id) ? { icon: 'layout-grid', text: 'Bereich darum legen', run: () => frame(notes.filter((x) => board.arrangement === 'free' || !x.column_id).map((x) => x.id)) } : null,
+    ...(tidy && board.arrangement !== 'columns' && n > 1 && notes.every((x) => board.arrangement === 'free' || !x.column_id) ? [{ line: true }, ...ways(board, act, { notes: ids }), { line: true }] : []),
     done ? { icon: 'archive', text: 'Ins Archiv', run: () => change({ archived: true }, 'im Archiv', false) } : null,
     { icon: 'list-checks', text: 'Alle auswählen', run: () => { board.notes.filter(passes).forEach((x) => picked.add(x.id)); redraw(); } },
     { line: true },

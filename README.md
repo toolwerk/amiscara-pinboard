@@ -4,7 +4,7 @@ Kanban-Board und Notizzettel auf einer großen Tafel. Zettel hängen frei oder s
 
 ![Board mit drei Spalten, freien Zetteln und einem Unterboard](docs/bilder/board-hell.png)
 
-**Stand:** Version 0.16.0. Alles im Einzelnen erklärt das [Handbuch](docs/README.md), was noch kommt, steht im [Umsetzungsplan](docs/umsetzungsplan.md).
+**Stand:** Version 0.17.0. Alles im Einzelnen erklärt das [Handbuch](docs/README.md), was noch kommt, steht im [Umsetzungsplan](docs/umsetzungsplan.md).
 
 ## Was es kann
 
@@ -17,10 +17,14 @@ Kanban-Board und Notizzettel auf einer großen Tafel. Zettel hängen frei oder s
 - [Zeichnen](docs/zeichnen.md) mit Maus, Finger oder Stift, auch über Zettel hinweg
 - [Dateien](docs/anhaenge.md) an jedem Zettel
 - Jeder Zettel kann [selbst ein Board sein](docs/boards.md#boards-in-boards) und zeigt dann „n von y erledigt“
+- [Ein Zettel auf mehreren Boards](docs/mehrere-boards.md): beim Projekt und im Wochenplan, Inhalt und Haken überall gleich
+- [Eigene Felder](docs/felder.md) wie Betrag oder Stunden, mit Summe je Spalte und Board
+- [Aufräumen per Knopf](docs/aufraeumen.md): nebeneinander, nach Farbe, Schlagwort, Person oder Fälligkeit
 - [Schlagworte, Filter, Mehrfachauswahl und Archiv](docs/viele-zettel.md) für volle Tafeln, und [was liegen bleibt, verblasst](docs/viele-zettel.md#verblassen)
 - [Vorlagen und Zettel, die wiederkommen](docs/vorlagen-und-wiederholung.md)
 - [Kalender](docs/kalender.md) über alle Boards, [im eigenen Kalender abonnierbar](docs/kalender-abo.md), und [Wochenrückblick](docs/rueckblick.md), auch montags per Mail
 - [Regeln pro Board](docs/regeln.md): „Kommt ein Zettel in ‚In Arbeit‘, wird zuständig, wer ihn bewegt“, auch nach Zeit: „Drei Tage überfällig, dann rosa“
+- [Runde mit Uhr und verdeckten Zetteln](docs/workshop.md): erst schreiben alle für sich, dann wird aufgedeckt
 - [Abstimmen mit Punkten](docs/abstimmen.md) und die Zettel nach dem Ergebnis ordnen
 - [Präsentieren](docs/praesentieren.md): die Tafel am Beamer, Bereich für Bereich
 - [Drucken und PDF](docs/drucken.md): die Tafel zum Aushängen, Zettel zum Ausschneiden oder eine Liste
@@ -73,6 +77,10 @@ Kanban-Board und Notizzettel auf einer großen Tafel. Zettel hängen frei oder s
 | ![Die Seite am Handy und der Aushang mit QR-Code](docs/bilder/mitmachen.png) | ![Tafel mit eingekreistem Zettel und gezeichnetem Pfeil](docs/bilder/zeichnen.png) |
 | **KI zerlegt einen Zettel** | **Mail ans Board** |
 | ![Vorschläge der KI mit Häkchen zum Auswählen](docs/bilder/ki-aufgaben.png) | ![Die Adresse eines Boards im Dialog Teilen](docs/bilder/mail-ans-board.png) |
+| **Runde mit verdeckten Zetteln** | **Eigene Felder mit Summe** |
+| ![Tafel mit Uhr und verdeckten Zetteln](docs/bilder/runde.png) | ![Board mit Beträgen und Summen](docs/bilder/felder.png) |
+| **Aufräumen** | **Ein Zettel auf mehreren Boards** |
+| ![Freie Zettel, nach Farbe geordnet](docs/bilder/aufraeumen.png) | ![Zettel, der auch auf einem anderen Board hängt](docs/bilder/mehrere-boards.png) |
 | **Was liegen bleibt, verblasst** | **Kalender abonnieren** |
 | ![Tafel, auf der länger unberührte Zettel ihre Farbe verlieren](docs/bilder/verblassen.png) | ![Dialog mit der Adresse für den eigenen Kalender](docs/bilder/kalender-abo.png) |
 | **Drucken** | **Webhooks** |

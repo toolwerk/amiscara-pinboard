@@ -1,7 +1,7 @@
 // One note, open: text, checklist, images, links and history.
 import { h, icon, noteIcon, api, toast, modal, closeButton, dateText, dueText, today, guest, mayEdit } from './ui.js';
 import { facePicker, readImage } from './face.js';
-import { ageOf, idleDays, current, changeRow, swatches, setOpened, split } from './board.js';
+import { ageOf, idleDays, current, changeRow, swatches, setOpened, split, alsoOn } from './board.js';
 import { write, writers } from './live.js';
 import { linkRows, refreshLists } from './links.js';
 import { canDictate, listen, weave, NOTHING } from './speech.js';
@@ -10,6 +10,7 @@ import { assigneeSelect, helperPicker, talk } from './talk.js';
 import { tagEditor, repeatSelect, remindSelect, remindText, ruleText, deleteNotes } from './many.js';
 import { arrowRows } from './draw.js';
 import { canAsk } from './ai.js';
+import { fieldRows } from './fields.js';
 
 export async function openNote(id, { reload, fresh = false }) {
   // `base` is the text the writing began with, `draft` what stands in the
@@ -142,7 +143,7 @@ export async function openNote(id, { reload, fresh = false }) {
     const field = comments.el.contains(document.activeElement) ? document.activeElement : null;
     const marked = field?.matches('textarea') ? [field.selectionStart, field.selectionEnd] : null;
     const places = [box, ...box.children].map((el) => el.scrollTop);
-    const board = current(), may = mayEdit(board), say = !guest && board && board.role !== 'read';
+    const board = current(), may = mayEdit(board), lying = note.veiled === 'mine', say = !guest && !lying && board && board.role !== 'read';
     box.style.setProperty('--paper', `var(--n-${note.color})`);
     const title = h('textarea', { class: 'pb-title', 'aria-label': 'Titel', rows: 1, maxlength: 200, onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } }, onchange: (e) => e.target.value.trim() && change({ title: e.target.value }) }, note.title);
     title.readOnly = !may;
@@ -169,7 +170,9 @@ export async function openNote(id, { reload, fresh = false }) {
     const arrows = arrowRows(id, may, (other) => { d.close(); openNote(other, { reload }); }, async () => { await reload(); await load(); });
     box.replaceChildren(
       h('div', { class: 'pb-note-main' }, h('div', { class: 'pb-note-top-close' }, closeButton()), h('div', { class: 'pb-hint' }, `Zettel ${note.id}, ${board?.title || ''}${column && board.arrangement !== 'free' ? ` / ${column.title}` : ''}${note.archived ? ', im Archiv' : note.done ? ', erledigt' : ''}${board && ageOf(note) ? `, seit ${idleDays(note)} Tagen nichts passiert` : ''}`), note.cover ? h('img', { class: 'pb-cover-large', src: `${guest}/bilder/${note.cover}`, alt: 'Titelbild' }) : null, title, h('p', { class: 'pb-hint pb-others', role: 'status', hidden: true }), text, file,
-        may && !editing ? h('div', { class: 'pb-actions' },
+        lying ? h('p', { class: 'pb-hint' }, 'Der Zettel liegt verdeckt. Bis jemand aufdeckt, siehst nur du, was darauf steht.') : null,
+        may && lying && !editing ? h('div', { class: 'pb-actions' }, h('button', { type: 'button', class: 'btn btn-primary btn-sm', onclick: () => { edit(true); box.querySelector('.pb-area').focus(); } }, icon('pencil'), 'Text bearbeiten')) : null,
+        may && !lying && !editing ? h('div', { class: 'pb-actions' },
           note.archived ? h('button', { type: 'button', class: 'btn btn-sm', onclick: async () => { await api('notes_change', { notes: [id], archived: false }); await load(); } }, icon('archive'), 'Aus dem Archiv holen') : null,
           h('button', { type: 'button', class: `btn btn-sm${note.done ? '' : ' btn-primary'}`, onclick: done }, icon(note.done ? 'rotate-ccw' : 'check'), note.done ? 'Wieder öffnen' : 'Auf erledigt setzen'),
           h('button', { type: 'button', class: 'btn btn-sm', onclick: () => { edit(true); box.querySelector('.pb-area').focus(); } }, icon('pencil'), 'Text bearbeiten'),
@@ -177,9 +180,9 @@ export async function openNote(id, { reload, fresh = false }) {
           h('button', { type: 'button', class: 'btn btn-sm', onclick: () => file.click() }, icon('paperclip'), 'Bild oder Datei'),
           canAsk(board) && !note.archived ? h('button', { type: 'button', class: 'btn btn-sm', onclick: () => { const n = note; d.close(); split(n); } }, icon('sparkles'), 'In Aufgaben zerlegen') : null,
           note.child ? null : h('button', { type: 'button', class: 'btn btn-sm', onclick: async () => { await api('note_to_board', { note: id }); await load(); } }, icon('square-kanban'), 'In Board verwandeln')) : null,
-        note.file_list.length ? h('section', { class: 'pb-files' }, h('h2', { class: 'pb-side-title' }, 'Dateien'), fileRows(may)) : null, comments.el),
+        note.file_list.length ? h('section', { class: 'pb-files' }, h('h2', { class: 'pb-side-title' }, 'Dateien'), fileRows(may)) : null, lying ? null : comments.el),
       h('aside', { class: 'pb-note-side' }, h('div', { class: 'pb-actions' }, h('h2', { class: 'pb-side-title flex-1' }, 'Eigenschaften'), closeButton()),
-        h('div', {},
+        lying ? h('div', {}, row('Farbe', swatches(note.color, (color) => change({ color })))) : h('div', {},
           guest && !note.assignee ? null : row('Zuständig', may ? assigneeSelect(note, (assignee) => change({ assignee })) : note.assignee?.name || 'niemand'),
           may || note.helpers.length ? row('Helfer', may ? helperPicker(note.helpers, (board?.members || []).filter((m) => m.id !== note.assignee?.id), (helpers) => change({ helpers })) : h('span', { class: 'pb-side-value' }, note.helpers.map((p) => p.name).join(', '))) : null,
           row('Fällig', may ? h('input', { type: 'date', class: 'input w-auto', 'aria-label': 'Fällig', value: note.due || '', onchange: (e) => change({ due: e.target.value }) }) : note.due ? dueText(note) : 'kein Datum'),
@@ -192,13 +195,16 @@ export async function openNote(id, { reload, fresh = false }) {
             await load();
           } }, h('option', { value: '', selected: !note.column_id }, board.arrangement === 'columns' ? 'Ohne Spalte' : 'Frei auf der Tafel'), board.columns.map((c) => h('option', { value: c.id, selected: c.id === note.column_id }, c.title)))) : null,
           may || note.tags.length ? row('Schlagworte', may ? tagEditor(note, board, change) : note.tags.join(', ')) : null,
+          ...fieldRows(board, note, may, load),
           may ? row('Farbe', swatches(note.color, (color) => change({ color }))) : null,
           may ? row('Icon oder Bild', h('button', { type: 'button', class: 'btn btn-sm', onclick: () => facePicker(note, load) }, note.icon ? noteIcon(note.icon) : icon('image'), note.icon || note.cover ? 'Ändern' : 'Wählen')) : null,
           note.child?.accessible ? row(h('span', {}, 'Board', h('small', {}, `${note.child.done} von ${note.child.total} erledigt`)), h('a', { class: 'btn btn-sm', href: `/board/${note.child.id}` }, 'Öffnen')) : null),
-        may || note.links.length ? h('div', {}, h('h2', { class: 'pb-side-title' }, 'Verknüpft'), linkRows({ ...note, repo: board?.repo?.repo }, may, load)) : null,
+        !guest && !lying && (may || note.also.length) ? h('div', {}, h('h2', { class: 'pb-side-title' }, 'Hängt auch auf'), note.also.map((b) => h('div', { class: 'pb-row' }, icon('pin'), h('div', {}, h('a', { class: 'pb-link', href: `/board/${b.board_id}?zettel=${b.note}` }, b.board)))),
+          may ? h('button', { type: 'button', class: 'btn btn-sm', onclick: () => alsoOn(note, load) }, icon('plus'), 'Auf ein weiteres Board') : null) : null,
+        (may && !lying) || note.links.length ? h('div', {}, h('h2', { class: 'pb-side-title' }, 'Verknüpft'), linkRows({ ...note, repo: board?.repo?.repo }, may, load)) : null,
         arrows.length ? h('div', {}, h('h2', { class: 'pb-side-title' }, 'Pfeile'), arrows) : null,
         guest ? null : h('div', {}, h('h2', { class: 'pb-side-title' }, 'Verlauf'), h('ul', { class: 'pb-changes' }, note.history.map((c) => changeRow(c, () => load().catch(() => d.close()))))),
-        may ? h('div', { class: 'pb-actions' }, h('button', { type: 'button', class: 'btn btn-sm', onclick: () => deleteNotes([note], `„${note.title}“`, async (op, args, say) => { await api(op, args); d.close(); toast(say, false, { text: 'Rückgängig', run: async () => { await api('undo', { board: note.board_id }); reload(); } }); }) }, icon('trash-2'), 'Zettel löschen')) : null));
+        may && !lying ? h('div', { class: 'pb-actions' }, h('button', { type: 'button', class: 'btn btn-sm', onclick: () => deleteNotes([note], `„${note.title}“`, async (op, args, say) => { await api(op, args); d.close(); toast(say, false, { text: 'Rückgängig', run: async () => { await api('undo', { board: note.board_id }); reload(); } }); }) }, icon('trash-2'), note.also?.length ? 'Von diesem Board nehmen' : 'Zettel löschen')) : null));
     comments.show(note.comment_list, say, note.links);
     [box, ...box.children].forEach((el, i) => { el.scrollTop = places[i] || 0; });
     if (marked) { field.focus({ preventScroll: true }); field.setSelectionRange(...marked); }

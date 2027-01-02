@@ -9,7 +9,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
-use super::{boards, notes};
+use super::{boards, notes, twins};
 use crate::auth::Principal;
 use crate::ctx::{Ctx, Role};
 use crate::error::{CoreError, Result};
@@ -257,14 +257,14 @@ pub fn area_delete(ctx: &Ctx, a: AreaArgs) -> Result<Value> {
 pub(super) fn files_of(ctx: &Ctx, note: i64) -> Result<Vec<Value>> {
     let mut stmt = ctx.tx.prepare("SELECT f.id, f.name, f.size, f.created_at, a.name FROM files f JOIN accounts a ON a.id = f.account_id WHERE f.note_id = ?1 AND f.deleted_at IS NULL ORDER BY f.created_at, f.id")?;
     Ok(stmt
-        .query_map([note], |r| {
+        .query_map([twins::root(ctx, note)?], |r| {
             Ok(json!({"id": r.get::<_, String>(0)?, "name": r.get::<_, String>(1)?, "size": r.get::<_, i64>(2)?, "at": r.get::<_, String>(3)?, "account": r.get::<_, String>(4)?}))
         })?
         .collect::<rusqlite::Result<_>>()?)
 }
 
 pub(super) fn file_count(ctx: &Ctx, note: i64) -> Result<i64> {
-    Ok(ctx.tx.prepare_cached("SELECT COUNT(*) FROM files WHERE note_id = ?1 AND deleted_at IS NULL")?.query_row([note], |r| r.get(0))?)
+    Ok(ctx.tx.prepare_cached("SELECT COUNT(*) FROM files WHERE note_id = ?1 AND deleted_at IS NULL")?.query_row([twins::root(ctx, note)?], |r| r.get(0))?)
 }
 
 /// A name without a path, for people and for file systems.
@@ -290,7 +290,7 @@ fn keep(ctx: &Ctx, note: i64, name: &str, bytes: &[u8]) -> Result<(String, Strin
     let sum: String = Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect();
     let size = i64::try_from(bytes.len()).unwrap_or(i64::MAX);
     ctx.tx.execute("INSERT OR IGNORE INTO file_data (sha256, bytes) VALUES (?1,?2)", params![sum, bytes])?;
-    ctx.tx.execute("INSERT INTO files (id, note_id, account_id, name, size, sha256, created_at) VALUES (?1,?2,?3,?4,?5,?6,?7)", params![id, note, ctx.who.id, name, size, sum, util::now()])?;
+    ctx.tx.execute("INSERT INTO files (id, note_id, account_id, name, size, sha256, created_at) VALUES (?1,?2,?3,?4,?5,?6,?7)", params![id, twins::root(ctx, note)?, ctx.who.id, name, size, sum, util::now()])?;
     ctx.created("files", id.clone());
     Ok((id, name))
 }
@@ -320,6 +320,7 @@ pub fn file_add(ctx: &Ctx, a: FileAddArgs) -> Result<Value> {
 fn file(ctx: &Ctx, id: &str, role: Role) -> Result<(String, i64, String)> {
     let missing = || CoreError::NotFound("Diese Datei gibt es nicht.".into());
     let (note, name): (i64, String) = ctx.tx.query_row("SELECT note_id, name FROM files WHERE id = ?1 AND deleted_at IS NULL", [id], |r| Ok((r.get(0)?, r.get(1)?))).optional()?.ok_or_else(missing)?;
+    let note = twins::reach(ctx, note, role)?;
     let board = notes::board_of(ctx, note, role).map_err(|e| if e == CoreError::Forbidden { e } else { missing() })?;
     Ok((board, note, name))
 }
@@ -358,7 +359,7 @@ pub fn file_delete(ctx: &Ctx, a: FileArgs) -> Result<Value> {
 /// The copies share the content.
 pub(super) fn copy_files(ctx: &Ctx, from: i64, to: i64) -> Result<()> {
     let mut stmt = ctx.tx.prepare("SELECT id FROM files WHERE note_id = ?1 AND deleted_at IS NULL")?;
-    for old in stmt.query_map([from], |r| r.get::<_, String>(0))?.collect::<rusqlite::Result<Vec<_>>>()? {
+    for old in stmt.query_map([twins::root(ctx, from)?], |r| r.get::<_, String>(0))?.collect::<rusqlite::Result<Vec<_>>>()? {
         let id = util::new_id();
         ctx.tx.execute("INSERT INTO files (id, note_id, account_id, name, size, sha256, created_at) SELECT ?1, ?2, account_id, name, size, sha256, ?4 FROM files WHERE id = ?3", params![id, to, old, util::now()])?;
         ctx.created("files", id);
@@ -368,7 +369,7 @@ pub(super) fn copy_files(ctx: &Ctx, from: i64, to: i64) -> Result<()> {
 
 /// For the export of a board: id, name and content.
 pub(super) fn files_on(ctx: &Ctx, board: &str) -> Result<Vec<(String, String, Vec<u8>)>> {
-    let mut stmt = ctx.tx.prepare("SELECT f.id, f.name, d.bytes FROM files f JOIN file_data d ON d.sha256 = f.sha256 JOIN notes n ON n.id = f.note_id WHERE n.board_id = ?1 AND n.deleted_at IS NULL AND f.deleted_at IS NULL")?;
+    let mut stmt = ctx.tx.prepare("SELECT f.id, f.name, d.bytes FROM files f JOIN file_data d ON d.sha256 = f.sha256 JOIN notes n ON f.note_id = COALESCE(n.twin, n.id) WHERE n.board_id = ?1 AND n.deleted_at IS NULL AND f.deleted_at IS NULL")?;
     Ok(stmt.query_map([board], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<rusqlite::Result<_>>()?)
 }
 

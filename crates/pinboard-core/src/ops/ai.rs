@@ -256,7 +256,7 @@ fn board_text(ctx: &Ctx, board: &str) -> Result<String> {
     let title: String = ctx.tx.query_row("SELECT title FROM boards WHERE id = ?1", [board], |r| r.get(0))?;
     let mut out = format!("# {title}\nToday: {}\n", util::day(0));
     let mut stmt = ctx.tx.prepare(
-        "SELECT c.title, n.title, n.body, n.done, n.due, n.due_time, a.name, n.tags, (SELECT group_concat(w.name || ': ' || substr(k.body, 1, 300), char(10)) FROM comments k JOIN accounts w ON w.id = k.account_id WHERE k.note_id = n.id AND k.deleted_at IS NULL)
+        "SELECT c.title, n.title, n.body, n.done, n.due, n.due_time, a.name, n.tags, (SELECT group_concat(w.name || ': ' || substr(k.body, 1, 300), char(10)) FROM comments k JOIN accounts w ON w.id = k.account_id WHERE k.note_id = COALESCE(n.twin, n.id) AND k.deleted_at IS NULL)
          FROM notes n LEFT JOIN columns c ON c.id = n.column_id AND c.deleted_at IS NULL LEFT JOIN accounts a ON a.id = n.assignee_id
          WHERE n.board_id = ?1 AND n.deleted_at IS NULL AND n.archived_at IS NULL ORDER BY c.x IS NULL, c.x, c.id, n.pos, n.id")?;
     let mut rows = stmt.query([board])?;

@@ -9,7 +9,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use time::{Date, Duration, Month, Weekday};
 
-use super::{boards, draw, notes, rules, talk};
+use super::{boards, draw, fields, notes, rules, talk, twins};
 use crate::ctx::{Ctx, Role};
 use crate::error::{CoreError, Result};
 use crate::{Channel, Core, util};
@@ -91,7 +91,7 @@ pub fn tag_list(ctx: &Ctx, a: TagArgs) -> Result<Value> {
 // ---- several notes at once
 
 /// The notes, each once, and the board they lie on.
-fn same_board(ctx: &Ctx, ids: &[i64]) -> Result<(String, Vec<i64>)> {
+fn same_board(ctx: &Ctx, ids: &[i64], board_of: fn(&Ctx, i64, Role) -> Result<String>) -> Result<(String, Vec<i64>)> {
     let mut seen = Vec::new();
     for id in ids {
         if !seen.contains(id) {
@@ -102,9 +102,9 @@ fn same_board(ctx: &Ctx, ids: &[i64]) -> Result<(String, Vec<i64>)> {
         return Err(CoreError::Invalid(format!("Höchstens {MAX_NOTES} Zettel auf einmal.")));
     }
     let first = *seen.first().ok_or_else(|| CoreError::Invalid("Nenne mindestens einen Zettel.".into()))?;
-    let board = notes::board_of(ctx, first, Role::Edit)?;
+    let board = board_of(ctx, first, Role::Edit)?;
     for id in &seen {
-        if notes::board_of(ctx, *id, Role::Edit)? != board {
+        if board_of(ctx, *id, Role::Edit)? != board {
             return Err(CoreError::Invalid("Die Zettel liegen auf verschiedenen Boards.".into()));
         }
     }
@@ -150,7 +150,7 @@ pub struct ChangeArgs {
 }
 
 pub fn change(ctx: &Ctx, a: ChangeArgs) -> Result<Value> {
-    let (board, ids) = same_board(ctx, &a.notes)?;
+    let (board, ids) = same_board(ctx, &a.notes, notes::board_of)?;
     let mut parts: Vec<String> = Vec::new();
     for id in &ids {
         let id = *id;
@@ -220,7 +220,10 @@ pub struct DeleteArgs {
 }
 
 pub fn delete(ctx: &Ctx, a: DeleteArgs) -> Result<Value> {
-    let (board, ids) = same_board(ctx, &a.notes)?;
+    let (board, ids) = same_board(ctx, &a.notes, notes::board_at)?;
+    for id in &ids {
+        notes::own_if_covered(ctx, *id)?;
+    }
     let (at, mut boards, mut left) = (util::now(), 0, Vec::new());
     for id in &ids {
         let gone = notes::remove(ctx, *id, a.with_boards, &at)?;
@@ -244,7 +247,7 @@ fn copy_note(ctx: &Ctx, from: i64, board: &str, column: Option<&str>) -> Result<
         |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?)))?;
     let id = notes::insert(ctx, board, &title, "", &color)?;
     let mut stmt = ctx.tx.prepare("SELECT id FROM images WHERE note_id = ?1")?;
-    let images: Vec<String> = stmt.query_map([from], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+    let images: Vec<String> = stmt.query_map([twins::root(ctx, from)?], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
     let mut new_cover = None;
     for old in images {
         let is_cover = cover.as_deref() == Some(old.as_str());
@@ -262,6 +265,7 @@ fn copy_note(ctx: &Ctx, from: i64, board: &str, column: Option<&str>) -> Result<
         "UPDATE notes SET body = ?2, x = ?3, y = ?4, icon = ?5, cover_image_id = ?6, tags = ?7 WHERE id = ?1",
         params![id, util::uncheck(&body), x, y, icon, new_cover, tags])?;
     draw::copy_files(ctx, from, id)?;
+    ctx.tx.execute("UPDATE notes SET fields = (SELECT fields FROM notes WHERE id = ?2) WHERE id = ?1 AND board_id = (SELECT board_id FROM notes WHERE id = ?2)", [id, from])?;
     if let Some(c) = column {
         ctx.tx.execute(
             "UPDATE notes SET column_id = ?2, pos = (SELECT COALESCE(MAX(pos), 0) + 1 FROM notes WHERE column_id = ?2 AND deleted_at IS NULL) WHERE id = ?1", params![id, c])?;
@@ -270,7 +274,7 @@ fn copy_note(ctx: &Ctx, from: i64, board: &str, column: Option<&str>) -> Result<
 }
 
 /// Where an open copy of a note belongs: not among the finished ones.
-fn open_column(ctx: &Ctx, note: i64, board: &str) -> Result<Option<String>> {
+pub(super) fn open_column(ctx: &Ctx, note: i64, board: &str) -> Result<Option<String>> {
     let (column, prev): (Option<String>, Option<String>) = ctx.tx.query_row("SELECT column_id, prev_column FROM notes WHERE id = ?1", [note], |r| Ok((r.get(0)?, r.get(1)?)))?;
     let done = boards::done_column(ctx.tx, board)?;
     if column.is_none() || column != done {
@@ -354,13 +358,16 @@ fn copy_board(ctx: &Ctx, from: &str, title: &str, people: Option<&str>, made: &m
         columns.insert(old, new);
     }
     rules::copy(ctx, from, &id, &columns)?;
+    let own = fields::copy(ctx, from, &id)?;
     let mut stmt = ctx.tx.prepare("SELECT id, child_board_id FROM notes WHERE board_id = ?1 AND deleted_at IS NULL AND archived_at IS NULL ORDER BY pos, id")?;
     let rows: Vec<(i64, Option<String>)> = stmt.query_map([from], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
-    let mut twins = HashMap::new();
+    let mut copies = HashMap::new();
     for (old, child) in rows {
         let column = open_column(ctx, old, from)?.and_then(|c| columns.get(&c).cloned());
         let note = copy_note(ctx, old, &id, column.as_deref())?;
-        twins.insert(old, note);
+        copies.insert(old, note);
+        let says: String = ctx.tx.query_row("SELECT fields FROM notes WHERE id = ?1", [old], |r| r.get(0))?;
+        ctx.tx.execute("UPDATE notes SET fields = ?2 WHERE id = ?1", params![note, own.iter().fold(says, |t, (a, b)| t.replace(a, b))])?;
         let Some(child) = child.filter(|c| ctx.role(c).is_ok()) else { continue };
         let copy = match made.get(&child) {
             Some(c) => c.clone(),
@@ -372,7 +379,7 @@ fn copy_board(ctx: &Ctx, from: &str, title: &str, people: Option<&str>, made: &m
         ctx.tx.execute("UPDATE notes SET child_board_id = ?2 WHERE id = ?1", params![note, copy])?;
     }
     for a in draw::arrows_of(ctx, from)? {
-        let twin = |key: &str| a[key].as_i64().and_then(|n| twins.get(&n));
+        let twin = |key: &str| a[key].as_i64().and_then(|n| copies.get(&n));
         if let (Some(f), Some(t)) = (twin("from"), twin("to")) {
             let arrow = util::new_id();
             ctx.tx.execute("INSERT INTO arrows (id, from_note, to_note, label, created_at) VALUES (?1,?2,?3,?4,?5)", params![arrow, f, t, a["label"].as_str(), util::now()])?;
@@ -496,6 +503,7 @@ pub(super) fn come_again(ctx: &Ctx, note: i64) -> Result<()> {
     ctx.tx.execute(
         "UPDATE notes SET due = ?2, repeat = ?3, assignee_id = ?4, child_board_id = ?5, x = x + ?6, y = y + ?6, helpers = ?7,
            (due_time, remind, remind_by) = (SELECT due_time, remind, remind_by FROM notes WHERE id = ?8) WHERE id = ?1", params![id, iso(next), rule, assignee, child, step, helpers, note])?;
+    twins::follow_copy(ctx, note, id)?;
     ctx.touch("notes", note)?;
     ctx.tx.execute("UPDATE notes SET repeat = NULL WHERE id = ?1", [note])?;
     // Tasks and events go on in the same list. An issue is one thing only.

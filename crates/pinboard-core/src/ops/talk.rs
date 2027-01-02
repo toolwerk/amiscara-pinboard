@@ -7,7 +7,7 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{Nothing, accounts, links, notes};
+use super::{Nothing, accounts, links, notes, twins};
 use crate::ctx::{Ctx, Role};
 use crate::Channel;
 use crate::error::{CoreError, Result};
@@ -107,9 +107,9 @@ pub fn assigned_list(ctx: &Ctx, a: AssignedArgs) -> Result<Value> {
         None => ctx.who.id.clone(),
     };
     let mut stmt = ctx.tx.prepare(
-        "SELECT n.id, n.title, n.due, n.done, b.id, b.title, c.title, n.icon, n.assignee_id IS NOT ?2, m.role, n.due_time FROM notes n JOIN boards b ON b.id = n.board_id AND b.deleted_at IS NULL
+        concat!("SELECT n.id, n.title, n.due, n.done, b.id, b.title, c.title, n.icon, n.assignee_id IS NOT ?2, m.role, n.due_time FROM notes n JOIN boards b ON b.id = n.board_id AND b.deleted_at IS NULL
          JOIN access m ON m.board_id = b.id AND m.account_id = ?1 LEFT JOIN columns c ON c.id = n.column_id
-         WHERE (n.assignee_id = ?2 OR EXISTS (SELECT 1 FROM json_each(n.helpers) WHERE value = ?2)) AND n.deleted_at IS NULL AND (?3 OR NOT n.done) ORDER BY n.done, n.due IS NULL, n.due, n.due_time, n.id LIMIT 500",
+         WHERE (n.assignee_id = ?2 OR EXISTS (SELECT 1 FROM json_each(n.helpers) WHERE value = ?2)) AND n.deleted_at IS NULL AND (?3 OR NOT n.done) AND ", twins::once!("?1"), " ORDER BY n.done, n.due IS NULL, n.due, n.due_time, n.id LIMIT 500"),
     )?;
     let notes: Vec<Value> = stmt
         .query_map(params![ctx.who.id, who, a.done], |r| {
@@ -195,7 +195,7 @@ pub(super) fn of_note(ctx: &Ctx, note: i64) -> Result<Vec<Value>> {
          WHERE c.note_id = ?1 AND c.deleted_at IS NULL ORDER BY c.created_at, c.id",
     )?;
     Ok(stmt
-        .query_map([note], |r| {
+        .query_map([twins::root(ctx, note)?], |r| {
             let (body, outside): (String, Option<String>) = (r.get(1)?, r.get(7)?);
             let mine = outside.is_none() && r.get::<_, String>(4)? == ctx.who.id;
             Ok(json!({"id": r.get::<_, i64>(0)?, "body_html": util::markdown(&body), "body": body, "at": r.get::<_, String>(2)?, "edited": r.get::<_, Option<String>>(3)?.is_some(),
@@ -205,7 +205,7 @@ pub(super) fn of_note(ctx: &Ctx, note: i64) -> Result<Vec<Value>> {
 }
 
 pub(super) fn count(ctx: &Ctx, note: i64) -> Result<i64> {
-    Ok(ctx.tx.prepare_cached("SELECT COUNT(*) FROM comments WHERE note_id = ?1 AND deleted_at IS NULL")?.query_row([note], |r| r.get(0))?)
+    Ok(ctx.tx.prepare_cached("SELECT COUNT(*) FROM comments WHERE note_id = ?1 AND deleted_at IS NULL")?.query_row([twins::root(ctx, note)?], |r| r.get(0))?)
 }
 
 fn check(body: &str) -> Result<String> {
@@ -229,7 +229,7 @@ pub(crate) fn tell_comment(ctx: &Ctx, board: &str, note: i64, comment: i64, body
     let mut stmt = ctx.tx.prepare(
         "SELECT assignee_id FROM notes WHERE id = ?1 AND assignee_id IS NOT NULL
          UNION SELECT h.value FROM notes n, json_each(n.helpers) h WHERE n.id = ?1
-         UNION SELECT account_id FROM comments WHERE note_id = ?1 AND deleted_at IS NULL AND remote_author IS NULL AND id <> ?2")?;
+         UNION SELECT account_id FROM comments WHERE note_id = (SELECT COALESCE(twin, id) FROM notes WHERE id = ?1) AND deleted_at IS NULL AND remote_author IS NULL AND id <> ?2")?;
     let part: Vec<String> = stmt.query_map(params![note, comment], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
     for id in part.iter().filter(|id| !called.contains(*id)) {
         tell(ctx, id, "comment", note, Some(comment))?;
@@ -249,7 +249,7 @@ pub struct CommentAddArgs {
 pub fn comment_add(ctx: &Ctx, a: CommentAddArgs) -> Result<Value> {
     let board = notes::board_of(ctx, a.note, Role::Comment)?;
     let body = check(&a.body)?;
-    ctx.tx.execute("INSERT INTO comments (note_id, account_id, body, created_at) VALUES (?1,?2,?3,?4)", params![a.note, ctx.who.id, body, util::now()])?;
+    ctx.tx.execute("INSERT INTO comments (note_id, account_id, body, created_at) VALUES (?1,?2,?3,?4)", params![twins::root(ctx, a.note)?, ctx.who.id, body, util::now()])?;
     let id = ctx.tx.last_insert_rowid();
     ctx.created("comments", id);
     tell_comment(ctx, &board, a.note, id, &body)?;
@@ -259,7 +259,7 @@ pub fn comment_add(ctx: &Ctx, a: CommentAddArgs) -> Result<Value> {
 
 /// From somebody without an account.
 pub(super) fn comment_from(ctx: &Ctx, board: &str, note: i64, name: &str, body: &str) -> Result<()> {
-    ctx.tx.execute("INSERT INTO comments (note_id, account_id, body, created_at, remote_author) VALUES (?1,?2,?3,?4,?5)", params![note, ctx.who.id, body, util::now(), name])?;
+    ctx.tx.execute("INSERT INTO comments (note_id, account_id, body, created_at, remote_author) VALUES (?1,?2,?3,?4,?5)", params![twins::root(ctx, note)?, ctx.who.id, body, util::now(), name])?;
     let id = ctx.tx.last_insert_rowid();
     ctx.created("comments", id);
     tell_comment(ctx, board, note, id, body)?;
@@ -275,6 +275,7 @@ fn comment(ctx: &Ctx, id: i64) -> Result<(i64, String, bool, String)> {
         .query_row("SELECT note_id, account_id, remote_author IS NULL, body FROM comments WHERE id = ?1 AND deleted_at IS NULL", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
         .optional()?;
     let (note, account, here, body) = row.ok_or_else(missing)?;
+    let note = twins::reach(ctx, note, Role::Comment)?;
     let board = notes::board_of(ctx, note, Role::Comment).map_err(|e| if e == CoreError::Forbidden { e } else { missing() })?;
     Ok((note, board, here && account == ctx.who.id, body))
 }
@@ -333,7 +334,8 @@ pub(crate) fn tell(ctx: &Ctx, account: &str, kind: &str, note: i64, comment: Opt
     }
     let n = ctx.tx.execute(
         "INSERT INTO notifications (account_id, kind, note_id, comment_id, actor, created_at)
-         SELECT a.id, ?2, n.id, ?4, ?5, ?6 FROM accounts a JOIN notes n ON n.id = ?3 JOIN access m ON m.board_id = n.board_id AND m.account_id = a.id
+         SELECT a.id, ?2, n.id, ?4, ?5, ?6 FROM accounts a JOIN notes n ON n.id = (SELECT t.id FROM notes t JOIN access ta ON ta.board_id = t.board_id AND ta.account_id = ?1
+           WHERE t.id = ?3 OR (t.twin = (SELECT twin FROM notes WHERE id = ?3) AND t.deleted_at IS NULL) ORDER BY t.id <> ?3, t.id LIMIT 1)
          WHERE a.id = ?1 AND a.disabled_at IS NULL",
         params![account, kind, note, comment, ctx.actor(), util::now()],
     )?;
@@ -379,7 +381,7 @@ pub struct ReadArgs {
 
 pub fn notification_read(ctx: &Ctx, a: ReadArgs) -> Result<Value> {
     let n = ctx.tx.execute(
-        "UPDATE notifications SET read_at = ?4 WHERE account_id = ?1 AND read_at IS NULL AND (?2 IS NULL OR id = ?2) AND (?3 IS NULL OR note_id = ?3)",
+        "UPDATE notifications SET read_at = ?4 WHERE account_id = ?1 AND read_at IS NULL AND (?2 IS NULL OR id = ?2) AND (?3 IS NULL OR note_id = ?3 OR note_id IN (SELECT t.id FROM notes n JOIN notes t ON t.twin = n.twin WHERE n.id = ?3))",
         params![ctx.who.id, a.notification, a.note, util::now()])?;
     if n > 0 {
         // The other windows of this person count anew.

@@ -1,4 +1,5 @@
 // What lies between and around the notes: arrows and areas.
+import { ways } from './tidy.js';
 import { h, icon, api, menu, closeMenu, ask } from './ui.js';
 import { zoom, boardPoint } from './view.js';
 
@@ -207,13 +208,14 @@ export function arrowRows(note, may, go, again) {
 // ---- areas
 const MIN_W = 160, MIN_H = 120;
 /** One area. `swatches` is the row of colours of the board. */
-export function zoneEl(a, { edit: may, act: run, swatches }) {
+export function zoneEl(a, { board, edit: may, act: run, swatches }) {
   const el = h('section', { class: 'pb-zone', 'data-zone': a.id, 'data-swatch': a.color, 'aria-label': `Bereich ${a.title}` });
   Object.assign(el.style, { left: `${a.x}px`, top: `${a.y}px`, width: `${a.w}px`, height: `${a.h}px` });
   const change = (args, text) => run('area_update', { area: a.id, ...args }, text);
   const head = h('header', { class: 'pb-zone-head' }, h('h2', {}, a.title), may ? h('button', { type: 'button', class: 'pb-more', 'aria-label': `Bereich „${a.title}“`, 'aria-haspopup': 'menu', onclick: (e) => menu(e.currentTarget, [
     { icon: 'pencil', text: 'Umbenennen', run: () => ask('Bereich umbenennen', 'Titel', a.title, 'Speichern', (title) => change({ title })) },
     { node: swatches(a.color, (color) => { closeMenu(); change({ color }); }) }, { line: true },
+    { title: 'Zettel darin aufräumen' }, ...ways(board, run, { area: a.id }), { line: true },
     { icon: 'trash-2', text: 'Bereich löschen', sub: 'Was darin liegt, bleibt', run: () => run('area_delete', { area: a.id }, `Bereich „${a.title}“ gelöscht`) },
   ]) }, icon('ellipsis')) : null);
   el.append(head);

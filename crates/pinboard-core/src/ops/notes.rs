@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 
 use super::when;
 use super::boards::{self, Arrangement};
-use super::{draw, many, talk};
+use super::{draw, fields, many, talk, twins, workshop};
 use crate::ctx::{Ctx, Role};
 use crate::error::{CoreError, Result};
 use crate::icons::ICONS;
@@ -25,6 +25,15 @@ fn missing() -> CoreError {
 /// The board of a note, if the caller has the right. Without access the
 /// note does not exist for the caller.
 pub(super) fn board_of(ctx: &Ctx, note: i64, role: Role) -> Result<String> {
+    let board = board_at(ctx, note, role)?;
+    if role > Role::Read && workshop::author(ctx, note)?.is_some() {
+        return Err(workshop::covered());
+    }
+    Ok(board)
+}
+
+/// The same for what may be done with an own note that lies face down.
+pub(super) fn board_at(ctx: &Ctx, note: i64, role: Role) -> Result<String> {
     let board: Option<String> = ctx.tx.query_row("SELECT board_id FROM notes WHERE id = ?1 AND deleted_at IS NULL", [note], |r| r.get(0)).optional()?;
     let board = board.ok_or_else(missing)?;
     ctx.role(&board).map_err(|_| missing())?;
@@ -104,7 +113,7 @@ pub(super) fn follow_done(ctx: &Ctx, note: i64, done: bool, done_column: &str) -
 
 /// A note as the surfaces show it.
 pub(super) fn view(ctx: &Ctx, id: i64) -> Result<Value> {
-    let (mut note, body, child, assignee): (Value, String, Option<String>, Option<String>) = ctx.tx.prepare_cached("SELECT id, title, body, color, x, y, column_id, pos, done, due, child_board_id, updated_at, board_id, icon, cover_image_id, assignee_id, due_time, remind, MAX(updated_at, COALESCE((SELECT MAX(created_at) FROM comments WHERE note_id = notes.id AND deleted_at IS NULL), '')) FROM notes WHERE id = ?1")?.query_row([id],
+    let (mut note, body, child, assignee): (Value, String, Option<String>, Option<String>) = ctx.tx.prepare_cached("SELECT id, title, body, color, x, y, column_id, pos, done, due, child_board_id, updated_at, board_id, icon, cover_image_id, assignee_id, due_time, remind, MAX(updated_at, COALESCE((SELECT MAX(created_at) FROM comments WHERE note_id = COALESCE(notes.twin, notes.id) AND deleted_at IS NULL), '')) FROM notes WHERE id = ?1")?.query_row([id],
         |r| {
             let body: String = r.get(2)?;
             Ok((
@@ -141,6 +150,10 @@ pub(super) fn view(ctx: &Ctx, id: i64) -> Result<Value> {
     note["comments"] = json!(talk::count(ctx, id)?);
     note["files"] = json!(draw::file_count(ctx, id)?);
     many::extras(ctx, id, &mut note)?;
+    let (own, twin): (String, bool) = ctx.tx.prepare_cached("SELECT fields, twin IS NOT NULL FROM notes WHERE id = ?1")?.query_row([id], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    note["fields"] = fields::of_note(ctx, note["board_id"].as_str().unwrap_or_default(), &own)?;
+    note["also"] = if twin { json!(twins::others(ctx, id)?) } else { json!([]) };
+    workshop::show(ctx, id, &mut note)?;
     note["assignee"] = match assignee {
         Some(a) => ctx.tx.prepare_cached("SELECT id, name, kind FROM accounts WHERE id = ?1")?.query_row([a], |r| Ok(json!({"id": r.get::<_, String>(0)?, "name": r.get::<_, String>(1)?, "kind": r.get::<_, String>(2)?})))?,
         None => Value::Null,
@@ -196,7 +209,7 @@ pub(super) fn cut_body(body: &str) -> String {
     body[..end].to_owned()
 }
 
-fn check_body(body: &str) -> Result<()> {
+pub(super) fn check_body(body: &str) -> Result<()> {
     if body.len() > MAX_BODY {
         return Err(CoreError::Invalid("Der Text ist zu lang.".into()));
     }
@@ -256,7 +269,11 @@ pub fn create(ctx: &Ctx, a: CreateArgs) -> Result<Value> {
     check_body(&body)?;
     let color = a.color.unwrap_or_else(|| "yellow".into());
     check_color(&color)?;
-    let id = insert(ctx, &board, &a.title, &body, &color)?;
+    let covert = workshop::is_covert(ctx, &board)?;
+    if covert && (a.due.is_some() || a.icon.is_some() || a.assignee.is_some() || a.helpers.is_some() || a.tags.is_some() || a.repeat.is_some()) {
+        return Err(CoreError::Invalid("Solange hier verdeckt geschrieben wird, hat ein neuer Zettel nur Titel, Text und Farbe.".into()));
+    }
+    let id = if covert { workshop::lay(ctx, &board, &a.title, &body, &color)? } else { insert(ctx, &board, &a.title, &body, &color)? };
     if let Some(due) = a.due.as_deref().filter(|d| !d.is_empty()) {
         when::set(ctx, id, &when::Wish { due: Some(due), remind: a.remind, ..Default::default() })?;
     }
@@ -276,13 +293,15 @@ pub fn create(ctx: &Ctx, a: CreateArgs) -> Result<Value> {
     if let Some(rule) = &a.repeat {
         many::set_repeat(ctx, id, rule)?;
     }
-    talk::tell_mentioned(ctx, &board, id, "", &body)?;
+    if !covert {
+        talk::tell_mentioned(ctx, &board, id, "", &body)?;
+    }
     if let Some(column) = &a.column {
         to_column(ctx, &board, id, column, None)?;
     } else if let (Some(x), Some(y)) = (a.x, a.y) {
         ctx.tx.execute("UPDATE notes SET x = ?2, y = ?3 WHERE id = ?1", params![id, util::check_coord(x)?, util::check_coord(y)?])?;
     }
-    ctx.change(&board, Some(id), format!("Zettel „{}“ angelegt", a.title.trim()));
+    ctx.change(&board, Some(id), if covert { "Verdeckten Zettel angelegt".into() } else { format!("Zettel „{}“ angelegt", a.title.trim()) });
     Ok(json!({"id": id, "board_id": board}))
 }
 
@@ -330,19 +349,22 @@ pub fn create_many(ctx: &Ctx, a: CreateManyArgs) -> Result<Value> {
         "mixed" => ctx.tx.query_row("SELECT COALESCE(MAX(x) + 310, 60) FROM columns WHERE board_id = ?1 AND deleted_at IS NULL", [&board], |r| r.get(0))?,
         _ => 60.0,
     };
+    let covert = workshop::is_covert(ctx, &board)?;
     let mut made = Vec::new();
     for (i, n) in a.notes.iter().enumerate() {
         check_body(&n.body)?;
-        let id = insert(ctx, &board, &n.title, &n.body, &color)?;
-        if !n.tags.is_empty() {
+        let id = if covert { workshop::lay(ctx, &board, &n.title, &n.body, &color)? } else { insert(ctx, &board, &n.title, &n.body, &color)? };
+        if !n.tags.is_empty() && !covert {
             many::set_tags(ctx, &board, id, &n.tags)?;
         }
         ctx.tx.execute("UPDATE notes SET x = ?2, y = ?3 WHERE id = ?1", params![id, left + (i % 4) as f64 * 256.0, util::check_coord(below + (i / 4) as f64 * 170.0)?])?;
         super::entries::land(ctx, &board, id, column.as_deref(), area.as_deref())?;
-        talk::tell_mentioned(ctx, &board, id, "", &n.body)?;
+        if !covert {
+            talk::tell_mentioned(ctx, &board, id, "", &n.body)?;
+        }
         made.push(id);
     }
-    ctx.change(&board, made.first().copied().filter(|_| made.len() == 1), if made.len() == 1 { format!("Zettel „{}“ angelegt", a.notes[0].title.trim()) } else { format!("{} Zettel angelegt", made.len()) });
+    ctx.change(&board, made.first().copied().filter(|_| made.len() == 1), if made.len() == 1 && !covert { format!("Zettel „{}“ angelegt", a.notes[0].title.trim()) } else { format!("{} Zettel angelegt", made.len()) });
     Ok(json!({"notes": made}))
 }
 
@@ -379,7 +401,10 @@ pub struct UpdateArgs {
 }
 
 pub fn update(ctx: &Ctx, a: UpdateArgs) -> Result<Value> {
-    let board = board_of(ctx, a.note, Role::Edit)?;
+    let board = board_at(ctx, a.note, Role::Edit)?;
+    if workshop::author(ctx, a.note)?.is_some() {
+        return workshop::write(ctx, &board, &a);
+    }
     ctx.touch("notes", a.note)?;
     let mut parts = Vec::new();
     if let Some(t) = &a.title {
@@ -421,7 +446,7 @@ pub fn update(ctx: &Ctx, a: UpdateArgs) -> Result<Value> {
     if let Some(c) = &a.cover {
         let cover = Some(c.trim()).filter(|c| !c.is_empty());
         if let Some(c) = cover {
-            let own: bool = ctx.tx.query_row("SELECT EXISTS (SELECT 1 FROM images WHERE id = ?1 AND note_id = ?2)", params![c, a.note], |r| r.get(0))?;
+            let own: bool = ctx.tx.query_row("SELECT EXISTS (SELECT 1 FROM images WHERE id = ?1 AND note_id = ?2)", params![c, twins::root(ctx, a.note)?], |r| r.get(0))?;
             if !own {
                 return Err(CoreError::Invalid("Dieses Bild gehört nicht zu diesem Zettel.".into()));
             }
@@ -495,8 +520,14 @@ pub struct MoveArgs {
     pub board: Option<String>,
 }
 
+/// A note that lies face down is moved and thrown away only by its author.
+pub(super) fn own_if_covered(ctx: &Ctx, note: i64) -> Result<()> {
+    if workshop::author(ctx, note)?.is_some_and(|w| w != ctx.who.id) { Err(workshop::covered()) } else { Ok(()) }
+}
+
 pub fn mv(ctx: &Ctx, a: MoveArgs) -> Result<Value> {
-    let source = board_of(ctx, a.note, Role::Edit)?;
+    let source = board_at(ctx, a.note, Role::Edit)?;
+    own_if_covered(ctx, a.note)?;
     ctx.touch("notes", a.note)?;
     let title = title_of(ctx, a.note)?;
     let was: bool = ctx.tx.query_row("SELECT done FROM notes WHERE id = ?1", [a.note], |r| r.get(0))?;
@@ -505,11 +536,18 @@ pub fn mv(ctx: &Ctx, a: MoveArgs) -> Result<Value> {
         let target = boards::find(ctx, other)?;
         ctx.need(&target, Role::Edit)?;
         if target != source {
+            if workshop::author(ctx, a.note)?.is_some() {
+                return Err(workshop::covered());
+            }
+            if twins::there(ctx, a.note, &target)? {
+                return Err(CoreError::Conflict("Der Zettel hängt schon auf diesem Board.".into()));
+            }
             let child: Option<String> = ctx.tx.query_row("SELECT child_board_id FROM notes WHERE id = ?1", [a.note], |r| r.get(0))?;
             if child.as_deref() == Some(target.as_str()) {
                 return Err(CoreError::Invalid("Ein Zettel kann nicht auf dem Board liegen, auf das er zeigt.".into()));
             }
             ctx.tx.execute("UPDATE notes SET board_id = ?2, column_id = NULL, prev_column = NULL WHERE id = ?1", params![a.note, target])?;
+            fields::carry(ctx, a.note, &source, &target)?;
             ctx.tx.execute("UPDATE boards SET version = version + 1 WHERE id = ?1", [&target])?;
             ctx.moved.borrow_mut().push(target.clone());
             board = target;
@@ -618,6 +656,9 @@ pub fn link_board(ctx: &Ctx, a: LinkArgs) -> Result<Value> {
     if target.as_deref() == Some(parent.as_str()) {
         return Err(CoreError::Invalid("Ein Zettel kann nicht auf sein eigenes Board zeigen.".into()));
     }
+    if let Some(t) = &target && twins::there(ctx, a.note, t)? {
+        return Err(CoreError::Invalid("Ein Zettel kann nicht auf ein Board zeigen, auf dem er selbst hängt.".into()));
+    }
     ctx.touch("notes", a.note)?;
     ctx.tx.execute("UPDATE notes SET child_board_id = ?2, updated_at = ?3 WHERE id = ?1", params![a.note, target, util::now()])?;
     let title = title_of(ctx, a.note)?;
@@ -636,7 +677,8 @@ pub struct DeleteArgs {
 }
 
 pub fn delete(ctx: &Ctx, a: DeleteArgs) -> Result<Value> {
-    let board = board_of(ctx, a.note, Role::Edit)?;
+    let board = board_at(ctx, a.note, Role::Edit)?;
+    own_if_covered(ctx, a.note)?;
     let gone = remove(ctx, a.note, a.with_board, &util::now())?;
     ctx.change(&board, Some(a.note), format!("„{}“ gelöscht{}", title_of(ctx, a.note)?, if gone.boards > 0 { ", mit Board" } else { "" }));
     Ok(json!({"ok": true, "board_id": board, "boards": gone.boards, "left": gone.left}))
@@ -707,7 +749,7 @@ fn put_image(ctx: &Ctx, note: i64, name: &str, mime: &str, bytes: &[u8], cover: 
     let name: String = util::check_text(name, "Der Name", 200)?.chars().filter(|c| !"[]()<>\n\r".contains(*c)).collect();
     let id = util::new_id();
     ctx.touch("notes", note)?;
-    ctx.tx.execute("INSERT INTO images (id, note_id, name, mime, bytes, created_at) VALUES (?1,?2,?3,?4,?5,?6)", params![id, note, name, mime, bytes, util::now()])?;
+    ctx.tx.execute("INSERT INTO images (id, note_id, name, mime, bytes, created_at) VALUES (?1,?2,?3,?4,?5,?6)", params![id, twins::root(ctx, note)?, name, mime, bytes, util::now()])?;
     if cover {
         ctx.tx.execute("UPDATE notes SET cover_image_id = ?2, updated_at = ?3 WHERE id = ?1", params![note, id, util::now()])?;
     } else {
@@ -742,7 +784,7 @@ pub(crate) fn image(ctx: &Ctx, id: &str) -> Result<(String, Vec<u8>)> {
     let row: Option<(i64, String, Vec<u8>)> =
         ctx.tx.query_row("SELECT note_id, mime, bytes FROM images WHERE id = ?1", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).optional()?;
     let (note, mime, bytes) = row.ok_or_else(missing)?;
-    board_of(ctx, note, Role::Read).map_err(|_| missing())?;
+    board_of(ctx, twins::reach(ctx, note, Role::Read)?, Role::Read).map_err(|_| missing())?;
     Ok((mime, bytes))
 }
 
@@ -760,10 +802,10 @@ pub fn search(ctx: &Ctx, a: SearchArgs) -> Result<Value> {
     let tag = q.strip_prefix('#').map(|t| t.trim().to_owned()).filter(|t| !t.is_empty());
     let like = util::like(tag.as_deref().unwrap_or(&q));
     let mut stmt = ctx.tx.prepare(
-        "SELECT n.id, n.title, n.done, b.id, b.title, n.archived_at IS NOT NULL FROM notes n JOIN boards b ON b.id = n.board_id AND b.deleted_at IS NULL
+        concat!("SELECT n.id, n.title, n.done, b.id, b.title, n.archived_at IS NOT NULL FROM notes n JOIN boards b ON b.id = n.board_id AND b.deleted_at IS NULL
          JOIN access m ON m.board_id = b.id AND m.account_id = ?1
-         WHERE n.deleted_at IS NULL AND (EXISTS (SELECT 1 FROM json_each(n.tags) t WHERE t.value LIKE ?2 ESCAPE '\\') OR (NOT ?3 AND (n.title LIKE ?2 ESCAPE '\\' OR n.body LIKE ?2 ESCAPE '\\')))
-         ORDER BY n.done, n.title LIKE ?2 ESCAPE '\\' DESC, n.updated_at DESC LIMIT 30",
+         WHERE n.deleted_at IS NULL AND ", twins::once!("?1"), " AND (EXISTS (SELECT 1 FROM json_each(n.tags) t WHERE t.value LIKE ?2 ESCAPE '\\') OR (NOT ?3 AND (n.title LIKE ?2 ESCAPE '\\' OR n.body LIKE ?2 ESCAPE '\\')))
+         ORDER BY n.done, n.title LIKE ?2 ESCAPE '\\' DESC, n.updated_at DESC LIMIT 30"),
     )?;
     let notes: Vec<Value> = stmt
         .query_map(params![ctx.who.id, like, tag.is_some()], |r| {
@@ -794,9 +836,9 @@ pub fn due_list(ctx: &Ctx, a: DueArgs) -> Result<Value> {
         None => util::now().chars().take(10).collect(),
     };
     let mut stmt = ctx.tx.prepare(
-        "SELECT n.id, n.title, n.due, b.id, b.title, n.due_time FROM notes n JOIN boards b ON b.id = n.board_id AND b.deleted_at IS NULL
+        concat!("SELECT n.id, n.title, n.due, b.id, b.title, n.due_time FROM notes n JOIN boards b ON b.id = n.board_id AND b.deleted_at IS NULL
          JOIN access m ON m.board_id = b.id AND m.account_id = ?1
-         WHERE n.deleted_at IS NULL AND NOT n.done AND n.due <= ?2 ORDER BY n.due, n.due_time, n.id",
+         WHERE n.deleted_at IS NULL AND ", twins::once!("?1"), " AND NOT n.done AND n.due <= ?2 ORDER BY n.due, n.due_time, n.id"),
     )?;
     let notes: Vec<Value> = stmt
         .query_map(params![ctx.who.id, until], |r| {

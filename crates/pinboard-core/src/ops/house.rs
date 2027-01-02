@@ -82,11 +82,11 @@ fn collect(ctx: &Ctx, board: &str) -> Result<Value> {
         let comments: Vec<Value> = talk::of_note(ctx, id)?.iter().map(|c| json!({"account": c["account"], "at": c["at"], "body": c["body"]})).collect();
         let links: Vec<&Value> = n["links"].as_array().into_iter().flatten().map(|l| &l["url"]).filter(|u| u.is_string()).collect();
         all.push(json!({"id": id, "title": n["title"], "body": n["body"], "color": n["color"], "icon": n["icon"], "cover": n["cover"], "column_id": n["column_id"], "x": n["x"], "y": n["y"],
-            "done": n["done"], "due": n["due"], "due_time": n["due_time"], "remind": n["remind"], "assignee": n["assignee"]["name"], "helpers": n["helpers"].as_array().into_iter().flatten().map(|h| h["name"].clone()).collect::<Vec<_>>(), "created_at": created, "updated_at": n["updated_at"], "tags": n["tags"], "repeat": n["repeat"], "archived": n["archived"],
+            "done": n["done"], "due": n["due"], "due_time": n["due_time"], "remind": n["remind"], "assignee": n["assignee"]["name"], "helpers": n["helpers"].as_array().into_iter().flatten().map(|h| h["name"].clone()).collect::<Vec<_>>(), "created_at": created, "updated_at": n["updated_at"], "tags": n["tags"], "fields": n["fields"], "repeat": n["repeat"], "archived": n["archived"],
             "child_board": if n["child"]["accessible"] == true { n["child"]["title"].clone() } else { Value::Null }, "child_board_id": n["child"]["id"],
             "urls": links, "files": draw::files_of(ctx, id)?, "comments": comments}));
     }
-    Ok(json!({"format": "amiscara-pinboard", "version": 1, "exported_at": util::now(), "board": {"id": board, "title": title, "arrangement": arrangement}, "columns": columns, "notes": all, "arrows": draw::arrows_of(ctx, board)?, "areas": draw::areas_of(ctx, board)?, "strokes": ink::of_board(ctx, board)?, "rules": rules::plain(ctx, board)?}))
+    Ok(json!({"format": "amiscara-pinboard", "version": 1, "exported_at": util::now(), "board": {"id": board, "title": title, "arrangement": arrangement}, "columns": columns, "notes": all, "arrows": draw::arrows_of(ctx, board)?, "areas": draw::areas_of(ctx, board)?, "strokes": ink::of_board(ctx, board)?, "rules": rules::plain(ctx, board)?, "fields": super::fields::plain(ctx, board)?}))
 }
 
 fn markdown(data: &Value) -> String {
@@ -110,6 +110,14 @@ fn markdown(data: &Value) -> String {
             if !helpers.is_empty() { facts.push(format!("Helfer: {}", helpers.join(", "))); }
             let tags: Vec<String> = n["tags"].as_array().into_iter().flatten().filter_map(Value::as_str).map(|t| format!("#{}", t.replace(' ', "-"))).collect();
             if !tags.is_empty() { facts.push(tags.join(" ")); }
+            for f in data["fields"].as_array().into_iter().flatten() {
+                let v = &n["fields"][f["id"].as_str().unwrap_or_default()];
+                match (v.as_f64(), v.as_str()) {
+                    (Some(x), _) => facts.push(format!("{}: {} {}", word(&f["name"]), x.to_string().replace('.', ","), word(&f["unit"])).trim_end().to_owned()),
+                    (_, Some(t)) => facts.push(format!("{}: {t}", word(&f["name"]))),
+                    _ => {}
+                }
+            }
             facts.extend(n["urls"].as_array().into_iter().flatten().map(&word));
             for a in data["arrows"].as_array().into_iter().flatten().filter(|a| a["from"] == n["id"]) {
                 let to = all.iter().find(|t| t["id"] == a["to"]).map(|t| word(&t["title"])).unwrap_or_default();
@@ -171,7 +179,7 @@ pub(crate) fn files(ctx: &Ctx, board: &str) -> Result<Export> {
             first.clone_from(&name);
         }
         let mut pictures = Vec::new();
-        let mut stmt = ctx.tx.prepare("SELECT i.id, i.mime, i.bytes FROM images i JOIN notes n ON n.id = i.note_id WHERE n.board_id = ?1 AND n.deleted_at IS NULL")?;
+        let mut stmt = ctx.tx.prepare("SELECT i.id, i.mime, i.bytes FROM images i JOIN notes n ON i.note_id = COALESCE(n.twin, n.id) WHERE n.board_id = ?1 AND n.deleted_at IS NULL")?;
         for row in stmt.query_map([&id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, Vec<u8>>(2)?)))? {
             let (image, mime, bytes) = row?;
             let file = format!("{image}.{}", match mime.as_str() { "image/png" => "png", "image/gif" => "gif", "image/webp" => "webp", _ => "jpg" });
@@ -199,12 +207,12 @@ pub(crate) fn files(ctx: &Ctx, board: &str) -> Result<Export> {
 /// has made the board.
 pub(crate) fn note_due(conn: &Connection, from: &str, to: &str) -> Result<Vec<String>> {
     let mut stmt = conn.prepare(
-        "INSERT OR IGNORE INTO notifications (account_id, kind, note_id, actor, occasion, created_at)
+        concat!("INSERT OR IGNORE INTO notifications (account_id, kind, note_id, actor, occasion, created_at)
          SELECT a.id, 'due', n.id, '', 'due ' || n.id || ' ' || n.due || ' ' || a.id, ?3
          FROM notes n JOIN boards b ON b.id = n.board_id AND b.deleted_at IS NULL
          JOIN accounts a ON a.id = COALESCE(n.assignee_id, b.created_by) AND a.disabled_at IS NULL
          JOIN access m ON m.board_id = b.id AND m.account_id = a.id
-         WHERE n.deleted_at IS NULL AND NOT n.done AND n.remind IS NULL AND n.due BETWEEN ?1 AND ?2 RETURNING account_id",
+         WHERE n.deleted_at IS NULL AND NOT n.done AND ", super::twins::once!("a.id"), " AND n.remind IS NULL AND n.due BETWEEN ?1 AND ?2 RETURNING account_id"),
     )?;
     Ok(stmt.query_map(params![from, to, util::now()], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?)
 }
@@ -214,14 +222,14 @@ pub(crate) fn note_due(conn: &Connection, from: &str, to: &str) -> Result<Vec<St
 /// when it was set stays silent.
 pub(crate) fn note_reminders(conn: &Connection, from: &str, now: &str) -> Result<Vec<String>> {
     let mut stmt = conn.prepare(
-        "INSERT OR IGNORE INTO notifications (account_id, kind, note_id, actor, occasion, created_at)
+        concat!("INSERT OR IGNORE INTO notifications (account_id, kind, note_id, actor, occasion, created_at)
          SELECT a.id, 'remind', n.id, '', 'remind ' || n.id || ' ' || n.due || ' ' || n.due_time || ' ' || n.remind || ' ' || a.id, ?3
          FROM notes n JOIN boards b ON b.id = n.board_id AND b.deleted_at IS NULL AND NOT b.template
          JOIN accounts a ON a.id = COALESCE(n.assignee_id, n.remind_by, b.created_by) AND a.disabled_at IS NULL
          JOIN access m ON m.board_id = b.id AND m.account_id = a.id
-         WHERE n.deleted_at IS NULL AND NOT n.done AND n.remind IS NOT NULL AND n.due_time IS NOT NULL
+         WHERE n.deleted_at IS NULL AND NOT n.done AND ", super::twins::once!("a.id"), " AND n.remind IS NOT NULL AND n.due_time IS NOT NULL
            AND strftime('%Y-%m-%dT%H:%M', n.due || ' ' || n.due_time, '-' || n.remind || ' minutes') > ?1
-           AND strftime('%Y-%m-%dT%H:%M', n.due || ' ' || n.due_time, '-' || n.remind || ' minutes') <= ?2 RETURNING account_id",
+           AND strftime('%Y-%m-%dT%H:%M', n.due || ' ' || n.due_time, '-' || n.remind || ' minutes') <= ?2 RETURNING account_id"),
     )?;
     Ok(stmt.query_map(params![from, now, util::now()], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?)
 }

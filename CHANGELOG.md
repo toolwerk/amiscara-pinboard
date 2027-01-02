@@ -4,6 +4,15 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unreleased]
 
+## [0.17.0] - 2027-01-02
+
+### Hinzugefügt
+
+- Aufräumen: freie Zettel nebeneinander, nach Farbe, Schlagwort, Person oder Fälligkeit, für die Tafel, einen Bereich oder die Auswahl (#39)
+- Runde mit Uhr, die alle sehen, und verdeckten Zetteln, die erst am Ende aufgedeckt werden (#40)
+- Ein Zettel kann auf mehreren Boards hängen. Inhalt, Haken, Kommentare und Dateien sind überall gleich (#41)
+- Eigene Felder je Board: Zahl, Text oder Auswahl. Zahlen mit Summe je Spalte und Board (#42)
+
 ## [0.16.0] - 2027-01-02
 
 ### Hinzugefügt

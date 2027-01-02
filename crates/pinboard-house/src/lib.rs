@@ -79,6 +79,25 @@ pub fn start(core: Arc<Core>, set: Settings) -> Result<Handle, String> {
     });
     let (hook_core, hook_url) = (core.clone(), set.public_url.clone());
     let hooks = std::thread::Builder::new().name("hooks".into()).spawn(move || hooks::run(&hook_core, &hook_url, &hook_rx)).map_err(|e| e.to_string())?;
+    // A round that ends by itself ends to the second.
+    let (clock_tx, clock_rx) = channel();
+    let clock_tell = Mutex::new(clock_tx.clone());
+    core.watch(move |_| {
+        let _ = clock_tell.lock().unwrap_or_else(PoisonError::into_inner).send(Signal::Look);
+    });
+    let clock_core = core.clone();
+    let clock = std::thread::Builder::new().name("clock".into()).spawn(move || {
+        loop {
+            let next = clock_core.workshops_due().unwrap_or_else(|e| {
+                tracing::error!(error = %e, "the clock of a round could not be read");
+                None
+            });
+            let wait = next.and_then(|s| u64::try_from(s).ok()).map_or(EVERY, |s| Duration::from_secs(s.max(1)).min(EVERY));
+            if matches!(clock_rx.recv_timeout(wait), Ok(Signal::Stop) | Err(RecvTimeoutError::Disconnected)) {
+                return;
+            }
+        }
+    }).map_err(|e| e.to_string())?;
     let run = move || {
         let mut post = post::Post::new(set.mail.clone(), set.public_url.clone());
         loop {
@@ -102,7 +121,7 @@ pub fn start(core: Arc<Core>, set: Settings) -> Result<Handle, String> {
         }
     };
     let thread = std::thread::Builder::new().name("house".into()).spawn(run).map_err(|e| e.to_string())?;
-    Ok(Handle { threads: vec![(tx, thread), (hook_tx, hooks)] })
+    Ok(Handle { threads: vec![(tx, thread), (hook_tx, hooks), (clock_tx, clock)] })
 }
 
 fn round(core: &Core, set: &Settings, post: &mut post::Post, now: &Zoned) -> pinboard_core::error::Result<()> {

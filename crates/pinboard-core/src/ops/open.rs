@@ -119,7 +119,7 @@ fn only(from: &Value, fields: &[&str]) -> Map<String, Value> {
 /// A note for a guest: no history, no links to other services, no names
 /// unless the link says so, and of a board behind it only that it is there.
 fn note_for(note: &Value, g: &Guest) -> Value {
-    let mut out = only(note, &["id", "title", "body", "color", "x", "y", "column_id", "pos", "done", "due", "due_time", "icon", "cover", "checklist", "tags", "repeat"]);
+    let mut out = only(note, &["id", "title", "body", "color", "x", "y", "column_id", "pos", "done", "due", "due_time", "icon", "cover", "checklist", "tags", "repeat", "fields", "veiled"]);
     out.insert("child".into(), if note["child"].is_null() { Value::Null } else { json!({"accessible": false}) });
     out.insert("links".into(), json!([]));
     out.insert("files".into(), if g.files { note["files"].clone() } else { json!(0) });
@@ -134,7 +134,7 @@ fn note_for(note: &Value, g: &Guest) -> Value {
 /// Whether a note hangs on the board of the link, in sight.
 fn on_board(ctx: &Ctx, g: &Guest, note: i64) -> Result<()> {
     let there: bool = ctx.tx.query_row(
-        "SELECT EXISTS (SELECT 1 FROM notes WHERE id = ?1 AND board_id = ?2 AND deleted_at IS NULL AND archived_at IS NULL)", params![note, g.board], |r| r.get(0))?;
+        "SELECT EXISTS (SELECT 1 FROM notes WHERE (id = ?1 OR twin = ?1) AND board_id = ?2 AND deleted_at IS NULL AND archived_at IS NULL)", params![note, g.board], |r| r.get(0))?;
     if there { Ok(()) } else { Err(CoreError::NotFound("Diesen Zettel gibt es hier nicht.".into())) }
 }
 
@@ -184,7 +184,7 @@ impl Core {
             if full["unchanged"] == true {
                 return Ok(full);
             }
-            let mut out = only(&full, &["title", "arrangement", "version", "done", "total", "columns", "arrows", "areas", "strokes"]);
+            let mut out = only(&full, &["title", "arrangement", "version", "done", "total", "columns", "arrows", "areas", "strokes", "fields", "workshop"]);
             let notes: Vec<Value> = full["notes"].as_array().into_iter().flatten().map(|n| note_for(n, g)).collect();
             out.extend([("id".to_owned(), json!("lesen")), ("role".into(), json!("read")), ("archived".into(), json!(0)), ("template".into(), json!(false)),
                 ("members".into(), json!([])), ("repo".into(), Value::Null), ("notes".into(), json!(notes))]);

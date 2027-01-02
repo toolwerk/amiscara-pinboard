@@ -14,10 +14,14 @@ Jede Funktion des Pinboards, einzeln beschrieben.
 - [Pfeile und Bereiche](pfeile-und-bereiche.md): Zusammenhänge zeigen, die Tafel gliedern
 - [Uhrzeit und Erinnerung](erinnerungen.md): „Morgen, 15:30“, und rechtzeitig eine Nachricht
 - [Zeichnen](zeichnen.md): mit Maus, Finger oder Stift auf die Tafel
+- [Aufräumen](aufraeumen.md): freie Zettel nebeneinander, nach Farbe, Schlagwort, Person oder Fälligkeit
+- [Ein Zettel auf mehreren Boards](mehrere-boards.md): beim Projekt und auf dem Wochenplan
+- [Eigene Felder](felder.md): Betrag, Stunden, Ort, mit Summe je Spalte und Board
 - [Viele Zettel im Griff](viele-zettel.md): Schlagworte, Filter, Verblassen, mehrere auf einmal ändern, Archiv
 - [Vorlagen und Wiederholung](vorlagen-und-wiederholung.md): Boards aus Vorlagen, Zettel, die wiederkommen
 - [Suchen und ausführen](befehlsleiste.md): Zettel anlegen und ändern, ohne die Maus
 - [Regeln pro Board](regeln.md): was von selbst geschieht, wenn ein Zettel die Spalte wechselt
+- [Runde mit Uhr](workshop.md): alle schreiben verdeckt, dann wird aufgedeckt
 - [Abstimmen](abstimmen.md): Punkte auf Zettel kleben und danach sortieren
 - [Präsentieren](praesentieren.md): die Tafel am Beamer, Bereich für Bereich
 - [Drucken und PDF](drucken.md): die Tafel zum Aushängen, Zettel zum Ausschneiden, eine Liste

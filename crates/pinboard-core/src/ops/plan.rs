@@ -46,11 +46,11 @@ pub fn calendar(ctx: &Ctx, a: CalendarArgs) -> Result<Value> {
     let (from, to) = span(&a.from, &a.to)?;
     let board = a.board.as_deref().map(|b| boards::find(ctx, b)).transpose()?;
     let mut stmt = ctx.tx.prepare(
-        "SELECT n.id, n.title, n.due, n.done, n.color, n.icon, n.repeat IS NOT NULL, b.id, b.title, m.role, w.name, w.kind, n.due_time, n.remind IS NOT NULL
+        concat!("SELECT n.id, n.title, n.due, n.done, n.color, n.icon, n.repeat IS NOT NULL, b.id, b.title, m.role, w.name, w.kind, n.due_time, n.remind IS NOT NULL
          FROM notes n JOIN boards b ON b.id = n.board_id AND b.deleted_at IS NULL AND NOT b.template
          JOIN access m ON m.board_id = b.id AND m.account_id = ?1 LEFT JOIN accounts w ON w.id = n.assignee_id
-         WHERE n.deleted_at IS NULL AND n.due BETWEEN ?2 AND ?3 AND (?4 IS NULL OR b.id = ?4) AND (NOT ?5 OR (n.assignee_id = ?1 OR EXISTS (SELECT 1 FROM json_each(n.helpers) WHERE value = ?1)))
-         ORDER BY n.due, n.done, n.due_time, n.id LIMIT 2000")?;
+         WHERE n.deleted_at IS NULL AND n.due BETWEEN ?2 AND ?3 AND (?4 IS NULL OR b.id = ?4) AND (?4 IS NOT NULL OR ", super::twins::once!("?1"), ") AND (NOT ?5 OR (n.assignee_id = ?1 OR EXISTS (SELECT 1 FROM json_each(n.helpers) WHERE value = ?1)))
+         ORDER BY n.due, n.done, n.due_time, n.id LIMIT 2000"))?;
     let rows = stmt
         .query_map(params![ctx.who.id, from, to, board, a.mine], |r| {
             let who: Option<String> = r.get(10)?;
@@ -103,9 +103,9 @@ pub fn review(ctx: &Ctx, a: ReviewArgs) -> Result<Value> {
 
     // Every part looks at the same notes and adds its own condition.
     let part = |when: &str, order: &str, x: &str, y: &str| -> Result<Value> {
-        let base = "FROM notes n JOIN boards b ON b.id = n.board_id AND b.deleted_at IS NULL AND NOT b.template
+        let base = concat!("FROM notes n JOIN boards b ON b.id = n.board_id AND b.deleted_at IS NULL AND NOT b.template
             JOIN access m ON m.board_id = b.id AND m.account_id = ?1 LEFT JOIN accounts w ON w.id = n.assignee_id
-            WHERE n.deleted_at IS NULL AND (?2 IS NULL OR b.id = ?2) AND (NOT ?3 OR (n.assignee_id = ?1 OR EXISTS (SELECT 1 FROM json_each(n.helpers) WHERE value = ?1)))";
+            WHERE n.deleted_at IS NULL AND (?2 IS NULL OR b.id = ?2) AND (?2 IS NOT NULL OR ", super::twins::once!("?1"), ") AND (NOT ?3 OR (n.assignee_id = ?1 OR EXISTS (SELECT 1 FROM json_each(n.helpers) WHERE value = ?1)))");
         let total: i64 = ctx.tx.query_row(&format!("SELECT COUNT(*) {base} AND {when}"), params![ctx.who.id, board, a.mine, x, y], |r| r.get(0))?;
         let mut stmt = ctx.tx.prepare(&format!("SELECT n.id, n.title, n.due, n.done_at, n.updated_at, n.icon, b.id, b.title, w.name {base} AND {when} ORDER BY {order} LIMIT {MAX_ROWS}"))?;
         let notes = stmt

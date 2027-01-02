@@ -50,7 +50,7 @@ struct Change {
 pub struct Ctx<'a> {
     pub tx: &'a Transaction<'a>,
     pub who: &'a Principal,
-    op: &'static str,
+    pub(crate) op: &'static str,
     touched: RefCell<Vec<Touch>>,
     change: RefCell<Option<Change>>,
     /// Boards that look different after this operation.
@@ -85,7 +85,7 @@ pub struct Event {
 
 /// Counters that must not stop or be part of an undo.
 /// And what the comparison with other services writes.
-const NOT_COMPARED: [&str; 15] = ["ai", "done_at", "column_since", "sent", "comments_since", "comments_seen", "version", "updated_at", "remote_id", "url", "etag", "local", "remote", "state", "error"];
+const NOT_COMPARED: [&str; 16] = ["ai", "twin", "done_at", "column_since", "sent", "comments_since", "comments_seen", "version", "updated_at", "remote_id", "url", "etag", "local", "remote", "state", "error"];
 
 /// Boards that look different without a line in the history, such as after
 /// something was created in another service.
@@ -121,7 +121,7 @@ impl<'a> Ctx<'a> {
         if self.role(board)? >= role { Ok(()) } else { Err(CoreError::Forbidden) }
     }
 
-    fn row(&self, table: &str, id: &Sql) -> Result<Option<Value>> {
+    pub(crate) fn row(&self, table: &str, id: &Sql) -> Result<Option<Value>> {
         // The table names are constants of this crate.
         let mut stmt = self.tx.prepare(&format!("SELECT * FROM {table} WHERE id = ?1"))?;
         let names: Vec<String> = stmt.column_names().map(str::to_owned).collect();
@@ -221,6 +221,20 @@ impl<'a> Ctx<'a> {
         if !more.is_empty() {
             change.summary += &format!(". Regel: {}", more.join(", "));
         }
+        // The other places of these notes follow, and the rules over there.
+        let known = self.touched.borrow().len();
+        let mut places = crate::ops::twins::spread(self, &notes)?;
+        for p in &places {
+            if self.role(&p.board).is_ok_and(|r| r >= Role::Edit) {
+                crate::ops::rules::follow(self, self.op, &[(p.note, Some(p.before.clone()))])?;
+            }
+        }
+        if !places.is_empty() {
+            let again: Vec<(i64, Option<Value>)> = places.iter().map(|p| (p.note, Some(p.before.clone()))).collect();
+            crate::ops::twins::spread(self, &again)?;
+        }
+        // A step back here brings them back in the same way.
+        self.touched.borrow_mut().truncate(known);
         let mut rows = Vec::new();
         for t in self.touched.borrow().iter() {
             let id = match &t.id {
@@ -244,7 +258,24 @@ impl<'a> Ctx<'a> {
              OR id IN (SELECT board_id FROM notes WHERE child_board_id = ?1 AND deleted_at IS NULL) RETURNING id",
         )?;
         let mut boards: Vec<String> = stmt.query_map([&change.board], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+        if ["comment_", "file_", "image_"].iter().any(|o| self.op.starts_with(o)) && let Some(note) = change.note {
+            for (note, board) in crate::ops::twins::boards_of(self, note)? {
+                places.push(crate::ops::twins::Spread { note, board, before: Value::Null });
+            }
+        }
+        let text = format!("{}, auf einem anderen Board", change.summary);
+        for p in places.iter().filter(|p| p.board != change.board) {
+            self.tx.execute("INSERT INTO changes (board_id, note_id, account_id, channel, op, summary, rows, undoable, created_at) VALUES (?1,?2,?3,?4,?5,?6,'[]',0,?7)",
+                params![p.board, p.note, self.who.id, self.who.channel.as_str(), self.op, text, util::now()])?;
+            if !p.before.is_null() {
+                let told = crate::ops::hooks::Told { id: self.tx.last_insert_rowid(), board: &p.board, op: self.op, summary: &text };
+                crate::ops::hooks::note_down(self, &told, &[json!({"table": "notes", "id": p.note, "before": p.before, "after": self.row("notes", &Sql::Integer(p.note))?})])?;
+            }
+            self.tx.execute("UPDATE boards SET version = version + 1 WHERE id = ?1", [&p.board])?;
+            boards.push(p.board.clone());
+        }
         boards.append(&mut self.moved.borrow_mut());
+        boards.sort();
         boards.dedup();
         *self.event.borrow_mut() = Some(Event {
             boards,
@@ -273,7 +304,7 @@ impl<'a> Ctx<'a> {
         let parsed: Vec<(&'static str, Sql, &Value)> = rows
             .iter()
             .filter_map(|r| {
-                let table = ["boards", "columns", "notes", "links", "comments", "arrows", "areas", "files", "polls", "rules", "entries", "strokes"].into_iter().find(|t| r["table"] == *t)?;
+                let table = ["boards", "columns", "notes", "links", "comments", "arrows", "areas", "files", "polls", "rules", "entries", "strokes", "fields"].into_iter().find(|t| r["table"] == *t)?;
                 let id = match &r["id"] {
                     Value::Number(n) => Sql::Integer(n.as_i64()?),
                     Value::String(s) => Sql::Text(s.clone()),

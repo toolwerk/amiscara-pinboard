@@ -89,6 +89,12 @@ Was zu melden ist, leitet `ops/hooks.rs` aus denselben Zeilen ab, die in den Ver
 
 Ob eine Adresse im eigenen Netz liegt, entscheidet sich beim Auflösen des Namens für genau diese Verbindung. Ein Name, der bei der Prüfung ins Internet zeigt und danach nach innen, hilft also nicht weiter.
 
+## Zettel auf mehreren Boards, verdeckte Zettel
+
+Jeder Platz eines Zettels ist eine eigene Zeile in `notes`, `twin` verweist auf die erste. Am Ende jedes Vorgangs gleicht `ops/twins.rs` in derselben Transaktion ab, was überall gleich sein soll. Der übrige Code denkt weiter an einen Zettel auf einem Board, und die Rechte ergeben sich von selbst. Kommentare, Dateien und Bilder hängen an der ersten Zeile. Im Verlauf steht nur die Zeile, an der etwas geschehen ist, die anderen folgen beim Zurücknehmen ebenso.
+
+Was auf einem verdeckten Zettel steht, liegt in der Tabelle `veiled`. In `notes` steht nur ein Platzhalter. Was Zettel liest, kann den Inhalt also gar nicht verraten, auch nicht aus Versehen. Nur `workshop::show` setzt ihn für die Person ein, die ihn geschrieben hat.
+
 ## KI und Mail
 
 `ai_start` schreibt eine Anfrage nur auf, `pinboard-ai` stellt sie im Hintergrund, und `ai_result` holt die Antwort ab. So wartet keine Transaktion auf einen fremden Rechner. Was an die KI geht und welche Form die Antwort haben muss, steht in `ops/ai.rs`. Sie hat keine Werkzeuge: Aus einer Antwort wird erst etwas, wenn jemand `notes_create` aufruft, mit den eigenen Rechten. Läuft eine Anfrage beim Neustart, gilt sie als gescheitert und wird nicht noch einmal bezahlt.
